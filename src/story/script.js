@@ -115,6 +115,15 @@ export const HOOKS = {
     study: X('Далі стійки для наметів. Їх гнуть із холодної штаби, спершу зазирни на кафедру.', 'Tent posts next. They are bent from cold strip, so drop by the department first.', 'Als Nächstes Zeltpfosten. Man biegt sie aus kaltem Band, schau erst am Lehrstuhl vorbei.') }
 };
 
+/** Вільна їзда: лише про те, що видно просто зараз. when – мить, умови в logic.js; решта дорожніх реплік – docs/review/story/road_radio.md */
+export const TOUR = [
+  { id: 'd11', who: 'hnat', when: 'snow', text: X('Сніг? До мого горна він не доходить, тане на порозі. Дивися за двох.', 'Snow? It never reaches my hearth, it melts at the door. Enjoy it for both of us.', 'Schnee? Bis zu meiner Esse kommt er nicht, er schmilzt an der Tür. Schau für uns beide.') },
+  { id: 'd12', who: 'olia', when: 'snow', text: X('Сніг іде помалу, і ми помалу. Усі при ділі.', 'The snow takes its time, and so do we. Everyone has a job to do.', 'Der Schnee lässt sich Zeit, wir auch. Alle haben zu tun.') },
+  { id: 'd13', who: 'nina', when: 'sunset', text: X('Сонце сідає. У моєму меню цього немає, а питають щодня.', 'The sun is setting. It\'s not on my menu, yet people ask for it every day.', 'Die Sonne geht unter. Auf meiner Karte steht das nicht, gefragt wird täglich danach.') },
+  { id: 'd14', who: 'olia', when: 'start', text: X('Без замовлення? Так і запишу: перевіряє, чи дорога на місці.', 'No job today? I\'ll write it down: checking that the road is still there.', 'Kein Auftrag? Dann notiere ich: prüft, ob die Straße noch da ist.') },
+  { id: 'd15', who: 'hnat', when: 'roll', text: X('Просто катаєшся? Правильно. Метал теж любить, коли його не смикають.', 'Just out for a drive? Good. Metal doesn\'t like being rushed either.', 'Einfach so unterwegs? Richtig. Metall mag es auch nicht, wenn man daran zerrt.') }
+];
+
 /** Повторні замовлення: одна репліка на рейс. from – після якої кількості зданих замовлень */
 export const DAILY = [
   { id: '6.1', who: 'olia', text: X('Знову ти! Тобто вітаю на каналі. Усе як завжди, і це добре.', 'You again! I mean, welcome to the channel. All as usual, and that\'s good.', 'Du schon wieder! Ich meine: willkommen im Kanal. Alles wie immer, und das ist gut.') },

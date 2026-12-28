@@ -34,12 +34,14 @@ export function createForge({ renderer, quality, uiRoot, audioCtx = null, bus })
   const tip = new THREE.Vector3(), hotAt = new THREE.Vector3(); let hotT = 20;
 
   // ---------- зв'язок станцій із цехом ----------
-  const ctx = {
+  let hints = new Set(); const ctx = {
     scene, kit, quality, fx, audio, worker, timeline, loadModel,
     job: () => job, piece: () => piece, active: () => shell.active?.op ?? null, near: () => shell.near?.op ?? null, held: () => held.visible,
     steps: () => flow.steps, result: op => flow.result(op), params: op => flow.params(op), flowDone: op => !!flow.result(op),
     /** Креслення поковки, якщо далі (або вже) молот чи прес: за ним піч судить, чи вистачить тепла */
     forging: () => (job.ops.includes('hammer') ? job.spec : job.ops.includes('die') ? { ...job.spec, die: true } : null),
+    /** Підказка, яку відкрила лабораторія кафедри: forecastDie, degrees, forecastHrc */
+    hint: k => hints.has(k),
     paused: () => ui.docOpen || ui.reviewOpen, shake: a => shell.shake(a),
     /** Бочкоподібність для вигляду: як у «Слободі», тертя × ступінь деформації */
     barrel(h = piece.h) { return h >= piece.h0 ? 0 : Math.min(0.24, muAt(MATERIALS[piece.material], Math.max(piece.T, 900)) * Math.log(piece.h0 / h) * 0.45); },
@@ -128,8 +130,8 @@ export function createForge({ renderer, quality, uiRoot, audioCtx = null, bus })
 
   return {
     scene, camera, update,
-    enter({ job: j, resume, onStep: cb = null, notes: tell = true, seen = null }) {
-      onStep = cb; const same = job && flow && !sent && job.id === j.id && resume !== null; notes.start({ notes: tell, seen, fresh: !same });
+    enter({ job: j, resume, onStep: cb = null, notes: tell = true, seen = null, hints: open = [] }) {
+      onStep = cb; hints = new Set(open ?? []); const same = job && flow && !sent && job.id === j.id && resume !== null; notes.start({ notes: tell, seen, fresh: !same });
       // вийшов посеред роботи й повернувся – продовжуємо з того самого місця; resume: null – почати спочатку
       if (same) { shell.start(); ui.setRoute(flow.steps, flow.index); chill(); pickUp(); return; }
       job = normalizeJob(j); job.ops = job.ops.filter(o => known.includes(o)); flow = createFlow(job); spoiled = 0; sent = false; finished = null; needHeat = false; afterHeat = null; held.visible = false; freshPiece(false);

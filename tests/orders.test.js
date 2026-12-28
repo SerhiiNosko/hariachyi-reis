@@ -51,6 +51,6 @@ test('альбом місць: табличка біля дороги один �
   const { placeSpots, spotNear, PLACES } = await import('../src/core/places.js'); const net = { length: 1000, at: (s, o) => { o.x = s; o.z = 0; } };
   const spots = placeSpots([{ id: 'derzhprom', x: 500, z: 300 }, { id: 'щось', x: 0, z: 0 }], net); assert.equal(spots.length, 1); assert.equal(Math.round(spots[0].r), 312);
   const west = Math.PI / 2, east = -Math.PI / 2; assert.equal(spotNear(spots, [], 60, 0, east), null, 'ще далеко й збоку'); assert.equal(spotNear([{ ...spots[0], z: 40, r: 52 }], [], 330, 0, east), 'derzhprom', 'попереду й у кадрі'); assert.equal(spotNear(spots, [], 60, 0, west), null, 'за спиною');
-  assert.equal(spotNear(spots, [], 0, 0), null); assert.equal(spotNear(spots, [], 500, 0), 'derzhprom'); assert.equal(spotNear(spots, ['derzhprom'], 500, 0), null);
+  assert.equal(spotNear(spots, [], 0, 0), null); assert.equal(spotNear(spots, [], 500, 0), 'derzhprom'); assert.equal(spotNear(spots, ['derzhprom'], 500, 0), null); assert.equal(spotNear(spots, [], 500, 0, null, false), null, 'з двору чи вночі табличка мовчить'); assert.equal(spotNear([{ ...spots[0], yard: true }], [], 500, 0, null, false), 'derzhprom', 'у своєму дворі – завжди');
   for (const [n, f] of Object.values(PLACES)) for (const l of ['uk', 'en', 'de']) assert.ok(n[l] && f[l]);
 });

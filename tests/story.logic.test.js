@@ -6,12 +6,12 @@ import { newSave } from '../src/core/save.js';
 import { STORY, DAILY } from '../src/story/script.js';
 import { createRadio, stopLines, hookFor, episodeOf, traces, busy, drawingParts, townOf, holdTime, passes, planLeg, GAP, HILL } from '../src/story/logic.js';
 const L = createLayout('east'), sites = Object.fromEntries(L.roads.sites.map(s => [s.id, s])), order = id => ORDERS.find(o => o.id === id);
-/** Проїхати перегін справжньою дорогою; v – м/с; quiet(k) – чи мовчати на частці k шляху */
+/** Проїхати перегін справжньою дорогою; v – м/с; quiet(k, x, z) – чи мовчати на частці k шляху, у точці x, z */
 function drive(save, radio, id, leg, { ep = episodeOf(id, save.done), seed = 1, v = 20, quiet = () => false, from = null } = {}) {
   const o = order(id), [a, b] = { toMetal: [from ?? 'poltava_agro', o.from], toForge: [o.from, o.via], toCustomer: [o.via, o.to] }[leg], A = sites[a], p = L.roads.route({ x: A.dock.x, z: A.dock.z }, b).points, out = []; let t = 0;
   for (let i = 0; i + 3 < p.length; i += 2) {
     const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], l = Math.hypot(dx, dz); if (l < 0.01) continue; const left = remaining(p, p[i], p[i + 1]).left, dt = l / v; t += dt; drive.total = Math.max(i ? drive.total : 0, left);
-    const r = radio.step(dt, { leg, ep, order: id, to: townOf(o.to), seed, left, speed: v, x: p[i], z: p[i + 1], heading: Math.atan2(-dx, -dz), quiet: quiet(1 - left / drive.total) }); if (r) out.push({ id: r.line.id, side: r.side, t, left });
+    const r = radio.step(dt, { leg, ep, order: id, to: townOf(o.to), seed, left, speed: v, x: p[i], z: p[i + 1], heading: Math.atan2(-dx, -dz), quiet: quiet(1 - left / drive.total, p[i], p[i + 1]) }); if (r) out.push({ id: r.line.id, side: r.side, t, left });
   }
   return out;
 }
@@ -32,7 +32,7 @@ test('швидко чи повільно: не більше двох реплі�
     for (const id of STORY) { for (const leg of ['toForge', 'toCustomer']) { const got = drive(save, radio, id, leg, { v }); assert.ok(got.length <= 2, `${id} ${leg} ${v}`); if (got[1]) assert.ok(got[1].t - got[0].t >= GAP - 1); for (const g of got) assert.ok(g.left >= 450); } save.done.push(id); } assert.ok(clock); }
 });
 test('подія, штраф чи обгін: репліка чекає, а поза своєю ділянкою не звучить', () => {
-  const save = fresh(), got = drive(save, createRadio(save), 'washer45', 'toCustomer', { quiet: k => k > 0.2 && k < 0.5 }); assert.deepEqual(got, []);
+  const save = fresh(), got = drive(save, createRadio(save), 'washer45', 'toCustomer', { quiet: (k, x, z) => Math.hypot(x - HILL.x, z - HILL.z) < 900 }); assert.deepEqual(got, []);
   const s2 = fresh(), late = drive(s2, createRadio(s2), 'washer45', 'toForge', { quiet: k => k < 0.2 }); assert.equal(late[0].id, '1.1');
   assert.equal(busy({ lateral: 2 }), false); assert.equal(busy({ lateral: -1.5 }), true); assert.equal(busy({ lateral: 2, note: true }), true);
 });

@@ -1,13 +1,14 @@
 // Вибір реплік сюжету: чиста логіка, без DOM і THREE. Тексти – script.js, правила – docs/review/story/script.md.
-// save.story = { seen: [id сказаних реплік], bag: [id ще не сказаних побутових], last, day: зерно рейсу, у якому побутова вже була, no: скільки разів партію не прийнято }
-import { ROAD, STOPS, HOOKS, DAILY, REJECTED, STORY, DRAWING } from './script.js';
+// save.story = { seen: [id сказаних реплік], bag: [id ще не сказаних побутових], last, day: зерно рейсу, у якому побутова вже була, no: скільки разів партію не прийнято,
+// rides: скільки було вільних поїздок, road: { id дорожньої репліки: номер поїздки, коли вона звучала } }
+import { ROAD, STOPS, HOOKS, DAILY, REJECTED, STORY, DRAWING, TOUR } from './script.js';
 import { ORDERS } from '../core/orders.js';
 import { missing } from '../core/knowledge.js';
 
 export const GAP = 75, MAX_STAGE = 5, HILL = { x: 404, z: -1647 };   // с між репліками; станів вітряка; пагорб на М-03 (пікет 6985, 92 м ліворуч)
-export const newStory = () => ({ seen: [], bag: [], last: null, day: null, no: 0 });
-/** Стан сюжету в збереженні: старе збереження його не має */
-export const storyOf = save => (save.story = { ...newStory(), ...save.story });
+export const newStory = () => ({ seen: [], bag: [], last: null, day: null, no: 0, rides: 0, road: {} });
+/** Стан сюжету в збереженні: старе збереження його не має. Об'єкт завжди той самий: рація тримає на нього посилання й пише прямо в збереження */
+export const storyOf = save => { const s = (save.story ??= {}); for (const [k, v] of Object.entries(newStory())) s[k] ??= v; return s; };
 const doneCount = done => STORY.filter(id => done.includes(id)).length;
 /** Номер епізоду для рейсу: скільки різних замовлень здано + 1. 0 – повторне замовлення чи поїздка без вантажу */
 export const episodeOf = (orderId, done) => (!STORY.includes(orderId) || done.includes(orderId) ? 0 : doneCount(done) + 1);
@@ -81,6 +82,25 @@ export function createRadio(save, { hill = HILL, rnd = Math.random } = {}) {
       }
       if (daily && (inSlot('early') || inSlot('late'))) { back = { st: { bag: [...st.bag], last: st.last, day: st.day }, since, daily }; daily = false; st.day = c.seed; since = 0; return { line: draw(st, doneCount(save.done), rnd), side }; }
       return null;
+    }
+  };
+}
+/** Вільна їзда: метрів між репліками; скільки поїздок та сама репліка мовчить */
+export const REST = 3000, AGAIN = 5;
+const MOMENT = {
+  sunset: c => c.hours >= 18.25 && c.hours <= 19.25 && !c.wet && !c.snow && !c.town && c.nina, snow: c => c.snow && c.m >= 2000,
+  start: c => c.m >= 1000 && c.m <= 2000, roll: c => c.m >= 5000
+};
+/** Рація у вільній їзді: рідко й лише про те, що видно. step(c) → { line } або null; c: { seed, m – метрів від початку, hours, snow, wet, town, quiet } */
+export function createTour(save) {
+  const st = storyOf(save); let key = null, last = -Infinity, back = null;
+  return {
+    undo() { if (!back) return; st.road = back.road; last = back.last; back = null; },
+    step(c) {
+      if (c.seed !== key) { key = c.seed; st.rides++; last = c.m > 500 ? c.m : -Infinity; back = null; }   // поїздку продовжено після перезапуску: спершу тиша
+      if (c.quiet || c.m - last < REST) return null; const now = { ...c, nina: doneCount(save.done) >= 3 || st.seen.includes('3.2') };
+      const line = TOUR.filter(l => MOMENT[l.when](now) && !(st.rides - st.road[l.id] < AGAIN)).sort((a, b) => (st.road[a.id] ?? 0) - (st.road[b.id] ?? 0))[0]; if (!line) return null;
+      back = { road: st.road, last }; st.road = { ...st.road, [line.id]: st.rides }; last = c.m; return { line };
     }
   };
 }

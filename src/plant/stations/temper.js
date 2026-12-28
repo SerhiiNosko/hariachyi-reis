@@ -25,8 +25,11 @@ export function createTemper(ctx, place) {
   let Tt = 300, hours = 1, ui = null, tl = null, T = 20, dy = 0, z = 1.0, shown = '';
   const setTray = v => { z = v; tray.position.set(0, RT, v); }; setTray(0.95); const setDoor = v => { dy = v; door.position.set(0, y0 + H / 2 + v * 0.7, 0.75); }; setDoor(0); tray.visible = false;
   const gauge = v => { const s = `${Math.round(v)}|${Tt}`; if (s === shown) return; shown = s; const w = 256, h = pc.canvas.height; pc.fillStyle = '#0e1513'; pc.fillRect(0, 0, w, h); pc.textAlign = 'center'; pc.fillStyle = '#ffb648'; pc.font = '700 68px "Helvetica Neue",Arial'; pc.fillText(`${Math.round(v)}°`, w / 2, 68); pc.fillStyle = '#7fd6a2'; pc.font = '500 36px "Helvetica Neue",Arial'; pc.fillText('SP ' + Tt, w / 2, 116); plate.material.map.needsUpdate = true; }; gauge(20);
+  const treat = Ttemper => { const s = ctx.job().spec, q = ctx.params('quench') ?? { Taust: 850, soakMin: s.section, medium: 'oil' }; return simulateHeatTreat({ material: ctx.piece().material, d: s.section, ...q, Ttemper, temperH: hours, target: { hrc: s.hrc } }); };
+  /** Лабораторія відкрила прогноз твердості: та сама модель, округлено до одиниці. Точне число дає лише твердомір */
+  function forecast() { if (!ui?.ahead) return; const v = Math.round(treat(Tt).hrcSurface); ui.ahead.textContent = v < 20 ? '< 20 HRC' : `≈ ${v} HRC`; }
   function finish(Ttemper) {
-    const q = ctx.params('quench') ?? { Taust: 850, soakMin: ctx.job().spec.section, medium: 'oil' }, hrc = ctx.job().spec.hrc, res = hardnessEdge(simulateHeatTreat({ material: ctx.piece().material, d: ctx.job().spec.section, ...q, Ttemper, temperH: hours, target: { hrc } }), hrc);
+    const res = hardnessEdge(treat(Ttemper), ctx.job().spec.hrc);
     // твердість студент дізнається на твердомірі: тут показуємо решту зауважень
     const inspect = ctx.job().ops.includes('inspect'), seen = inspect ? res.defects.filter(d => !HARDNESS.includes(d.key)) : res.defects, view = { ...res, defects: seen, quality: res.scrap ? 0 : Math.max(0, Math.round(100 - seen.reduce((a, d) => a + d.penalty, 0))) };
     ctx.complete('temper', { Ttemper, temperH: hours }, res, { view, pending: inspect && !res.scrap, title: L(res.structure).replace(/^./, c => c.toUpperCase()), facts: inspect ? [] : [[TEMPER.hrc, `${Math.round(res.hrcSurface)} HRC`]], lead: inspect ? L(TEMPER.hidden) : '' });
@@ -41,12 +44,12 @@ export function createTemper(ctx, place) {
     open() {
       const { body, foot } = ctx.ui.panel('temper'); tl = null; T = 20; part.geometry.dispose(); part.geometry = partGeometry(ctx.job(), ctx.piece(), ctx.barrel()); tray.visible = true; setTray(0.95); setDoor(0); mat.userData.scaled = 1; wit.material.color.copy(bare);
       const lo = 200, hi = 340, stops = TEMPER_COLOURS.slice(0, 9), strip = stops.map(([t, c], i) => `${c} ${Math.max(0, ((i ? stops[i - 1][0] : lo) - lo) / (hi - lo) * 100).toFixed(0)}% ${Math.min(100, (t - lo) / (hi - lo) * 100).toFixed(0)}%`).slice(1).join(',');
-      const a = ctx.ui.slider({ label: TEMPER.setT, min: 100, max: 750, step: 10, value: Tt, unit: '°C', onInput: v => { Tt = v; gauge(20); } }), h = ctx.ui.slider({ label: TEMPER.hours, min: 0.5, max: 4, step: 0.5, value: hours, unit: UI.hour, digits: 1, onInput: v => { hours = v; } });
+      const a = ctx.ui.slider({ label: TEMPER.setT, min: 100, max: 750, step: 10, value: Tt, unit: '°C', onInput: v => { Tt = v; gauge(20); forecast(); } }), h = ctx.ui.slider({ label: TEMPER.hours, min: 0.5, max: 4, step: 0.5, value: hours, unit: UI.hour, digits: 1, onInput: v => { hours = v; forecast(); } });
       const kv = el('dl', 'pl-kv', `<dt>${L(TEMPER.hours)}</dt><dd>–</dd><dt>${L(TEMPER.witness)}</dt><dd>–</dd>`), dd = kv.querySelectorAll('dd');
-      body.append(a, h, el('div', '', `<div class="pl-cap">${L(TEMPER.colours)}</div><div style="height:28px;border-radius:5px;background:linear-gradient(90deg,${strip})"></div><div class="pl-glowt">${[200, 235, 270, 305, 340].map(t => `<span>${t} °C</span>`).join('')}</div>`), kv, el('p', 'pl-hint', L(TEMPER.hint)));
+      const ahead = ctx.hint('forecastHrc') ? el('dl', 'pl-kv', `<dt>${L(TEMPER.ahead)}</dt><dd></dd>`) : null; body.append(a, h, ...(ahead ? [ahead] : []), el('div', '', `<div class="pl-cap">${L(TEMPER.colours)}</div><div style="height:28px;border-radius:5px;background:linear-gradient(90deg,${strip})"></div><div class="pl-glowt">${[200, 235, 270, 305, 340].map(t => `<span>${t} °C</span>`).join('')}</div>`), kv, el('p', 'pl-hint', L(TEMPER.hint)));
       const g1 = btn(L(TEMPER.go), () => { if (!tl) go(); }, 'main'), g2 = btn(L(TEMPER.skip), () => { if (!tl) { ui.lock(true); finish(20); } }, 'quiet');
       foot.append(g1, g2);       // «Пропустити» стоїть над головною (order у стилі .quiet), але з клавіатури першою йде головна
-      ui = { time: dd[0], wit: dd[1], lock: d => { a.disable(d); h.disable(d); g1.disabled = g2.disabled = d; } };
+      ui = { ahead: ahead?.querySelector('dd'), time: dd[0], wit: dd[1], lock: d => { a.disable(d); h.disable(d); g1.disabled = g2.disabled = d; } }; forecast();
     },
     close() { ui = null; tl = null; tray.visible = false; setDoor(0); T = 20; },
     busy: () => !!tl,

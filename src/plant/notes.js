@@ -1,5 +1,5 @@
 // Пояснення в цеху: короткий факт у мить, коли його видно. Тексти, схеми й правило показу – без DOM, тож таблицю NOTES бере й альбом («Конспект»).
-// Рядки кожної операції стоять за чергою показу: спершу найпомітніше. Українські тексти перевірено: docs/review/plant_notes.md.
+// Рядки кожної операції стоять за чергою показу: спершу найпомітніше. Українські тексти перевірено: docs/review/plant_notes.md і plant_notes_profile.md.
 const N = (id, title, text, scheme = null) => { const t = a => ({ uk: a[0], en: a[1], de: a[2] }); return { id, op: id.split('.')[0], title: t(title), text: t(text), scheme }; };
 
 export const NOTES = [
@@ -95,7 +95,49 @@ export const NOTES = [
   N('inspect.scatter', ['Три уколи, різні числа', 'Three prints, different numbers', 'Drei Eindrücke, drei Werte'],
     ['Сталь неоднорідна, і прилад має похибку. Тому рішення приймають за середнім, а не за найкращим показом.',
       'Steel is not uniform and the tester has an error. So the decision is based on the mean, not on the best reading.',
-      'Stahl ist nicht ganz gleichmäßig, und das Gerät hat eine Messabweichung. Darum entscheidet der Mittelwert, nicht der beste Wert.'])
+      'Stahl ist nicht ganz gleichmäßig, und das Gerät hat eine Messabweichung. Darum entscheidet der Mittelwert, nicht der beste Wert.']),
+
+  // ---------- цех профілів ----------
+  N('strip.cold', ['Гнуть без нагріву', 'Formed without heating', 'Biegen ohne Erwärmen'],
+    ['Тонку штабу гнуть холодною: окалини немає, розміри точні. Гарячий профіль, остигаючи, зменшився б і міг би покоробитися.',
+      'Thin strip is formed cold: no scale and accurate dimensions. A hot section would shrink as it cooled and could warp.',
+      'Dünnes Band wird kalt gebogen: kein Zunder, genaue Maße. Ein warmes Profil würde beim Abkühlen schrumpfen und könnte sich verziehen.']),
+  N('strip.neutral', ['Шар сталої довжини', 'A layer of constant length', 'Eine Faser bleibt gleich lang'],
+    ['У згині метал зовні розтягується, а зсередини стискається. Між ними лежить нейтральний шар, довжина якого не змінюється: за ним і рахують ширину штаби.',
+      'In a bend the outside stretches and the inside is compressed. Between them lies the neutral layer, whose length does not change: the strip width is calculated from it.',
+      'In der Biegung wird die Außenseite gestreckt, die Innenseite gestaucht. Dazwischen liegt die neutrale Faser, deren Länge gleich bleibt: Nach ihr berechnet man die Bandbreite.'], 'neutral'),
+  N('stands.flower', ['Чому це «квітка»', 'Why it is a “flower”', 'Warum das „Blume“ heißt'],
+    ['Кожен контур – форма штаби після своєї кліті. Складені разом, вони схожі на пелюстки, тому технологи кажуть «квітка профілю».',
+      'Each outline is the shape of the strip after one stand. Put together they look like petals, so engineers call it the flower pattern.',
+      'Jeder Umriss zeigt das Band nach einem Gerüst. Übereinandergelegt sehen sie aus wie Blütenblätter, darum spricht man von der Profilblume.']),
+  N('stands.path', ['Кромка йде довшим шляхом', 'The edge travels further', 'Die Kante hat den längeren Weg'],
+    ['Стінка рухається рівно, а кромка ще й піднімається. Якщо підняти її надто круто, вона розтягнеться назавжди й піде хвилею.',
+      'The web runs level while the edge also climbs. If it climbs too steeply, it stretches for good and turns wavy.',
+      'Der Steg läuft gerade, die Kante steigt zusätzlich an. Steigt sie zu steil, wird sie bleibend gestreckt und wellig.'], 'path'),
+  N('thread.friction', ['Штабу тягне тертя', 'Friction pulls the strip', 'Reibung zieht das Band'],
+    ['Валки обертаються й самі затягують штабу, штовхати її не треба. Так само вони затягнуть і рукавицю, тому огородження закрите.',
+      'The rolls turn and draw the strip in by themselves, nobody has to push it. They would pull in a glove just as easily, so the guard is closed.',
+      'Die Walzen drehen sich und ziehen das Band selbst ein, niemand muss schieben. Einen Handschuh ziehen sie genauso ein, darum ist die Schutzhaube zu.']),
+  N('thread.slip', ['Валок трохи проковзує', 'The roll slips a little', 'Die Walze gleitet etwas'],
+    ['Діаметр валка по ширині різний, тож і швидкість його поверхні різна. Десь він проковзує, тому в справжньому цеху валки й згин поливають емульсією.',
+      'The roll diameter varies across its width, and so does its surface speed. Somewhere it slips, so in a real shop the rolls and the bend are flooded with emulsion.',
+      'Der Walzendurchmesser ist über die Breite verschieden, also auch die Umfangsgeschwindigkeit. Irgendwo gleitet die Walze, darum werden Walzen und Biegung in der Praxis mit Emulsion geschmiert.']),
+  N('trial.springback', ['Деталь пружинить', 'The part springs back', 'Das Teil federt zurück'],
+    ['У валках полиці були зведені тісніше, а на столі розійшлися приблизно на півтора градуса. Пружна деформація зникла, пластична лишилася.',
+      'In the rolls the flanges were held closer together; on the table they opened by about one and a half degrees. The elastic strain is gone, the plastic strain remains.',
+      'In den Walzen standen die Schenkel enger, auf dem Tisch sind sie um etwa anderthalb Grad aufgegangen. Die elastische Verformung ist weg, die plastische bleibt.'], 'spring'),
+  N('trial.corner', ['Згин став твердішим', 'The bend got harder', 'Die Biegung ist härter geworden'],
+    ['Під час гнуття метал у згині зміцнився. Він тепер твердіший за рівну стінку, але менш пластичний, тож розгинати й гнути його вдруге ризиковано.',
+      'Forming strengthened the metal in the bend. It is now harder than the flat web but less ductile, so unbending it and bending it again is risky.',
+      'Beim Biegen hat sich das Metall dort verfestigt. Es ist jetzt härter als der ebene Steg, aber weniger dehnbar: Aufbiegen und erneutes Biegen ist riskant.']),
+  N('batch.length', ['П\'ять кілометрів профілю', 'Five kilometres of section', 'Fünf Kilometer Profil'],
+    ['Дві тисячі стійок по 2,5 м – це 5 км профілю. Налагодити валки довго, зате далі лінія йде сама: спосіб вигідний для великих партій.',
+      'Two thousand posts of 2.5 m make 5 km of section. Setting up the rolls takes long, but then the line runs by itself: the process pays off in large batches.',
+      'Zweitausend Pfosten zu 2,5 m ergeben 5 km Profil. Das Einrichten der Walzen dauert, danach läuft die Linie von selbst: Das Verfahren lohnt sich bei großen Serien.']),
+  N('batch.cut', ['Ріжуть уже готовий профіль', 'Cut after forming', 'Erst formen, dann schneiden'],
+    ['Поки штаба ціла, кожна кліть веде її рівно. Короткі заготовки довелося б заводити у валки по одній.',
+      'While the strip is in one piece, every stand guides it straight. Short blanks would have to be fed into the rolls one by one.',
+      'Solange das Band ganz ist, führt es jedes Gerüst gerade. Kurze Zuschnitte müsste man einzeln in die Walzen einführen.'])
 ];
 const BY = new Map(NOTES.map(n => [n.id, n]));
 export const noteOf = id => BY.get(id) ?? null;
@@ -114,6 +156,9 @@ const SCHEMES = {
   lattice: () => { const cell = (x, y, w, h) => ln(`M${x} ${y}h${w}v${h}h${-w}Z`) + [[0, 0], [1, 0], [0, 1], [1, 1], [0.5, 0.5]].map(([a, b]) => dot(x + a * w, y + b * h, 5)).join(''); return cell(62, 21, 42, 42) + arrow(130, 42, 166) + cell(196, 12, 42, 60) + dot(196, 42, 4, `fill="${HOT}" stroke="none"`) + dot(238, 42, 4, `fill="${HOT}" stroke="none"`) + tx(252, 46, 'C', `fill="${HOT}"`) + tx(48, 46, 'Fe', 'text-anchor="end"'); },
   carbides: () => { const dots = [[22, 34], [36, 24], [46, 44], [58, 30], [70, 48], [80, 26], [30, 52], [66, 14], [88, 40], [14, 16]].map(([x, y]) => dot(x, y, 2.6, `fill="${HOT}" stroke="none"`)).join(''), box = '<rect width="102" height="66" rx="3"/>'; return `<g transform="translate(24 9)">${box}${ln(NEEDLES)}</g>${arrow(136, 42, 166)}<g transform="translate(176 9)">${box}${ln(NEEDLES, 'opacity=".35"')}${dots}</g>`; },
   film: () => `<rect x="50" y="48" width="200" height="10" fill="${HOT}" fill-opacity=".28" stroke="none"/>` + ln('M50 58H250') + ln('M50 48H250', 'stroke-width="1.2"') + hatch(50, 58, 188, 12) + ln('M92 10L130 48M130 48L168 10M130 48L136 58L142 48L180 10', hot) + ln('M161 10H168V17M173 10H180V17', hot),
+  neutral: () => ln('M58 72H150A56 56 0 0 0 206 16V8M58 46H150A30 30 0 0 0 180 16V8M58 72V46') + ln('M58 59H150A43 43 0 0 0 193 16V8', hot + ' stroke-dasharray="7 5"') + tx(200, 68, '+', 'text-anchor="middle"') + tx(150, 34, '−', 'text-anchor="middle"'),
+  path: () => ln('M62 6V78M120 6V78M178 6V78M236 6V78', 'stroke-width="1" opacity=".45" stroke-dasharray="4 4"') + ln('M40 72H258') + ln('M40 68H62L120 50L178 32L236 14H258', hot),
+  spring: () => ln('M114 12L108 60Q108 70 118 70H182Q192 70 192 60L186 12', hot + ' stroke-dasharray="6 5"') + ln('M94 12L104 62Q106 73 117 73H183Q194 73 196 62L206 12') + arrow(112, 20, 98) + arrow(188, 20, 202),
   depth: () => cone(82, 14) + cone(218, 24.5) + tx(82, 22, '60 HRC', 'text-anchor="middle"') + tx(218, 22, '30 HRC', 'text-anchor="middle"')
 };
 /** Схема факту як рядок SVG ('' – схеми немає). lang – лише для десяткової коми */

@@ -304,7 +304,7 @@ function hud(dt) {
   const had = evLive; evLive = stepHappenings(trip.ev, 0.1, { left: rem ? rem.left : NaN, speed: s.speed }, evWant); if (trip.ev?.started === 'rain') world.setWeather('rain');
   if (had && !evLive && had.done) { evDoneT = 4; evWant = false; if (had.id === 'rain') truck.setCover?.(true); } evDoneT -= 0.1; if (Math.abs(s.speed) > 0.4) evWant = false;
   truck.setLoose?.(evLive?.id === 'loose'); $('#event').hidden = !(evLive && evLive.t < SHOW) && evDoneT <= 0; $('#event').textContent = evLive ? t('ev_' + evLive.id) : t('ev_done');
-  if ((placeT -= 0.1) <= 0) { const id = spotNear(spots, save.seen, s.x, s.z, s.heading); $('#place').hidden = !id; if (id) { save.seen.push(id); persist(); const [n, f] = PLACES[id]; $('#place').innerHTML = `<b>${esc(L(n))}</b><span>${esc(L(f))}</span><small>${t('album')}: ${seenOf(save.seen)} / ${OPEN.length}</small>`; placeT = 9; } }
+  if ((placeT -= 0.1) <= 0) { const id = spotNear(spots, save.seen, s.x, s.z, s.heading, road?.dist < 8 && hours > 5.5 && hours < 20); $('#place').hidden = !id; if (id) { save.seen.push(id); persist(); const [n, f] = PLACES[id]; $('#place').innerHTML = `<b>${esc(L(n))}</b><span>${esc(L(f))}</span><small>${t('album')}: ${seenOf(save.seen)} / ${OPEN.length}</small>`; placeT = 9; } }
   const dock = st && !trip.tour && inDock(st, truck.box(), s.speed), near = dock?.inside && dock.stopped;
   const chore = !near && evLive && Math.abs(s.speed) < 0.4; $('#act').hidden = !near && !chore; if (near) { evLive = null; actText(t(actionLabel())); } else if (chore) trip.ev.fix > 0 ? actText(t('doing'), '') : actText(t('do_' + evLive.id));
   if (traffic.sim.cuts !== cuts) { cuts = traffic.sim.cuts; cutT = 4.5; } cutT -= 0.1;
@@ -369,7 +369,7 @@ async function boot() {
     truck = tr.createTruck({ scene, world, quality, audioCtx });
     plant = pl.createPlant({ renderer: view.renderer, quality, uiRoot: $('#plantUi'), audioCtx, bus });
     cinema = createCinema({ save, persist, onOpen: () => audioCtx?.suspend?.(), onLeave: () => { audioCtx?.resume?.(); if (mode !== 'drive') { picked = 'kharkiv_cinema'; menu('map'); } } });   // з карти в дорозі – назад на дорогу
-    story = createStory({ save, hud: $('#hud'), audio: () => audioCtx, hill: () => world.hill ?? null, hold: demo ? 4 : 0 });
+    story = createStory({ save, hud: $('#hud'), audio: () => audioCtx, hill: () => world.hill ?? null, sky: () => world, hold: demo ? 4 : 0 });
     truck.on('impact', e => { if (e.kind === 'car') traffic.crash(); });
     truck.setUpgrades?.(save.upgrades); truck.setLang?.(getLang()); autoLook(); truck.reset(exitPose(world, 'dnipro_metal', 'kharkiv_forge')); restore(); marks(); world.setTime(hours);
     if (params.has('debug')) window.__haul = { scene, world, traffic, truck, plant, view, perf, save, bus, start, act, ORDERS, frame, get campus() { return campus; }, get mode() { return mode; }, get trip() { return trip; }, setHours: h => { hours = h; } };

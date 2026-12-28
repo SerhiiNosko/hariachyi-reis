@@ -17,9 +17,9 @@ export const NAMES = {
     trial: T('Перед партією відрізають пробний відрізок і міряють: кут – шаблоном, висоту полиці – штангенциркулем, хвилю – на рівному столі. Помилку видно на одному метрі, а не на кількох тоннах.',
       'Before the batch a trial length is cut and measured: the angle with a gauge, the flange height with a calliper, waviness on a flat table. The mistake shows up on one metre, not on several tonnes.',
       'Vor der Serie wird ein Probestück abgeschnitten und gemessen: der Winkel mit der Lehre, die Schenkelhöhe mit dem Messschieber, die Welligkeit auf der ebenen Tischplatte. Der Fehler zeigt sich an einem Meter, nicht an mehreren Tonnen.'),
-    batch: T('У партії лінія йде без зупинок: летючі ножиці відрізають профіль на ходу, оператор раз на кілька десятків штук перевіряє розміри.',
-      'During the batch the line does not stop: a flying shear cuts the section on the move and the operator checks the size every few dozen parts.',
-      'In der Serie läuft die Anlage durch: Eine fliegende Schere trennt das Profil im Lauf, der Bediener prüft alle paar Dutzend Teile die Maße.')
+    batch: T('Ножиці ріжуть готовий профіль на мірну довжину; на швидких лініях – просто на ходу. Оператор раз на кілька десятків штук перевіряє розміри.',
+      'The shear cuts the finished section to length; on fast lines it does so on the move. The operator checks the size every few dozen parts.',
+      'Die Schere schneidet das fertige Profil auf Länge, auf schnellen Linien sogar im Lauf. Der Bediener prüft alle paar Dutzend Teile die Maße.')
   }
 };
 export const P = {

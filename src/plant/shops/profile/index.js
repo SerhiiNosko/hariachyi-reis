@@ -16,6 +16,7 @@ import { RF, WAVE } from '../../../sim/rollforming.js';
 import { waveAmp } from '../../../campus/rfshape.js';
 import { createLine, AX, RACK } from './line.js';
 import { NAMES, P } from './texts.js';
+import { createNotes } from '../../notes.js';
 import { OPS, CHOICE, SPEED, normalizeJob, layout, run, repairs, batchResult, crash, batchHours, deg, rejected } from './logic.js';
 import { drawFlower, drawCheck, profileSvg, stripSvg } from './figures.js';
 
@@ -59,7 +60,7 @@ export function createProfileShop({ renderer, quality, uiRoot, audioCtx = null, 
           const i = CHOICE.strip.indexOf(pick), c = line.coils[i]; seg.disable(true); go.disabled = true; line.halo.visible = false; speak(L(P.mounting), 'tip');
           const fin = () => { sel.strip = pick; if (threaded?.strip !== pick) threaded = null; stripTo(WAIT); speak(L(fill(P.mounted, { w: pick }))); doneBtn('strip', { strip: pick }); }; if (line.mounted === i) return fin(); if (line.mounted != null) line.mounted = null; line.hideStrip(); line.piece.visible = false; threaded = null;
           const A = [c.home.x, c.home.y, c.home.z], B = [1.05, AX.coilY, AX.coil], up = 1.74, zg = 9.4, put = (x, y, z) => { c.o.position.set(x, y, z); line.setHook(x, y, z); }; audio.click();
-          anim([[0.9, u => { const e = ease(u); line.setHook(1.5 + (A[0] - 1.5) * e, 2.9 + (A[1] - 2.9) * e ** 3, 10.3 + (A[2] - 10.3) * e); }], [0.7, u => put(A[0], A[1] + (up - A[1]) * ease(u), A[2])], [0.5, u => put(A[0], up, A[2] + (zg - A[2]) * ease(u))], [1.1, u => put(A[0] + (B[0] - A[0]) * ease(u), up, zg)], [0.9, u => { const e = ease(u); put(B[0], up + (B[1] - up) * e, zg + (B[2] - zg) * e); }], [0.6, u => { put(B[0] * (1 - ease(u)), B[1], B[2]); if (u >= 1) audio.stamp(); }], [0.6, u => { const e = ease(u); line.setHook(1.1 * e, B[1] + 0.6 * e * e, B[2]); if (u >= 1) line.mounted = i; }], [0.5, u => { const e = ease(u); line.setHook(1.1 + 0.4 * e, B[1] + 0.6 + (2.9 - B[1] - 0.6) * e, B[2] + (10.3 - B[2]) * e); }]], fin);
+          anim([[0.9, u => { const e = ease(u); line.setHook(1.5 + (A[0] - 1.5) * e, 2.9 + (A[1] - 2.9) * e ** 3, 10.3 + (A[2] - 10.3) * e); }], [0.7, u => put(A[0], A[1] + (up - A[1]) * ease(u), A[2])], [0.5, u => put(A[0], up, A[2] + (zg - A[2]) * ease(u))], [1.1, u => put(A[0] + (B[0] - A[0]) * ease(u), up, zg)], [0.9, u => { const e = ease(u); put(B[0], up + (B[1] - up) * e, zg + (B[2] - zg) * e); }], [0.6, u => { put(B[0] * (1 - ease(u)), B[1], B[2]); if (u >= 1) { audio.stamp(); notes.plan('strip'); notes.at('strip.cold'); notes.at('strip.neutral'); } }], [0.6, u => { const e = ease(u); line.setHook(1.1 * e, B[1] + 0.6 * e * e, B[2]); if (u >= 1) line.mounted = i; }], [0.5, u => { const e = ease(u); line.setHook(1.1 + 0.4 * e, B[1] + 0.6 + (2.9 - B[1] - 0.6) * e, B[2] + (10.3 - B[2]) * e); }]], fin);
         }, 'main'); go.disabled = pick == null; h.body.append(seg); h.foot.append(h.say, go); if (pick != null) mark(pick); focusFirst();
       }, close() { line.halo.visible = false; ui2 = null; }
     }),
@@ -71,19 +72,19 @@ export function createProfileShop({ renderer, quality, uiRoot, audioCtx = null, 
         const go = btn(L(P.set), () => {
           a.disable(true); b.disable(true); go.disabled = true; speak(L(P.setting), 'tip'); const keep = threaded && threaded.stands === n; sel.stands = n; sel.over = o; res = run(job, sel); if (!keep) { threaded = null; stripTo(WAIT); }
           const cfg = { n, angles: res.angles, final: res.final, spec: spec() }; let set = false; line.piece.visible = false;
-          anim([[0.5, u => { line.rolls.position.y = 0; }], [1.3, u => { if (!set) { set = true; line.configure(cfg); if (keep) stripTo(OUT); } line.rolls.position.y = 0.35 * (1 - ease(u)) ** 2; if (u >= 1) audio.press(); }], [0.3, () => {}]], () => { line.screen(`${dg(90 / n)}°`, ''); speak(L(fill(P.ready, { step: dg(90 / n) }))); doneBtn('stands', { stands: n, over: o }); });
+          anim([[0.5, u => { line.rolls.position.y = 0; }], [1.3, u => { if (!set) { set = true; line.configure(cfg); if (keep) stripTo(OUT); } line.rolls.position.y = 0.35 * (1 - ease(u)) ** 2; if (u >= 1) { audio.press(); notes.plan('stands'); notes.at('stands.flower'); notes.at('stands.path'); } }], [0.3, () => {}]], () => { line.screen(`${dg(90 / n)}°`, ''); speak(L(fill(P.ready, { step: dg(90 / n) }))); doneBtn('stands', { stands: n, over: o }); });
         }, 'main'); h.body.append(a, b, fig, kv); h.foot.append(h.say, go); show(); focusFirst();
       }, close() { ui2 = null; }
     }),
     station('thread', 1.85, AX.desk, [AX.deskX, AX.desk, 0.4, 0.5, 1.6], null, {
       hold: false, head: WAIT,
       open() {
-        const h = head('thread'), self = this; this.head = WAIT; this.hold = false; this.live = true; this.cam = follow(WAIT); stripTo(WAIT); line.guard(true); const total = () => sel.stands;
+        const h = head('thread'), self = this; this.head = WAIT; this.hold = false; this.live = true; notes.plan('thread'); this.cam = follow(WAIT); stripTo(WAIT); line.guard(true); const total = () => sel.stands;
         const m = el('div', 'pl-meter', '<i></i>'), kv = ui.kv([[P.guard, L(P.closed)], [P.passed, '']]), jog = btn(L(P.jog), () => {}, 'main pl-strike'), fast = btn(L(P.fast), () => this.crash());
         // коротке натискання веде штабу до наступної кліті, довге – поки тримають
         const next = () => { let z = OUT; for (let i = 0; i < total(); i++) if (this.head > line.zOf(i) - 0.05) { z = line.zOf(i) - 0.06; break; } return Math.max(OUT, z); }; let at = 0; this.to = null;
         const down = e => { e.preventDefault(); if (self.live) { self.hold = true; at = performance.now(); } }, up = () => { if (self.hold && performance.now() - at < 260) self.to = next(); self.hold = false; }; jog.addEventListener('click', e => { if (e.detail === 0 && self.live && !keys.has('Space')) self.to = next(); }); jog.addEventListener('pointerdown', down); for (const k of ['pointerup', 'pointercancel', 'pointerleave']) jog.addEventListener(k, up); jog.addEventListener('contextmenu', e => e.preventDefault());
-        this.show = () => { let k = 0; for (let i = 0; i < total(); i++) if (this.head < line.zOf(i) - 0.02) k++; kv.querySelectorAll('dd')[1].textContent = L(fill(P.of, { a: k, b: total() })); m.firstChild.style.width = `${100 * clamp01((WAIT - this.head) / (WAIT - OUT))}%`; }; this.show();
+        this.show = () => { let k = 0; for (let i = 0; i < total(); i++) if (this.head < line.zOf(i) - 0.02) k++; kv.querySelectorAll('dd')[1].textContent = L(fill(P.of, { a: k, b: total() })); m.firstChild.style.width = `${100 * clamp01((WAIT - this.head) / (WAIT - OUT))}%`; if (k) notes.at('thread.friction'); if (k >= total() / 2) notes.at('thread.slip'); }; this.show();
         h.body.append(el('p', 'pl-hint', esc(L(P.threadHint))), kv, m); h.foot.append(h.say, fast, jog); ui2.jog = jog; ui2.fast = fast; jog.focus({ preventScroll: true });
       },
       update(dt, t, input) {
@@ -109,7 +110,7 @@ export function createProfileShop({ renderer, quality, uiRoot, audioCtx = null, 
           [0.35, u => { line.setBlade(ease(u)); if (u >= 1) { audio.press(); shell.shake(0.012); line.setPiece(sp, res.final, A, TRIAL); line.piece.visible = true; line.piece.position.set(0, AX.y, AX.cut); stripTo(AX.cut + 0.012, { amp: A }); } }],
           [1.0, u => { line.setBlade(1 - ease(u)); line.piece.position.z = AX.cut + (z2 - AX.cut) * ease(u); }],
           [0.9, u => { this.cam = this.near; if (u >= 1) { h.body.replaceChildren(fig, kv); drawCheck(fig.canvas, job.spec, sp, res.final); speak(L(P.gauging), 'tip'); } }],
-          [1.2, u => { line.gauge.visible = true; line.gauge.position.set(0, gy + lift + 0.13 * (1 - ease(u)), gz); if (u >= 1) { audio.click(); put(0, `${num(res.final, 1)}°`, bad(['open', 'closed'])); } }],
+          [1.2, u => { line.gauge.visible = true; line.gauge.position.set(0, gy + lift + 0.13 * (1 - ease(u)), gz); if (u >= 1) { audio.click(); put(0, `${num(res.final, 1)}°`, bad(['open', 'closed'])); notes.plan('trial'); notes.at('trial.springback'); notes.at('trial.corner'); } }],
           [1.1, u => { if (u >= 1) put(1, `${num(res.flange, 1)} ${L(UI.mm)}`, bad(['short', 'long'])); }],
           [1.5, u => { this.cam = this.side; if (u >= 1) put(2, L(res.waves ? P.wavy : P.even), res.waves); }]
         ], () => { tried = true; h.say.textContent = ''; verdict(); });
@@ -122,11 +123,11 @@ export function createProfileShop({ renderer, quality, uiRoot, audioCtx = null, 
         const kv = ui.kv([[P.made, `0 ${L(P.pcs)}`]]), m = el('div', 'pl-meter', '<i></i>'), go = btn(L(P.start), () => this.go(kv.querySelector('dd'), m.firstChild), 'main'); h.body.append(el('p', 'pl-hint', esc(L(fill(P.batchHint, { n: s.count, l: num(s.length / 1000, 1), v: SPEED, h: num(batchHours(s), 1) })))), kv, m); h.foot.append(h.say, go); go.focus({ preventScroll: true });
       },
       go(out, bar) {
-        const Len = job.spec.length / 1000, A = amp(), sp = spec(), N = 6, T = 1.75, total = N * T; let k = 0, last = -1; ui2.foot.replaceChildren(ui2.say); speak(L(P.go), 'tip'); line.setPiece(sp, res.final, A, Len); audio.roar();
+        const Len = job.spec.length / 1000, A = amp(), sp = spec(), N = 6, T = 1.75, total = N * T; let k = 0, last = -1; ui2.foot.replaceChildren(ui2.say); speak(L(P.go), 'tip'); line.setPiece(sp, res.final, A, Len); audio.roar(); notes.plan('batch', [...(job.spec.count * Len === 5000 ? ['batch.length'] : []), 'batch.cut']);
         anim([[total, u => {
           const t = u * total, i = Math.min(N - 1, Math.floor(t / T)), q = t / T - i, z0 = AX.cut + 0.012, run1 = clamp01(q / 0.7), z = z0 + (AX.cut - Len - z0) * run1; if (i !== last) { last = i; k = z0; if (i) audio.roar(); }
           if (q < 0.7) { feed(Math.max(0, k - z)); k = z; stripTo(z, { amp: A }); line.setBlade(0); if (i) { const d = clamp01(q / 0.32); line.piece.visible = d < 1; line.piece.position.set(0.66 * ease(d), AX.y + 0.02 - 0.42 * d * d, AX.cut - 1.2); } }
-          else { const c = (q - 0.7) / 0.3; line.setBlade(c < 0.4 ? ease(c / 0.4) : 1 - ease((c - 0.4) / 0.6)); if (c > 0.4) { if (!line.piece.visible || line.piece.position.x) { audio.click(); } line.piece.visible = true; line.piece.position.set(0, AX.y, AX.cut - 1.2 * ease((c - 0.4) / 0.6)); stripTo(z0, { amp: A }); } }
+          else { const c = (q - 0.7) / 0.3; if (c > 0.3) { notes.at('batch.cut', 0); if (i) notes.at('batch.length', 0); } line.setBlade(c < 0.4 ? ease(c / 0.4) : 1 - ease((c - 0.4) / 0.6)); if (c > 0.4) { if (!line.piece.visible || line.piece.position.x) { audio.click(); } line.piece.visible = true; line.piece.position.set(0, AX.y, AX.cut - 1.2 * ease((c - 0.4) / 0.6)); stripTo(z0, { amp: A }); } }
           const f = clamp01(u * 1.02); line.stack.count = Math.round(line.CAP * f); out.textContent = `${Math.round(job.spec.count * f)} ${L(P.pcs)}`; bar.style.width = `${100 * f}%`; line.screen(String(Math.round(job.spec.count * f)), L(P.pcs));
         }], [0.4, () => { line.piece.visible = false; }]], () => { line.stack.count = line.CAP; const r = batchResult(res, tried); flow.record('batch', { trial: tried }, r); emit({ ...sel, trial: tried }, r); final(r); });
       },
@@ -173,6 +174,7 @@ export function createProfileShop({ renderer, quality, uiRoot, audioCtx = null, 
   }
 
   const ui = createUi(uiRoot, { action: () => shell.action(), escape: () => shell.escape(), exit: () => ui.reviewOpen && flow?.finished ? leave() : shell.exit(), go: op => { if (!shell.paused() && !shell.active?.busy()) { shell.leaveStation(true); shell.go(op); } }, drawing: () => drawing(false), passport }, NAMES);
+  const notes = createNotes({ show: n => ui.fact(n), bus });
   for (const s of S) s.busy = busy; const TH = S.find(s => s.op === 'thread'); Object.defineProperty(TH, 'ownKeys', { get: () => !!TH.live });   // поки штабу ведуть, пробіл і E не тиснуть кнопок
   const lane = x => Math.max(LANE[0] + 0.25, Math.min(LANE[1] - 0.2, x));
   const shell = createShell({ renderer, uiRoot, scene, camera, worker, audio, ui, stations: S, bounds: HALL, gate: { x: 0.4, z: HALL.z1 - 1.4 }, target: () => (flow && !flow.finished ? flow.current : null), finished: () => !!flow?.finished, foreign: op => ui.card(op), name: op => NAMES.station[op],
@@ -183,19 +185,20 @@ export function createProfileShop({ renderer, quality, uiRoot, audioCtx = null, 
 
   function update(dt, input = NONE) {
     if (!shell.on) return; const v = shell.begin(dt, input); if (!shell.on || v == null) return; const a = shell.active; tl?.(dt); runT = Math.max(0, runT - dt); running += ((runT > 0 ? 1 : 0) - running) * Math.min(1, dt * 6);
-    worker.setEars(['thread', 'trial', 'batch'].includes((a ?? shell.near)?.op)); worker.reach(...(a && a.op !== 'trial' ? [[-0.2, -0.24, -0.4], [0.2, -0.24, -0.4]] : [null, null])); worker.update(dt, v); shell.step(v); shell.stationsUpdate(dt, input); line.railIn.visible = !(a === TH && TH.head > 3.4); line.update(dt); shell.lod(); shed.update(dt, a ? shell.look : worker.root.position); shell.camera(dt);
+    worker.setEars(['thread', 'trial', 'batch'].includes((a ?? shell.near)?.op)); worker.reach(...(a && a.op !== 'trial' ? [[-0.2, -0.24, -0.4], [0.2, -0.24, -0.4]] : [null, null])); worker.update(dt, v); shell.step(v); shell.stationsUpdate(dt, input); notes.tick(dt); ui.tickFact(dt); line.railIn.visible = !(a === TH && TH.head > 3.4); line.update(dt); shell.lod(); shed.update(dt, a ? shell.look : worker.root.position); shell.camera(dt);
     shell.guide(); if (!shell.active) { ui.setGoal(flow.finished ? L(UI.goExit) : ''); }
   }
   return {
     scene, camera, update,
-    enter({ job: j, resume, onStep: cb = null }) {
-      onStep = cb; if (job && flow && !sent && job.id === j.id && resume !== null) { shell.start(); ui.setTools(P.sheet); ui.setRoute(flow.steps, flow.index); return; }
+    enter({ job: j, resume, onStep: cb = null, notes: tell = true, seen = null }) {
+      onStep = cb; const same = job && flow && !sent && job.id === j.id && resume !== null; notes.start({ notes: tell, seen, fresh: !same }); if (same) { shell.start(); ui.setTools(P.sheet); ui.setRoute(flow.steps, flow.index); return; }
       job = normalizeJob(j); flow = createFlow({ ops: OPS }); sel = free(); res = null; tried = false; spoiled = trials = 0; sent = false; finished = null; threaded = null; line.mounted = null; line.hideStrip(); line.configure(null); line.piece.visible = false; if (line.stack) line.stack.count = 0; line.screen('', '');
       const back = fits(resume, 'profile', job, OPS); if (back) restore(resume);
       shell.start(); ui.setTools(P.sheet); ui.setRoute(flow.steps, flow.index); update(0.001, NONE); if (!back) return drawing(true);
       if (flow.finished) final(batchResult(res, tried)); else shell.go(flow.current);
     },
-    leave() { tl = null; shell.stop(); keys.clear(); },
+    leave() { tl = null; shell.stop(); ui.closeFact(); keys.clear(); },
+    setNotes(v) { notes.on = v; if (!v) ui.closeFact(); },
     debug: { job: () => job, get state() { return { active: shell.active?.op ?? null, target: flow?.current ?? null, sel: { ...sel }, res, tried, trials, spoiled, busy: !!tl, steps: flow?.steps }; }, go: op => shell.go(op), open: op => shell.openStation(shell.find(op)), stations: S, worker, ui, scene, line, shell },
     dispose() { this.leave(); removeEventListener('keydown', kd, true); removeEventListener('keyup', ku, true); shell.dispose(); worker.dispose(); line.dispose(); shed.dispose(); audio.dispose(); ui.dispose(); env.dispose(); kit.dispose(); }
   };

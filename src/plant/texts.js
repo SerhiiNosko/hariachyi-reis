@@ -76,6 +76,7 @@ export const HAMMER = {
   strain: T('Ступінь деформації', 'True strain', 'Umformgrad'), caliper: T('Штангенциркуль на поковці', 'Caliper on the forging', 'Messschieber am Schmiedestück')
 };
 export const DIE = {
+  ahead: T('Прогноз до ходу', 'Forecast before the stroke', 'Prognose vor dem Hub'),
   mass: T('Маса заготовки', 'Billet mass', 'Rohteilmasse'), flash: T('Товщина містка облою', 'Flash land thickness', 'Gratspaltdicke'), press: T('Прес', 'Press', 'Presse'), go: T('Штампувати', 'Press', 'Schmieden'),
   hint: T('У печі гріються заготовки різної маси: обери, яку штампувати. Поковка за кресленням важить {m} кг; решта піде в облой і окалину.', 'Billets of different mass are in the furnace: choose one. The drawing forging weighs {m} kg; the rest becomes flash and scale.', 'Im Ofen liegen Rohteile verschiedener Masse: Wähle eines. Das Schmiedestück wiegt laut Zeichnung {m} kg, der Rest wird Grat und Zunder.'),
   force: T('Зусилля, МН, від ходу, мм', 'Force, MN, over stroke, mm', 'Kraft, MN, über Hub, mm'), limit: T('межа преса {F} МН', 'press limit {F} MN', 'Pressengrenze {F} MN'),
@@ -92,6 +93,7 @@ export const QUENCH = {
   heating: T('Нагрів і витримка', 'Heating and soaking', 'Erwärmen und Halten'), cooling: T('Охолодження', 'Cooling', 'Abkühlen')
 };
 export const TEMPER = {
+  ahead: T('Очікувана твердість', 'Expected hardness', 'Erwartete Härte'),
   setT: T('Температура відпуску', 'Tempering temperature', 'Anlasstemperatur'), hours: T('Час відпуску', 'Tempering time', 'Anlassdauer'), go: T('Відпустити', 'Temper', 'Anlassen'), skip: T('Пропустити відпуск', 'Skip tempering', 'Anlassen auslassen'),
   hint: T('Чим вищий відпуск, тим м\'якша й в\'язкіша сталь. Потрібна твердість – на кресленні. До 330 °C температуру видно за кольором шліфованої грані.', 'The higher the tempering, the softer and tougher the steel. The required hardness is on the drawing. Up to 330 °C the colour of a ground face shows the temperature.', 'Je höher das Anlassen, desto weicher und zäher der Stahl. Die Sollhärte steht auf der Zeichnung. Bis 330 °C zeigt die Farbe der geschliffenen Fläche die Temperatur.'),
   colours: T('Кольори мінливості', 'Temper colours', 'Anlassfarben'), witness: T('Зразок-свідок', 'Witness sample', 'Begleitprobe'), hrc: T('Твердість поверхні', 'Surface hardness', 'Oberflächenhärte'), hidden: T('Твердість дізнаєшся на твердомірі.', 'The hardness tester will show the hardness.', 'Die Härte zeigt der Härteprüfer.')

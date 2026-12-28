@@ -1,7 +1,8 @@
 // «Конспект»: пояснення, які гравець уже бачив у цеху, лишаються в альбомі. Непрочитаних не показуємо переліком, лише скільки їх ще чекає: альбом має тішити, а не нагадувати про борги.
 import { NOTES, noteScheme } from '../plant/notes.js';
 const X = (uk, en, de) => ({ uk, en, de });
-const OPS = { heat: X('Нагрів', 'Heating', 'Erwärmen'), hammer: X('Кування', 'Hammer forging', 'Freiformschmieden'), die: X('Штампування', 'Die forging', 'Gesenkschmieden'), quench: X('Гартування', 'Quenching', 'Abschrecken'), temper: X('Відпуск', 'Tempering', 'Anlassen'), inspect: X('Контроль', 'Inspection', 'Prüfung') };
+const OPS = { heat: X('Нагрів', 'Heating', 'Erwärmen'), hammer: X('Кування', 'Hammer forging', 'Freiformschmieden'), die: X('Штампування', 'Die forging', 'Gesenkschmieden'), quench: X('Гартування', 'Quenching', 'Abschrecken'), temper: X('Відпуск', 'Tempering', 'Anlassen'), inspect: X('Контроль', 'Inspection', 'Prüfung'),
+  strip: X('Штаба', 'Strip', 'Band'), stands: X('Кліті', 'Stands', 'Gerüste'), thread: X('Заправлення', 'Threading', 'Einfädeln'), trial: X('Проба', 'Trial', 'Probe'), batch: X('Партія', 'Batch', 'Serie') };
 export const known = seen => NOTES.filter(n => seen.includes(n.id));
 /** text – (об'єкт мов) → рядок, esc – екранування, say – { title, count, empty, more } готові підписи */
 export function notebook(seen, { text, esc, lang, say }) {

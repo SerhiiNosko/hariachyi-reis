@@ -12,7 +12,7 @@ export const PLACES = {
   stop_petrykivka: [X('Петриківський розпис', 'Petrykivka painting', 'Petrykiwka-Malerei'), X('Перше надбання України в списку нематеріальної спадщини ЮНЕСКО, 2013.', 'Ukraine\'s first entry on UNESCO\'s intangible heritage list, 2013.', 'Der erste ukrainische Eintrag auf der UNESCO-Liste des immateriellen Erbes, 2013.')]
 };
 /** Кобзаря з теперішньої дороги не видно: таблички немає, доки не перебудуємо Дніпро. Політех закривають будинки, тож його табличка – лише в самому дворі */
-const HIDDEN = ['shevchenko_island'], YARD = { khpi_main: 90 };
+const HIDDEN = ['shevchenko_island'], YARD = { khpi_main: 90 }, AHEAD = { bila_altanka: 40 };   // AHEAD – наскільки раніше, ніж порівнявся з місцем; мала альтанка здалеку не видна
 export const OPEN = Object.keys(PLACES).filter(id => !HIDDEN.includes(id)), seenOf = list => OPEN.filter(id => list.includes(id)).length;
 /** Коли показати табличку: найближча відстань від кільця до місця + запас. places – [{ id, x, z }], net – world.network */
 export function placeSpots(places, net, margin = 12) {
@@ -20,8 +20,8 @@ export function placeSpots(places, net, margin = 12) {
   for (let s = 0; s < net.length; s += 20) { net.at(s, o); for (const p of out) p.r = Math.min(p.r, Math.hypot(o.x - p.x, o.z - p.z)); }
   for (const p of out) { p.r += margin; if (YARD[p.id]) { p.r = YARD[p.id]; p.yard = true; } } return out;
 }
-/** Перше ще не бачене місце або null: коли воно справді перед очима – не далі ніж за 170 м до найближчої точки й у межах ± 30° від курсу; місце біля самої дороги – ще й поруч */
-export function spotNear(spots, seen, x, z, heading = null) {
-  for (const p of spots) { if (seen.includes(p.id)) continue; const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz); if (d < p.r && (p.yard || p.r < 60 || heading === null)) return p.id; if (!p.yard && heading !== null && d < p.r + 170 && -(dx * Math.sin(heading) + dz * Math.cos(heading)) > d * 0.87) return p.id; }
+/** Перше ще не бачене місце або null: коли воно справді перед очима – не далі ніж за 170 м до найближчої точки й у межах ± 30° від курсу; місце біля самої дороги – ще й поруч. open – ми на дорозі й надворі світло: з двору за дахами чи вночі місця не роздивитися */
+export function spotNear(spots, seen, x, z, heading = null, open = true) {
+  for (const p of spots) { if (seen.includes(p.id) || (!open && !p.yard)) continue; const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz); if (d < p.r && (p.yard || p.r < 60 || heading === null)) return p.id; if (!p.yard && heading !== null && d < p.r + (AHEAD[p.id] ?? 170) && -(dx * Math.sin(heading) + dz * Math.cos(heading)) > d * 0.87) return p.id; }
   return null;
 }

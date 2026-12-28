@@ -3,9 +3,9 @@ import { NOTES, noteOf, noteScheme, createNotes } from '../src/plant/notes.js';
 const LANGS = ['uk', 'en', 'de'], words = s => s.split(/\s+/).filter(w => /[\p{L}\d]/u.test(w)).length;
 
 test('notes: every fact has a short title and one or two sentences in three languages', () => {
-  assert.equal(new Set(NOTES.map(n => n.id)).size, NOTES.length); assert.equal(NOTES.length, 22);
+  assert.equal(new Set(NOTES.map(n => n.id)).size, NOTES.length); assert.equal(NOTES.length, 32);
   for (const n of NOTES) { assert.equal(noteOf(n.id), n); assert.ok(n.id.startsWith(n.op + '.')); for (const l of LANGS) { assert.ok(n.title[l].trim() && n.text[l].trim(), n.id + l); assert.ok(!/ {2}|\?/.test(n.title[l] + n.text[l]), `${n.id} ${l}: подвійний пробіл або запитання`); assert.ok(n.text[l].split(/[.!]\s/).length <= 2, n.id + l); } assert.ok(words(n.title.uk) <= 4, n.id); assert.ok(words(n.text.uk) <= 26, `${n.id}: ${words(n.text.uk)}`); assert.ok(words(n.text.en) <= 34 && words(n.text.de) <= 34, n.id); }
-  for (const op of ['heat', 'hammer', 'die', 'quench', 'temper', 'inspect']) assert.ok(NOTES.filter(n => n.op === op).length >= 2, op);
+  for (const op of ['heat', 'hammer', 'die', 'quench', 'temper', 'inspect', 'strip', 'stands', 'thread', 'trial', 'batch']) assert.ok(NOTES.filter(n => n.op === op).length >= 2, op);
 });
 test('notes: schemes are well-formed SVG, the decimal mark follows the language', () => {
   for (const n of NOTES) { const s = noteScheme(n); if (!n.scheme) { assert.equal(s, ''); continue; } assert.match(s, /^<svg [^>]+>.+<\/svg>$/); assert.ok(!/NaN|undefined|Infinity/.test(s), n.id); for (const t of ['g', 'text']) assert.equal((s.match(new RegExp(`<${t}[ >]`, 'g')) ?? []).length, (s.match(new RegExp(`</${t}>`, 'g')) ?? []).length, n.id); }

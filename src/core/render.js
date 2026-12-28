@@ -27,7 +27,7 @@ export function createRender(canvas, quality) {
   /** Вирізані краї (листя, трава, знаки) віддаємо в покриття пікселя – див. render/edges.js. Лише high: на medium це +0,2 мс. */
   const soften = scene => { if (high) scene.traverse(o => { for (const m of [].concat(o.material ?? [])) if (m.alphaTest > 0 && !m.transparent && !m.alphaToCoverage) { m.alphaToCoverage = true; m.needsUpdate = true; } }); };
   function draw(scene, camera, dt) {
-    if (scene !== last) { sun = findSun(scene); soften(scene); post?.cut(); last = scene; }
+    if (scene !== last || (sun && sun.parent?.parent !== scene)) { sun = findSun(scene); soften(scene); post?.cut(); last = scene; }   // світ могли замінити іншим у тій самій сцені: старе сонце тримало б усю його геометрію
     const I = sun?.intensity ?? 0, E = scene.environmentIntensity, L = sun ? OPEN : HALL, day = step(0.2, 2.4, I); renderer.shadowMap.needsUpdate = true;
     if (sun) { cascades?.fit(scene, camera); sun.intensity = I * L.sun; scene.environmentIntensity = E * L.env; }
     if (post) {
