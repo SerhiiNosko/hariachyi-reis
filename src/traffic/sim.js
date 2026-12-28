@@ -256,7 +256,7 @@ export function createTrafficSim(net, { count = 8, seed = 7, view = 420, keep = 
     // автопоїзд давно чекає на виїзд із двору: пригальмувати, блимнути фарами й пропустити
     if (askT > ASK && c.mode === 'lane' && player.gateS != null) { const d = ahead(c, player.gateS) - SWEEP - c.k.hl; if (d > -1 && d < 110 && c.v * c.v / (snow ? 2.6 : 5) < d + 1.5) { atLight = true; acc = Math.min(acc, idm(c.v, v0, Math.max(0.4, d + 1.5), c.v, K, most)); if (c.v < 6 && c.v > 1) c.flash = 0.8; } }
     // хтось поруч передумав обганяти й застряг у зустрічній смузі: ті, хто позаду нього в колоні, трохи відпускають газ і лишають йому проміжок
-    if (c.mode === 'lane') for (const o of stray) if (o.dir === c.dir) { const d = ahead(c, o.s); if (d > 0 && d < 45) acc = Math.min(acc, Math.max(snow ? -0.8 : -1.6, idm(c.v, v0, Math.max(1, d - o.k.hl - c.k.hl), c.v - o.v, K, most))); }
+    if (c.mode === 'lane') for (const o of stray) if (o.dir === c.dir) { const d = ahead(c, o.s) - o.k.hl - c.k.hl; if (d > 5.5 && d < 40) acc = Math.min(acc, Math.max(snow ? -0.8 : -1.6, idm(c.v, v0, d - 5, c.v - o.v, K, most))); }   // хто вже поруч або впритул – проїжджає, інакше обоє чекали б одне на одного
     // автопоїзд під'їжджає до воріт і, може, поверне ліворуч: хто обганяє, той лишається за причепом, якщо встигає
     if (nearGate && (c.mode === 'pass' || c.mode === 'abort') && player.dir === c.dir) { const d = ahead(c, player.s) - player.rear - c.k.hl; if (d > -1 && c.v * c.v / (snow ? 4 : 8) < d + 3 + Math.max(0, player.v) * 2) { c.mode = 'abort'; acc = Math.min(acc, idm(c.v, v0, Math.max(0.4, d + 1), c.v - player.v, K, most)); } }
     // обігнати не вийшло, у свою смугу не пускають, а назустріч уже хтось стоїть: здати назад, доки не з'явиться місце
@@ -320,7 +320,7 @@ export function createTrafficSim(net, { count = 8, seed = 7, view = 420, keep = 
     for (let q = 0; q < 12; q++) {
       const d = initial ? (rnd() * 2 - 1) * keep * 0.9 : (view + rnd() * (keep - view) * 0.8) * (rnd() < 0.5 ? -1 : 1);
       if (initial && Math.abs(d) < 60) continue;
-      const s = (((focusS + d) % L) + L) % L, dir = rnd() < 0.5 ? 1 : -1, any = pickKind(), cop = patrol && !initial && t > patrolT && !cars.some(o => o.active && o.kind === 'police'), kind = cop ? 'police' : any, k = cop ? PATROL : KINDS[kind];
+      const s = (((focusS + d) % L) + L) % L, half = rnd() < 0.5 ? 1 : -1, any = pickKind(), cop = patrol && !initial && t > patrolT && !cars.some(o => o.active && o.kind === 'police'), dir = cop && player?.on && rnd() < 0.7 ? -player.dir : half, kind = cop ? 'police' : any, k = cop ? PATROL : KINDS[kind];
       if (cars.some(o => o.active && o !== c && Math.abs(wrap(o.s - s)) < (o.dir === dir ? 45 : 25))) continue;
       if (cars.some(o => o.active && o !== c && o.mode !== 'lane' && !o.body && !o.limp && Math.abs(wrap(o.s - s)) < 700)) continue;   // не з'являтися перед тим, хто обганяє
       if (player?.on && Math.abs(wrap(player.s - s)) < 70) continue;

@@ -284,9 +284,9 @@ bus.on('campus:done', r => {
   if (key) news = t(key).replace('{c}', L(COURSES.find(c => c.id === r.courseId).title)).replace('{s}', first ? save.courses[r.courseId] : r.score).replace('{p}', PASS); persist();
 });
 bus.on('campus:exit', () => { if (mode !== 'campus') return; campus.leave(); dept(); });
-/** Повернути незавершений рейс після перезавантаження, зміни графіки чи переїзду. Місце вже поставив regions.enter() */
+/** Повернути незавершений рейс після перезавантаження, зміни графіки чи переїзду. Місце вже поставив regions.enter(); якщо дороги з того часу змінились, ставимо на нову */
 function restore() {
-  if (save.map !== MAP) { if (save.trip) save.trip = moveTrip(world.nearestRoad, save.trip); save.map = MAP; }
+  if (save.map !== MAP) { if (save.trip) { save.trip = moveTrip(world.nearestRoad, save.trip); if (Number.isFinite(save.trip.at?.x)) truck.reset(save.trip.at); } save.map = MAP; }
   const s = save.trip; if (s?.stage === 'free' && s.tour) { tour(nextStop(world, truck.state), true); trip.m = s.m; mode = 'menu'; return; }
   if (s?.stage === 'free') { if (goal(s.to)) { ride(s.to); trip.fines = s.fines; mode = 'menu'; } return; }
   const w = s && ORDERS.find(q => q.id === s.orderId), o = w && placed(w, stands(s.via) ? s.via : w.via); if (!o) return;

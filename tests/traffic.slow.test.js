@@ -42,3 +42,9 @@ test('хто передумав обганяти поруч зі щільною 
   let back = 0, low = 0; for (let t = 0; t < 30 && !back; t += H) { sim.update(H, a.s, null); for (const c of col) { c.passT = 1e9; low = Math.min(low, c.acc); } if (Math.abs(a.lat - LANE_C) < 0.3) back = t; }
   assert.ok(back && back < 12, `повернувся за ${back.toFixed(1)} с, ${a.mode}`); assert.ok(low > -3, `колона гальмує ${low.toFixed(1)} м/с²`);
 });
+
+test('передумав обганяти й став бік у бік із трактором: трактор їде далі, а не чекає на нього, і обидва не стоять', () => {
+  const sim = createTrafficSim(road(), { count: 5, seed: 1 }), [a, ...col] = sim.cars; col.forEach((c, i) => put(c, 1000 - i * 14, { v: 0, k: { ...KINDS.car, top: 9 }, passT: 1e9 })); put(a, 1003.9, { v: 0, lat: -LANE_C, pl: -LANE_C, mode: 'abort' });
+  let back = 0; for (let t = 0; t < 25 && !back; t += H) { sim.update(H, a.s, null); for (const c of col) c.passT = 1e9; if (Math.abs(a.lat - LANE_C) < 0.3) back = t; }
+  assert.ok(back, `не повернувся: ${a.mode}, lat ${a.lat.toFixed(1)}`); assert.ok(col[0].v > 3, `перший у колоні ${col[0].v.toFixed(1)} м/с`);
+});
