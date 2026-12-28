@@ -1,0 +1,66 @@
+// Сюжет «Одна річ»: рація в дорозі, картки на зупинках, сліди у світі. Тексти – script.js, вибір – logic.js, вітряк – mill.js.
+import './story.css';
+import { WHO, SIDE, UI, DRAWING } from './script.js';
+import { L } from '../core/i18n.js';
+import { createRadio, stopLines, drawingParts, episodeOf, stageOf, townOf, traces, storyOf, busy, holdTime, passes } from './logic.js';
+import { drawingSvg } from './drawing.js';
+export { UI } from './script.js';
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]), cap = s => s[0].toUpperCase() + s.slice(1);
+const el = (id, host) => { const e = document.createElement('div'); e.id = id; e.hidden = true; host.append(e); return e; };
+
+/**
+ * save – збереження гри (поля story і radio); hud – шар приладів, root – куди класти картку; audio() – AudioContext або null; hill() – { x, z } пагорба зі світу або null;
+ * hold > 0 – картка закривається сама через стільки секунд на репліку (автопілот).
+ */
+export function createStory({ save, hud, root = document.body, audio = () => null, hill = () => null, hold = 0 }) {
+  storyOf(save); save.radio ??= true;
+  const line = el('radio', hud), card = el('talk', root); line.setAttribute('role', 'status'); card.setAttribute('role', 'dialog'); card.setAttribute('aria-modal', 'true');
+  let radio = null, spot = null, left = 0, full = 0, done = null, timer = 0, said = null, shut = -1e9;
+  const hush = () => { left = 0; line.hidden = true; said = null; };
+  line.addEventListener('mousedown', e => e.preventDefault()); line.addEventListener('click', hush);   // фокус лишається на кермуванні
+  // Enter на «Далі» – це ще й 'action' для гри: до вводу гри він не доходить. Клік повз кнопку не забирає в неї фокус
+  card.addEventListener('keydown', e => { if (e.code === 'Enter') e.stopPropagation(); }); card.addEventListener('mousedown', e => { if (!e.target.closest('button')) e.preventDefault(); });
+  /** Клацання тангенти: два тихі короткі шуми */
+  function click() {
+    const ctx = audio(); if (!ctx || ctx.state !== 'running') return; const n = Math.floor(ctx.sampleRate * 0.16), b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < n; i++) { const t = i / n; d[i] = (Math.random() * 2 - 1) * (t < 0.12 ? 1 : 0.28 * (1 - t)); }
+    const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); src.buffer = b; f.type = 'bandpass'; f.frequency.value = 1700; f.Q.value = 0.8; g.gain.value = 0.05; src.connect(f).connect(g).connect(ctx.destination); src.start();
+  }
+  const api = {
+    /** Картка відкрита (і ще мить після закриття): гра стоїть, ввід – IDLE */
+    get open() { return !!done || performance.now() - shut < 180; }, get line() { return said; }, get stage() { return stageOf(save.done); },
+    /** Номер епізоду для нового рейсу: записати в trip.ep */
+    episode: id => episodeOf(id, save.done),
+    traces: trip => traces(save, trip),
+    /**
+     * Раз на dt секунд, лише в режимі їзди. c: { trip, order, left, s: truck.state, road: world.nearestRoad, note – є інший напис, card – з'явилася картка місця чи штраф }
+     */
+    update(dt, c) {
+      if (left > 0 && c.card) { if (left > full / 2) radio?.undo(); hush(); } if (left > 0 && (left -= dt) <= 0) hush(); if (!save.radio || !c.trip || c.trip.stage === 'free' || c.trip.stage === 'forge') return;
+      const h = hill() ?? null; if (!radio || spot !== h) { spot = h; radio = createRadio(save, h ? { hill: h } : {}); }
+      const lateral = c.road && c.road.dist < 9 ? c.road.lateral * (Math.cos(c.s.heading - c.road.heading) < 0 ? -1 : 1) : 9;
+      const r = radio.step(dt, { leg: c.trip.stage, ep: c.trip.ep ?? 0, order: c.order.id, to: townOf(c.order.to), ok: passes(c.trip.plant), seed: c.trip.seed, left: c.left, speed: c.s.speed, x: c.s.x, z: c.s.z, heading: c.s.heading, quiet: busy({ ...c, lateral }) }); if (!r) return;
+      const side = L(SIDE[r.side]), text = L(r.line.text).replace('{side}', side).replace('{Side}', cap(side)); said = { id: r.line.id, text }; left = full = holdTime(text);
+      line.innerHTML = `<b>${esc(L(WHO[r.line.who]))}</b><span>${esc(text)}</span><button type="button" tabindex="-1" aria-label="${esc(L(UI.hush))}">×</button>`; line.hidden = false; line.style.animation = 'none'; void line.offsetWidth; line.style.animation = ''; click();
+    },
+    /** Картка на зупинці. at: before | after | handover; c: { trip, order, accepted }. next() викликається рівно раз: одразу, якщо говорити нічого, або після «Далі» */
+    stop(at, c, next = () => {}) {
+      if (done) api.skip(); hush(); const to = townOf(c.order.to), ep = c.trip.ep ?? 0; if (!save.radio || (at === 'after' && !passes(c.trip.plant))) return next();   // партія не вдалася – сцена чекає наступної спроби
+      const lines = stopLines(at, { ep, order: c.order.id, to, accepted: c.accepted }, save); if (!lines.length) return next();
+      const st = save.story; if (c.accepted === false) st.no++; for (const l of lines) if (!l.id.startsWith('hook') && !st.seen.includes(l.id)) st.seen.push(l.id);
+      const plan = lines.some(l => l.show === 'drawing'), body = lines.map((l, i) => {
+        const far = l.radio === true || l.radio === to, who = L(WHO[l.who]) + (far ? ` · ${L(UI.byRadio)}` : '');
+        const more = i > 0 && lines[i - 1].who === l.who;   // той самий мовець: ім'я вдруге не пишемо
+        return `<p class="${l.who === 'note' ? 'note' : far ? 'radio' : ''} ${more ? 'more' : ''}">${more ? '' : `<b>${esc(who)}</b>`}<span>${esc(L(l.text))}</span></p>${l.show === 'drawing' ? `<figure>${drawingSvg(drawingParts(save, c.order.id), L)}<figcaption>${esc(L(DRAWING.keep))}</figcaption></figure>` : ''}`;
+      }).join('');
+      card.innerHTML = `<div class="says ${plan ? 'plan' : ''}"><div class="lines">${body}</div><div class="row"><button type="button" class="go">${esc(L(UI.next))}</button></div></div>`; card.hidden = false; done = next;
+      const b = card.querySelector('.go'); b.addEventListener('keydown', e => { if (e.repeat) e.preventDefault(); }); b.addEventListener('click', api.skip); b.focus({ preventScroll: true });   // затиснута клавіша картку не закриває
+      if (hold) timer = setTimeout(api.skip, hold * 1000 * lines.length);
+    },
+    /** Закрити картку або сховати рядок рації */
+    skip() { clearTimeout(timer); if (!done) return hush(); const f = done; done = null; shut = performance.now(); card.hidden = true; card.innerHTML = ''; f(); },
+    set(on) { save.radio = !!on; if (!on) hush(); },
+    dispose() { clearTimeout(timer); done = null; line.remove(); card.remove(); }
+  };
+  return api;
+}

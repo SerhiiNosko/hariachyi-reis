@@ -1,0 +1,103 @@
+// Дерева: поблизу – стовбур, гілки й картки листя; далі – спрощені копії, зняті з тих самих моделей. Перехід – розсипом пікселів.
+import * as THREE from 'three';
+import { U, onlyOwnMaterial, worldMat } from './shared.js';
+import { leafAtlas } from './leaves.js';
+import { rng } from './noise.js';
+
+// h – висота, blobs – [x, y, z, rx, ry, rz, карток], leaf – клітина атласу, size – картка, bark – колір кори, tint – множник листя
+const DEFS = [
+  { name: 'poplar', h: 20, r: 2.5, blobs: [[0.1, 4.8, 0, 0.95, 3.4, 0.95, 20], [-0.1, 7.6, 0.1, 1.3, 3.8, 1.3, 26], [0.1, 10.9, -0.1, 1.35, 3.9, 1.35, 27], [-0.05, 14.2, 0, 1.05, 3.6, 1.05, 21], [0, 17.2, 0, 0.5, 2.6, 0.5, 13]], leaf: 2, size: 2.1, trunk: 0.32, bark: '#6f6a5c', tint: [0.86, 1, 0.8] },
+  { name: 'oak', h: 12.6, r: 5.6, blobs: [[0, 8.2, 0, 3.6, 3.4, 3.6, 34], [2.6, 6.8, 1, 2.4, 2, 2.4, 17], [-2.5, 7, -1.1, 2.5, 2.1, 2.4, 17], [0.4, 6.4, -2.7, 2.2, 1.8, 2.1, 14], [-0.6, 6.5, 2.7, 2.2, 1.8, 2.1, 14]], leaf: 0, size: 3.1, trunk: 0.36, bark: '#51463a', tint: [0.9, 1, 0.8] },
+  { name: 'acacia', h: 14.5, r: 4.9, blobs: [[0.5, 11, 0, 2.7, 2.5, 2.7, 24], [-1.9, 8.8, 1.1, 2.2, 1.8, 2.2, 17], [2.1, 8, -1.2, 2.1, 1.7, 2, 15], [-0.6, 6.6, -1.9, 1.7, 1.3, 1.7, 10]], leaf: 1, size: 3, trunk: 0.27, bark: '#5d5043', tint: [1.05, 1.06, 0.8] },
+  { name: 'birch', h: 15.2, r: 3.6, blobs: [[0, 11.4, 0, 1.6, 2.9, 1.6, 30, 2], [0.9, 8.2, 0.6, 1.8, 2.2, 1.8, 18], [-1, 7.4, -0.6, 1.8, 2.1, 1.8, 18]], leaf: 3, size: 2.7, trunk: 0.19, bark: '#d9d6cd', tint: [1.12, 1.1, 0.78] },
+  { name: 'shrub', h: 3, r: 2.2, blobs: [[0, 1.35, 0, 1.35, 1.1, 1.35, 17], [0.9, 0.95, 0.4, 0.9, 0.75, 0.9, 7], [-0.8, 1, -0.5, 0.9, 0.8, 0.9, 7]], leaf: 0, size: 1.75, trunk: 0.05, bark: '#4d4337', tint: [1, 0.98, 0.76] },
+  { name: 'willow', h: 11, r: 5.8, blobs: [[0, 7.4, 0, 3.3, 2.5, 3.3, 34, 2], [2.7, 5.4, 0.8, 2, 2.7, 2, 18], [-2.6, 5.2, -0.9, 2, 2.7, 2, 18], [0.2, 5.2, 2.7, 2, 2.6, 1.9, 16], [0, 5.3, -2.7, 2, 2.6, 1.9, 16]], leaf: 3, size: 3.4, trunk: 0.42, bark: '#5a5043', tint: [1.02, 1.06, 0.95] },
+  { name: 'pine', h: 21, r: 3.7, blobs: [[0, 18.9, 0, 1.7, 1.5, 1.7, 17, 4], [1.5, 17, 0.7, 1.7, 0.75, 1.6, 12, 4], [-1.6, 16, -0.8, 1.8, 0.7, 1.6, 12, 4], [0.5, 14.6, 1.7, 1.7, 0.6, 1.5, 9, 5], [-0.4, 13.2, -1.7, 1.4, 0.5, 1.3, 7, 5]], leaf: 4, size: 2.35, trunk: 0.19, bark: '#7d5c43', tint: [0.95, 1.02, 0.82] }
+];
+
+function treeGeometry(def, seed, k) {
+  const R = rng(seed), pos = [], nor = [], uv = [], col = [], idx = []; const V = (x, y, z, nx, ny, nz, u, v, r, g, b, leaf) => { pos.push(x, y, z); const l = Math.hypot(nx, ny, nz) || 1; nor.push(nx / l, ny / l, nz / l); uv.push(u, v); col.push(r, g, b, leaf); return pos.length / 3 - 1; };
+  const bark = new THREE.Color(def.bark);
+  const limb = (a, b, r0, r1, seg) => { const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), L = d.length(); d.normalize(); const X = new THREE.Vector3(0.3, 0.1, 1).cross(d).normalize(), Y = new THREE.Vector3().crossVectors(d, X); const base = pos.length / 3; for (let e = 0; e < 2; e++) for (let i = 0; i <= seg; i++) { const t = i / seg * 6.283, c = Math.cos(t), s = Math.sin(t), nx = X.x * c + Y.x * s, ny = X.y * c + Y.y * s, nz = X.z * c + Y.z * s, r = e ? r1 : r0, p = e ? b : a; V(p[0] + nx * r, p[1] + ny * r, p[2] + nz * r, nx, ny, nz, i / seg, e * L, bark.r, bark.g, bark.b, 0); } for (let i = 0; i < seg; i++) { const q = base + i, w = q + seg + 1; idx.push(q, q + 1, w, w, q + 1, w + 1); } };
+  // стовбур із легким вигином і гілки до кожної «хмарки» крони
+  const top = def.blobs[0], bend = def.trunk * 1.3, pts = [[0, -0.4, 0], [bend * 0.5, def.h * 0.16, bend * 0.2], [bend * 0.2, def.h * 0.36, -bend * 0.4], [top[0] * 0.6, def.h * 0.72, top[2]]], rr = [1.35, 0.92, 0.7, 0.22];
+  if (def.name === 'pine') { const P = [[0, -0.4, 0], [0.1, 7, 0.05], [-0.05, 13, -0.08], [0, 19.4, 0]], W = [1.3, 0.9, 0.66, 0.16]; for (let i = 0; i < 3; i++) limb(P[i], P[i + 1], def.trunk * W[i], def.trunk * W[i + 1], 7); for (const b of def.blobs.slice(1)) limb([0, b[1] - 0.7, 0], [b[0] * 1.2, b[1], b[2] * 1.2], def.trunk * 0.3, def.trunk * 0.08, 4); for (let i = 0; i < 3; i++) { const a = i * 2.3; limb([0, 9 + i * 1.3, 0], [Math.cos(a) * 0.9, 9.1 + i * 1.3, Math.sin(a) * 0.9], 0.03, 0.012, 3); } }
+  else if (def.name === 'shrub') for (let i = 0; i < 5; i++) { const a = i * 1.26; limb([0, -0.2, 0], [Math.cos(a) * 0.9, 1.5, Math.sin(a) * 0.9], 0.05, 0.02, 4); } else { for (let i = 0; i < 3; i++) limb(pts[i], pts[i + 1], def.trunk * rr[i], def.trunk * rr[i + 1], 8); for (const b of def.blobs.slice(1)) limb(pts[2], [b[0] * 0.75, b[1], b[2] * 0.75], def.trunk * 0.42, def.trunk * 0.1, 5); for (let i = 0; i < 4; i++) { const a = R() * 6.28, y = def.h * (0.4 + i * 0.1); limb([top[0] * 0.3, y, 0], [Math.cos(a) * def.r * 0.42, y + def.h * 0.13, Math.sin(a) * def.r * 0.42], def.trunk * 0.24, def.trunk * 0.05, 4); } }
+  const cy = def.blobs.reduce((s, b) => s + b[1], 0) / def.blobs.length, y0 = Math.min(...def.blobs.map(b => b[1] - b[4]));
+  const q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3();
+  for (const [bx, by, bz, rx, ry, rz, count, lf = def.leaf] of def.blobs) for (let i = 0; i < count * k; i++) {
+    const u = R() * 2 - 1, a = R() * 6.283, w = Math.sqrt(1 - u * u), rad = 0.55 + 0.5 * Math.sqrt(R()), dx = w * Math.cos(a), dy = u, dz = w * Math.sin(a), x = bx + dx * rx * rad, y = by + dy * ry * rad, z = bz + dz * rz * rad, s = def.size * (0.72 + R() * 0.5) * (k > 1 ? 0.86 : 1) / 2;
+    lf > 3 ? e.set(-1.35 + (R() - 0.5) * 1.5, R() * 6.283, (R() - 0.5) * 0.7, 'YXZ') : lf === 3 ? e.set((R() - 0.5) * 0.5, R() * 6.283, (R() - 0.5) * 0.4, 'XYZ') : e.set((R() - 0.5) * 2.2, R() * 6.283, R() * 6.283, 'XYZ'); q.setFromEuler(e);
+    // нормалі – від центра крони: світло лягає об'ємом, а не картками; низ і середина темніші
+    const nx = x - bx * 0.4, ny = (y - by) * 0.7 + (y - cy) * 0.12 + def.r * 0.28, nz = z - bz * 0.4, ao = 0.6 + 0.4 * Math.min(1, (y - y0) / (def.h - y0) * 0.9 + 0.12) * (0.55 + 0.45 * Math.min(1, rad)), v = 0.86 + R() * 0.28, base = pos.length / 3;
+    for (const [cx, cz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { p.set(cx * s, cz * s, 0).applyQuaternion(q); V(x + p.x, y + p.y, z + p.z, nx + p.x * 0.5, ny + p.y * 0.5, nz + p.z * 0.5, (lf % 2) * 0.5 + 0.25 + cx * 0.247, 1 - ((lf >> 1) + 0.5) / 3 + cz * 0.1647, def.tint[0] * ao * v, def.tint[1] * ao * v, def.tint[2] * ao * v, 1); }
+    idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('aTint', new THREE.Float32BufferAttribute(col, 4)); g.setIndex(idx); g.computeBoundingSphere(); return g;
+}
+/** Нормаль крони – від кулі, не від листка: дзеркальний відблиск за нею вибілює листя проти сонця. */
+export const MATTE = 'material.specularColor*=.3;material.specularF90=.05;';
+export const DITHER = 'float dth(){return fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));}';
+const LEAFLIGHT = `{vec3 vd=normalize(vWP-cameraPosition);float bl=pow(max(dot(vd,uSunDir),0.),3.);outgoingLight+=diffuseColor.rgb*uSunCol*(bl*.62+.08)*leafK*vec3(1.1,1.05,.5)*cloudShade(vWP);}`;
+
+export function createTrees({ renderer, quality, trees, root }) {
+  const hi = quality.id === 'high', lo = quality.id === 'low', NEAR = hi ? 170 : lo ? 60 : 105, FADE = 9, CAP = hi ? 1100 : lo ? 160 : 520, atlas = leafAtlas(), defs = DEFS, K = defs.length;
+  const geos = defs.map((d, i) => treeGeometry(d, 100 + i, hi ? 1.7 : 1));
+  const uNear = { uNear: { value: new THREE.Vector2(NEAR, FADE) } };
+  const mat = worldMat({ map: atlas, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.95 }, {
+    vPars: 'attribute vec4 aTint; attribute vec2 aVar; varying vec4 vT; varying vec3 vLN; varying float vD,vWh,vHt; uniform vec2 uNear;',
+    vBegin: `{vec3 ip=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz;float hgt=max(position.y,0.);float ph=dot(ip.xz,vec2(.13,.17));float gust=.6+.4*sin(uTime*.7+ip.x*.013+ip.z*.009);
+      transformed.xz+=uWind*(.0022*hgt*hgt*(.6+sin(uTime*1.15+ph))*gust);if(aTint.a>.5)transformed+=vec3(sin(uTime*2.9+position.x*3.+ph),sin(uTime*2.3+position.z*3.+ph)*.7,cos(uTime*2.6+position.y*2.+ph))*.045*gust;
+      vHt=position.y*length(instanceMatrix[1].xyz);vWh=aVar.y;vD=distance(ip.xz,uFocus.xz);vT=aTint;if(aTint.a>.5)vT.rgb*=mix(vec3(.72,.76,.86),vec3(1.12,.92,.8),aVar.x);vLN=normalMatrix*mat3(instanceMatrix)*normal;}`,
+    fPars: `varying vec4 vT; varying vec3 vLN; varying float vD,vWh,vHt; uniform vec2 uNear; float leafK=0.; ${DITHER}`,
+    fColor: `{float a=1.;leafK=step(.5,vT.a);if(leafK>.5){vec2 q=vMapUv*vec2(1024.,1536.);vec2 dx=dFdx(q),dy=dFdy(q);float l=max(0.,.5*log2(max(dot(dx,dx),dot(dy,dy))));a=diffuseColor.a*(1.+l*.22);diffuseColor.rgb*=vT.rgb;}else{vec2 b=vec2(vMapUv.x*3.,vMapUv.y);float n=texture2D(uNoise,b*vec2(.5,.07)).a,m=texture2D(uNoise,b*vec2(.06,.25)).g;diffuseColor.rgb=vT.rgb*(vT.r>.5?mix(.16,1.,smoothstep(.36,.47,m)):.55+.9*n);if(vT.r>.2&&vT.r<.5)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.42,.19,.075)*(.6+.8*n),smoothstep(6.,11.,vHt+m*3.));if(vWh>.5)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.72,.71,.67)*(.8+.4*n),smoothstep(1.42,1.36,vHt+(m-.5)*.12));}
+      if(vD>uNear.x-uNear.y&&(vD-uNear.x+uNear.y)/uNear.y>dth())a=0.;diffuseColor.a=a;}`,
+    fNormal: 'normal=normalize(vLN);', fSpec: `if(leafK>.5){${MATTE}}`, fOut: LEAFLIGHT
+  }, uNear);
+  const near = geos.map(g => { const m = new THREE.InstancedMesh(g, mat, CAP); g.setAttribute('aVar', new THREE.InstancedBufferAttribute(new Float32Array(CAP * 2), 2).setUsage(THREE.DynamicDrawUsage)); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.count = 0; m.castShadow = m.receiveShadow = quality.shadows; m.frustumCulled = false; root.add(onlyOwnMaterial(m)); return m; });
+
+  // ── зняти кожен вид із двох боків у спільну текстуру ──
+  const CS = hi ? 512 : 256, bake = new THREE.WebGLRenderTarget(CS * K, CS * 2, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, samples: 4, type: THREE.HalfFloatType, anisotropy: 4 });
+  { const bs = new THREE.Scene(), bm = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { map: { value: atlas } }, toneMapped: false, vertexShader: 'attribute vec4 aTint;varying vec4 vT;varying vec2 vUv;void main(){vT=aTint;vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform sampler2D map;varying vec4 vT;varying vec2 vUv;void main(){vec4 c=vec4(vT.rgb,1.);if(vT.a>.5){vec4 t=texture2D(map,vUv);if(t.a<.35)discard;c=vec4(t.rgb*vT.rgb,1.);}else c.rgb*=.8;gl_FragColor=c;}' });
+    const cam = new THREE.OrthographicCamera(-1, 1, 1, 0, -60, 60), m = new THREE.Mesh(geos[0], bm); bs.add(m); m.frustumCulled = false;
+    const old = renderer.getRenderTarget(), oc = renderer.getClearColor(new THREE.Color()), oa = renderer.getClearAlpha(), ac = renderer.autoClear, sh = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; renderer.autoClear = false;
+    renderer.setRenderTarget(bake); renderer.setClearColor(new THREE.Color(0.055, 0.085, 0.022), 0); renderer.clear();
+    defs.forEach((d, i) => { for (let v = 0; v < 2; v++) { m.geometry = geos[i]; m.rotation.y = v * 1.7; cam.left = -d.r * 1.12; cam.right = d.r * 1.12; cam.top = d.h * 1.06; cam.bottom = 0; cam.updateProjectionMatrix(); bake.viewport.set(i * CS, v * CS, CS, CS); renderer.setRenderTarget(bake); renderer.render(bs, cam); } });
+    bake.viewport.set(0, 0, CS * K, CS * 2); renderer.setRenderTarget(old); renderer.setClearColor(oc, oa); renderer.autoClear = ac; renderer.shadowMap.autoUpdate = sh; bm.dispose(); }
+  const sizes = defs.map(d => new THREE.Vector2(d.r * 1.12, d.h * 1.06));
+  const fmat = worldMat({ alphaTest: 0.4, roughness: 1, side: THREE.DoubleSide }, {
+    vPars: `attribute vec4 aPos,aInf; uniform vec2 uSize[${K}],uNear; varying vec3 vI; varying vec2 vQ; varying float vD,vTn;`,
+    vNormal: 'objectNormal=vec3(0.,1.,0.);',
+    vBegin: `{int k=int(aInf.x+.5);vec2 s=uSize[k]*aPos.w;vec3 c=aPos.xyz,t=cameraPosition-c;vec2 h=normalize(t.xz+1e-4);vec3 r=vec3(h.y,0.,-h.x);vD=distance(c.xz,uFocus.xz);float on=step(uNear.x-uNear.y,vD);
+      float sw=position.y*position.y*s.y*.012*sin(uTime*1.1+c.x*.13+c.z*.17);transformed=c+(r*(position.x*s.x*(aInf.z>.5?1.:-1.)+sw)+vec3(0.,position.y*s.y,0.))*on;vQ=position.xy;vI=vec3((aInf.x+.5+position.x*.496)/${K}.,(position.y*.992+.004+aInf.y)*.5,aInf.w);vTn=aInf.z;}`,
+    fPars: `uniform sampler2D uImp; uniform vec2 uNear; varying vec3 vI; varying vec2 vQ; varying float vD,vTn; float leafK=1.; ${DITHER}`,
+    fColor: `{vec4 t=texture2D(uImp,vI.xy);vec2 q=vI.xy*vec2(${CS * K}.,${CS * 2}.);vec2 dx=dFdx(q),dy=dFdy(q);float l=max(0.,.5*log2(max(dot(dx,dx),dot(dy,dy))));float a=t.a*(1.+l*.16);if(vD<uNear.x&&(vD-uNear.x+uNear.y)/uNear.y<dth())a=0.;diffuseColor=vec4(t.rgb/max(t.a,.25)*mix(vec3(.72,.76,.86),vec3(1.12,.92,.8),vI.z),a);}`,
+    fSpec: MATTE, fNormal: `{vec3 f=normalize(cameraPosition-vWP);vec3 r=normalize(vec3(f.z,0.,-f.x));float y=vQ.y*2.-1.;vec3 n=r*vQ.x*.95+vec3(0.,y*.6+.35,0.)+f*sqrt(max(.05,1.-vQ.x*vQ.x))*.75;normal=normalize((viewMatrix*vec4(n,0.)).xyz);}`,
+    fOut: LEAFLIGHT
+  }, { uImp: { value: bake.texture }, uSize: { value: sizes }, ...uNear });
+  // далекі – по шматках 640 м, щоб відсікати за видимістю
+  const quad = new THREE.PlaneGeometry(2, 1).translate(0, 0.5, 0), CELL = 640, cells = new Map(), { n, d } = trees, far = [];
+  for (let i = 0; i < n; i++) { const key = Math.floor(d[i * 8] / CELL) + ',' + Math.floor(d[i * 8 + 2] / CELL); (cells.get(key) ?? cells.set(key, []).get(key)).push(i); }
+  for (const list of cells.values()) {
+    const g = new THREE.InstancedBufferGeometry(); g.index = quad.index; g.setAttribute('position', quad.attributes.position); g.setAttribute('normal', quad.attributes.normal); g.instanceCount = list.length; const a = new Float32Array(list.length * 4), b = new Float32Array(list.length * 4), box = new THREE.Box3();
+    list.forEach((i, q) => { const o = i * 8; a.set([d[o], d[o + 1], d[o + 2], d[o + 3]], q * 4); b.set([d[o + 4], i & 1, d[o + 5] > 3 ? 1 : 0, d[o + 6]], q * 4); box.expandByPoint(new THREE.Vector3(d[o], d[o + 1], d[o + 2])); }); box.max.y += 22; box.expandByScalar(6);
+    g.setAttribute('aPos', new THREE.InstancedBufferAttribute(a, 4)); g.setAttribute('aInf', new THREE.InstancedBufferAttribute(b, 4)); g.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); g.boundingBox = box;
+    const m = new THREE.Mesh(g, fmat); m.matrixAutoUpdate = false; m.receiveShadow = false; far.push(m); root.add(skip(m));
+  }
+  function skip(m) { let s = null; m.onBeforeRender = (r, sc, c, g, mt) => { if (mt !== m.material) { s = g.instanceCount; g.instanceCount = 0; } }; m.onAfterRender = (r, sc, c, g) => { if (s !== null) { g.instanceCount = s; s = null; } }; return m; }
+
+  // ── ближні: список оновлюється, коли фокус зсунувся на 4 м ──
+  const GC = 48, grid = new Map(), gk = (i, j) => (i + 512) * 1024 + j + 512; for (let i = 0; i < n; i++) { const k = gk(Math.floor(d[i * 8] / GC), Math.floor(d[i * 8 + 2] / GC)); const a = grid.get(k); a ? a.push(i) : grid.set(k, [i]); }
+  let lx = 1e9, lz = 1e9;
+  function update(focus) {
+    for (const m of far) { const s = m.geometry.boundingSphere, q = Math.hypot(s.center.x - focus.x, s.center.z - focus.z); m.visible = q - s.radius < quality.viewDist * 1.6; }
+    if (Math.abs(focus.x - lx) + Math.abs(focus.z - lz) < 4) return; lx = focus.x; lz = focus.z; const R = NEAR + 5, cnt = near.map(() => 0);
+    for (let i = Math.floor((lx - R) / GC); i <= Math.floor((lx + R) / GC); i++) for (let j = Math.floor((lz - R) / GC); j <= Math.floor((lz + R) / GC); j++) {
+      const a = grid.get(gk(i, j)); if (!a) continue;
+      for (let q = 0; q < a.length; q++) { const o = a[q] * 8, dx = d[o] - lx, dz = d[o + 2] - lz; if (dx * dx + dz * dz > R * R) continue; const sp = d[o + 4], c = cnt[sp]; if (c >= CAP) continue; cnt[sp]++; const m = near[sp], e = m.instanceMatrix.array, s = d[o + 3], cs = Math.cos(d[o + 5]) * s, sn = Math.sin(d[o + 5]) * s, t = c * 16;
+        e[t] = cs; e[t + 1] = 0; e[t + 2] = -sn; e[t + 3] = 0; e[t + 4] = 0; e[t + 5] = s; e[t + 6] = 0; e[t + 7] = 0; e[t + 8] = sn; e[t + 9] = 0; e[t + 10] = cs; e[t + 11] = 0; e[t + 12] = d[o]; e[t + 13] = d[o + 1]; e[t + 14] = d[o + 2]; e[t + 15] = 1; const av = m.geometry.attributes.aVar.array; av[c * 2] = d[o + 6]; av[c * 2 + 1] = d[o + 7]; }
+    }
+    near.forEach((m, k) => { m.count = cnt[k]; m.visible = cnt[k] > 0; m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, cnt[k] * 16); m.instanceMatrix.needsUpdate = true; const v = m.geometry.attributes.aVar; v.clearUpdateRanges(); v.addUpdateRange(0, cnt[k] * 2); v.needsUpdate = true; });
+  }
+  return { update, near, far, dispose() { atlas.dispose(); bake.dispose(); quad.dispose(); } };
+}

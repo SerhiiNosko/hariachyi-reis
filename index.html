@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Гарячий рейс</title>
+<link rel="icon" href="data:,">
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="hud" hidden>
+  <section id="task"><b id="taskText"></b><span id="taskDist"></span><small id="cleanKm" hidden></small></section>
+  <canvas id="mini" width="220" height="220" aria-hidden="true"></canvas>
+  <section id="speedo"><b id="spd">0</b><span id="spdU"></span><i id="lim"></i></section>
+  <p id="event" role="status" hidden></p><p id="warn" role="status"></p>
+  <div id="place" role="status" hidden></div><p id="coach" hidden></p>
+  <section id="fine" role="status" hidden></section>
+  <button id="act" hidden></button><div id="offers"></div>
+  <nav id="tools"></nav>
+  <section id="map" hidden></section>
+  <p id="keys"></p>
+</div>
+<div id="plantUi" hidden></div>
+<div id="campusUi"></div>
+<main id="screen"></main>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

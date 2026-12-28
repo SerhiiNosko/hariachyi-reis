@@ -1,0 +1,69 @@
+/* Кафедра: лекція – аркуш у клітинку з полями, дослід – протокол, підсумок – залікова книжка. Усе з префіксом ca- */
+.ca{position:absolute;inset:0;pointer-events:none;overflow:hidden;
+  --paper:#f4f7f6;--cell:#cfdee6;--margin:#c9584a;--ink:#1c2c4c;--ink2:#4a5b78;--pen:#1d3f86;--pen2:#e3ebf6;--good:#17683f;--bad:#a82a1b;--go:#f0b90b;--rim:#8fa3ba;
+  font:17px/1.45 "Bahnschrift","Helvetica Neue","Segoe UI",system-ui,sans-serif;color:var(--ink);font-variant-numeric:tabular-nums;text-shadow:none}
+.ca *{box-sizing:border-box}.ca [hidden]{display:none!important}
+.ca h2,.ca h3,.ca p,.ca ul,.ca ol,.ca dl,.ca dd,.ca fieldset{margin:0;padding:0;border:0}.ca ul,.ca ol{list-style:none}
+.ca button{font:inherit;cursor:pointer}
+.ca :focus-visible{outline:3px solid var(--pen);outline-offset:2px}
+.ca-sheet{position:absolute;pointer-events:auto;background-color:var(--paper);background-image:linear-gradient(var(--cell) 1px,transparent 1px),linear-gradient(90deg,var(--cell) 1px,transparent 1px);background-size:19px 19px;background-position:-1px -1px;border-radius:3px;box-shadow:0 14px 40px rgba(10,16,24,.42)}
+.ca-sheet h2{font-size:25px;line-height:1.2;font-weight:600;letter-spacing:-.01em}
+.ca-btn{min-height:44px;padding:9px 20px;border:1.5px solid var(--pen);border-radius:4px;background:var(--paper);color:var(--pen);font-weight:600;text-align:center}
+.ca-btn:hover:not(:disabled){background:var(--pen2)}.ca-btn:disabled{opacity:.5;cursor:default}
+.ca-btn.main{background:var(--go);border-color:var(--go);color:#1c1600}.ca-btn.main:hover:not(:disabled){background:#ffd03a}
+.ca-btn.quiet{min-height:34px;padding:4px 12px;border-color:transparent;font-weight:500;font-size:16px}
+.ca-top{position:absolute;left:18px;right:18px;top:14px;display:flex;align-items:flex-start;gap:14px;color:#fff;text-shadow:0 1px 5px #000,0 0 2px #000}
+.ca-top>div{flex:1}.ca-top b{display:block;font-size:21px;line-height:1.2;font-weight:600}.ca-top span{font-size:16px}
+.ca-top .ca-btn{pointer-events:auto;text-shadow:none;background:rgba(28,44,76,.86);border-color:rgba(255,255,255,.5);color:#fff}.ca-top .ca-btn:hover{background:#2b4272}
+.ca.is-lab .ca-top{right:440px}
+
+/* конспект лекції та запитання */
+.ca-notes{left:50%;bottom:18px;transform:translateX(-50%);width:min(940px,calc(100% - 32px));padding:18px 22px 18px 92px;display:grid;grid-template-columns:1fr auto;gap:8px 28px;align-items:end}
+.ca-notes::before,.ca-lab::before{content:"";position:absolute;top:0;bottom:0;left:74px;width:2px;background:var(--margin);opacity:.75}
+.ca-no{position:absolute;left:0;width:74px;top:20px;text-align:center;font-size:20px;font-weight:600;color:var(--margin)}
+.ca-notes p{font-size:19px;max-width:62ch}
+.ca-acts{display:flex;gap:10px;align-items:center}
+.ca-quiz{grid-template-columns:1fr}.ca-quiz h2{max-width:56ch}
+.ca-ans{display:grid;gap:8px;margin-top:4px}
+.ca-ans button{display:grid;grid-template-columns:30px 1fr auto;gap:12px;align-items:center;width:100%;min-height:46px;padding:7px 14px 7px 9px;text-align:left;background:var(--paper);border:1.5px solid var(--rim);border-radius:4px;color:var(--ink)}
+.ca-ans button:hover:not(:disabled){background:var(--pen2);border-color:var(--pen)}.ca-ans button:disabled{cursor:default}
+.ca-ans i{font-style:normal;font-weight:600;width:30px;height:30px;display:grid;place-items:center;border-radius:3px;background:var(--pen2);color:var(--pen)}
+.ca-ans em{font-style:normal;font-weight:600}
+.ca-ans .good{border-color:var(--good);background:#e2f1e8}.ca-ans .good em{color:var(--good)}.ca-ans .good i{background:var(--good);color:#fff}
+.ca-ans .bad{border-color:var(--bad);background:#f8e5e1}.ca-ans .bad em{color:var(--bad)}.ca-ans .bad i{background:var(--bad);color:#fff}
+.ca-why{display:grid;grid-template-columns:1fr auto;gap:8px 28px;align-items:end;margin-top:6px}
+
+/* дослід */
+.ca-lab{right:14px;top:14px;bottom:14px;width:412px;display:flex;flex-direction:column}.ca-lab::before{left:26px}
+.ca-body{flex:1;overflow:auto;padding:16px 18px 12px 42px;display:flex;flex-direction:column;gap:12px;scrollbar-width:thin}
+.ca-lab h2{font-size:23px}.ca-given{font-size:15.5px;color:var(--ink2)}.ca-given li{padding:1px 0}
+.ca-small{font-size:14.5px;color:var(--ink2)}
+.ca-foot{padding:12px 18px 14px 42px;display:flex;flex-direction:column;gap:6px}
+.ca-foot .ca-btn.main{min-height:50px;font-size:18px}
+.ca-ctl{display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:2px 10px;background:var(--paper)}.ca-ctl label{font-weight:600}.ca-ctl output{font-size:24px;font-weight:600;color:var(--pen)}.ca-ctl output small{font-size:15px;color:var(--ink2);margin-left:4px}
+.ca-ctl input{grid-column:1/-1;width:100%;height:30px;margin:0;appearance:none;background:none;cursor:pointer}
+.ca-ctl input::-webkit-slider-runnable-track{height:8px;border-radius:4px;background:#b9c8d6}.ca-ctl input::-webkit-slider-thumb{appearance:none;width:17px;height:28px;margin-top:-10px;border-radius:4px;background:var(--pen);border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+.ca-ctl input::-moz-range-track{height:8px;border-radius:4px;background:#b9c8d6}.ca-ctl input::-moz-range-thumb{width:13px;height:24px;border-radius:4px;background:var(--pen);border:2px solid #fff}
+.ca-guess{display:grid;gap:6px}.ca-guess legend{font-weight:600;margin-bottom:6px;padding:0}
+.ca-guess label{display:grid;grid-template-columns:20px 1fr;gap:10px;align-items:center;min-height:44px;padding:6px 12px;border:1.5px solid var(--rim);border-radius:4px;background:var(--paper);cursor:pointer;font-size:16px;line-height:1.3}
+.ca-guess label:hover{background:var(--pen2)}.ca-guess label:has(:checked){border-color:var(--pen);background:var(--pen2);box-shadow:inset 0 0 0 1px var(--pen)}.ca-guess label:has(:focus-visible){outline:3px solid var(--pen);outline-offset:2px}.ca-guess input{width:18px;height:18px;margin:0;accent-color:var(--pen);outline:none}
+.ca-res{background:var(--paper);border-left:5px solid var(--good);padding:2px 0 2px 12px}.ca-res.bad{border-color:var(--bad)}.ca-res h3{font-size:18px;font-weight:600;color:var(--good)}.ca-res.bad h3{color:var(--bad)}.ca-res small{display:block;font-size:14.5px;color:var(--ink2);margin-top:4px}
+.ca table{width:100%;min-width:0;border-collapse:collapse;background:var(--paper);font-size:15.5px}.ca td,.ca th{padding:5px 8px;border:1px solid var(--rim);text-align:right;font-weight:400}.ca th{font-weight:600;font-size:14px;color:var(--ink2);line-height:1.2}.ca td:first-child,.ca th:first-child{text-align:left}.ca .mark{text-align:center;font-weight:700}.ca .mark.good{color:var(--good)}.ca .mark.bad{color:var(--bad)}.ca tr:last-child td{font-weight:400}.ca tr.now td{background:var(--pen2)}
+.ca-fig{position:relative;margin:0;background:var(--paper)}.ca-fig figcaption{font-size:14.5px;font-weight:600}.ca-fig canvas{display:block;width:100%}.ca-fig span{display:block;text-align:right;font-size:13.5px;color:var(--ink2)}
+.ca .pl-tip{position:absolute;pointer-events:none;background:var(--ink);color:#fff;border-radius:3px;padding:4px 8px;font-size:14px;white-space:nowrap;border:0;z-index:2}
+
+/* залікова книжка */
+.ca-veil{position:absolute;inset:0;display:grid;place-items:center;pointer-events:auto;padding:16px;background:rgba(10,16,26,.4)}
+.ca-book{display:grid;grid-template-columns:1fr 1fr;width:min(900px,100%);max-height:100%;overflow:auto;background:#1c3563;padding:12px;border-radius:9px;box-shadow:0 24px 70px rgba(0,0,0,.55)}
+.ca-page{background:#f6f8f6;padding:24px 26px;min-height:350px;display:flex;flex-direction:column;gap:14px}.ca-page:first-child{border-right:1px solid #c5cfd2;border-radius:3px 0 0 3px;box-shadow:inset -18px 0 22px -18px rgba(20,30,50,.35)}.ca-page:last-child{border-radius:0 3px 3px 0;box-shadow:inset 18px 0 22px -18px rgba(20,30,50,.35)}
+.ca-page h3{font-size:17px;font-weight:600;color:var(--ink2)}.ca-page h2{font-size:29px;line-height:1.15;font-weight:600;text-wrap:balance}
+.ca-page dl{display:grid;grid-template-columns:auto 1fr;gap:0 16px}.ca-page dt,.ca-page dd{padding:8px 0;border-bottom:1px solid #b9c5cc}.ca-page dt{color:var(--ink2)}.ca-page dd{font-weight:600}
+.ca-page dd.big{font-size:27px;line-height:1.1;color:var(--pen)}
+.ca-stamp{align-self:flex-end;margin-top:auto;border:3px solid var(--good);border-radius:5px;padding:5px 16px 4px;font-size:22px;font-weight:700;color:var(--good);transform:rotate(-7deg);animation:ca-stamp .32s .35s cubic-bezier(.2,1.6,.4,1) both}
+.ca-page .ca-acts{margin-top:auto;flex-direction:column;align-items:stretch}.ca-page .ca-btn.main{min-height:50px;font-size:18px}
+.ca-stamp.low{border-color:var(--bad);color:var(--bad)}
+@keyframes ca-stamp{from{transform:rotate(-16deg) scale(2.1);opacity:0}}
+.ca-fade{position:absolute;inset:0;background:#0b0f14;opacity:0}
+@media (max-width:900px){.ca-notes{grid-template-columns:1fr;padding:14px 16px 14px 58px}.ca-notes::before{left:46px}.ca-no{width:46px;font-size:16px;top:16px}.ca-why{grid-template-columns:1fr}.ca-lab{width:auto;left:10px;right:10px;top:auto;height:62%;bottom:10px}.ca.is-lab .ca-top{right:18px}.ca-book{grid-template-columns:1fr}.ca-page{min-height:0}.ca-page:first-child{border-right:0}}
+@media (max-height:760px){.ca-body{gap:9px;padding-top:12px}.ca-notes p{font-size:17px}.ca-given{font-size:14.5px}.ca-guess label{min-height:40px;padding:4px 10px;font-size:15px}}
+@media (prefers-reduced-motion:reduce){.ca-stamp{animation:none}}

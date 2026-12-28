@@ -1,0 +1,192 @@
+// Інструменти побудови моделі: збирач геометрії (одна сітка на матеріал), процедурні текстури, спільні матеріали.
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+
+const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(), N3 = new THREE.Matrix3(), V = new THREE.Vector3(), C = new THREE.Color();
+
+export class Kit {
+  /** lite – спрощені дрібниці для low і medium: малі фаски стають звичайними коробками, круглі деталі – з меншою кількістю граней. */
+  constructor(lite = false) { this.parts = new Map(); this.lite = lite; this.zone = 0; /** Ім'я деталі: діапазони її вершин лишаються в mesh.userData.parts, щоб деталь можна було зсунути окремо */ this.part = null; }
+  /** opt: at [x,y,z], rot [x,y,z], scale число|[x,y,z], lamp – номер лампи, uv 'keep' – не перераховувати розгортку, uvScale */
+  add(key, geo, color = 0xffffff, opt = {}) {
+    let p = this.parts.get(key); if (!p) this.parts.set(key, p = { pos: [], nor: [], uv: [], col: [], lamp: [], zone: [], idx: [], n: 0 });
+    const s = opt.scale ?? 1; P.fromArray(opt.at ?? [0, 0, 0]); Q.setFromEuler(E.set(...(opt.rot ?? [0, 0, 0]), opt.order ?? 'YXZ')); Array.isArray(s) ? S.fromArray(s) : S.setScalar(s);
+    M.compose(P, Q, S); if (opt.parent) M.premultiply(opt.parent); N3.getNormalMatrix(M); C.set(color);
+    const a = geo.attributes.position, b = geo.attributes.normal, u = geo.attributes.uv, vc = geo.attributes.color, k = opt.uvScale ?? 1, flip = M.determinant() < 0;
+    for (let i = 0; i < a.count; i++) {
+      V.fromBufferAttribute(a, i).applyMatrix4(M); const x = V.x, y = V.y, z = V.z; p.pos.push(x, y, z);
+      V.fromBufferAttribute(b, i).applyMatrix3(N3).normalize(); p.nor.push(V.x, V.y, V.z);
+      if (opt.uv === 'keep' && u) p.uv.push(u.getX(i), u.getY(i));
+      else { const ax = Math.abs(V.x), ay = Math.abs(V.y), az = Math.abs(V.z); if (ay >= ax && ay >= az) p.uv.push(x * k, z * k); else if (ax >= az) p.uv.push(z * k, y * k); else p.uv.push(x * k, y * k); }
+      if (vc) p.col.push(vc.getX(i) * C.r, vc.getY(i) * C.g, vc.getZ(i) * C.b); else p.col.push(C.r, C.g, C.b);
+      p.lamp.push(opt.lamp ?? 0); p.zone.push(this.zone);
+    }
+    if (this.part) { const r = (p.named ??= {})[this.part] ??= []; if (r.length && r[r.length - 1] === p.n) r[r.length - 1] += a.count; else r.push(p.n, p.n + a.count); }
+    const n = p.n, ix = geo.index, cnt = ix ? ix.count : a.count, at = i => n + (ix ? ix.getX(i) : i);
+    for (let i = 0; i < cnt; i += 3) flip ? p.idx.push(at(i), at(i + 2), at(i + 1)) : p.idx.push(at(i), at(i + 1), at(i + 2));
+    p.n += a.count; geo.dispose(); return this;
+  }
+  box(key, color, w, h, l, x, y, z, opt = {}) { return this.add(key, new THREE.BoxGeometry(w, h, l), color, { at: [x, y, z], ...opt }); }
+  /** Коробка з фаскою r. */
+  rbox(key, color, w, h, l, r, x, y, z, opt = {}) { if (this.lite && !(opt.seg > 1) && (r < 0.013 || Math.max(w, h, l) < 0.4)) return this.box(key, color, w, h, l, x, y, z, opt); return this.add(key, new RoundedBoxGeometry(w, h, l, opt.seg ?? 1, Math.min(r, w / 2.01, h / 2.01, l / 2.01)), color, { at: [x, y, z], ...opt }); }
+  /** Циліндр уздовж осі 'x'|'y'|'z'. */
+  cyl(key, color, r, len, axis, x, y, z, opt = {}) { const g = new THREE.CylinderGeometry(r, opt.r2 ?? r, len, this.lite ? Math.min(12, opt.seg ?? 12) : opt.seg ?? 16, 1, !!opt.open); if (axis === 'x') g.rotateZ(Math.PI / 2); if (axis === 'z') g.rotateX(Math.PI / 2); return this.add(key, g, color, { at: [x, y, z], ...opt }); }
+  tube(key, color, pts, r, opt = {}) { const c = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p)), !!opt.closed, 'catmullrom', opt.tension ?? 0.35); return this.add(key, new THREE.TubeGeometry(c, Math.ceil((opt.n ?? pts.length * 4) * (this.lite ? 0.6 : 1)), r, this.lite ? 4 : opt.seg ?? 6, !!opt.closed), color, opt); }
+  /** Витягнути контур [[x,y]…] на довжину len уздовж z з фаскою. */
+  extrude(key, color, pts, len, opt = {}) { const s = new THREE.Shape(pts.map(p => new THREE.Vector2(p[0], p[1]))); const b = opt.bevel ?? 0; const g = new THREE.ExtrudeGeometry(s, { depth: len - 2 * b, bevelEnabled: b > 0, bevelSize: b, bevelThickness: b, bevelSegments: 1, curveSegments: 6 }); g.translate(0, 0, -len / 2 + b); return this.add(key, g, color, opt); }
+  geometry(key) {
+    const p = this.parts.get(key); if (!p) return null; const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(p.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(p.nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(p.uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(p.col, 3));
+    if (key === 'lamp') g.setAttribute('lampId', new THREE.Float32BufferAttribute(p.lamp, 1));
+    if (this.zone !== undefined && ['paint', 'dark', 'metal'].includes(key) && p.zone.some(q => q)) g.setAttribute('zone', new THREE.Float32BufferAttribute(p.zone, 1));
+    g.setIndex(p.n > 65535 ? new THREE.Uint32BufferAttribute(p.idx, 1) : new THREE.Uint16BufferAttribute(p.idx, 1)); return g;
+  }
+  /** Створити сітки в group. shadow – які матеріали кидають тінь. */
+  build(group, mats, { cast = this.lite ? ['paint', 'metal', 'wood'] : ['paint', 'dark', 'metal', 'wood'], receive = true } = {}) {
+    const out = {}; for (const key of this.parts.keys()) { if (mats[key] === null) continue; const m = new THREE.Mesh(this.geometry(key), mats[key]); m.name = key; if (this.parts.get(key).named) m.userData.parts = this.parts.get(key).named; m.castShadow = cast.includes(key); m.receiveShadow = receive && !['glass', 'lamp', 'lens'].includes(key); group.add(m); out[key] = m; } this.parts.clear(); return out;
+  }
+}
+
+/** Детермінований генератор: модель однакова в кожному запуску. */
+export function rng(seed = 1) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+export function canvasTexture(w, h, draw, { srgb = false, repeat = true, aniso = 8, mip = true } = {}) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c);
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace; if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; if (!mip) { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; } return t;
+}
+
+/** Зерно шкіри: безшовна комірчаста карта висот. */
+export function leatherBump() {
+  return canvasTexture(256, 256, (c, w) => {
+    const r = rng(7), n = 420, pts = Array.from({ length: n }, () => [r() * w, r() * w]), im = c.createImageData(w, w), G = 16, cell = w / G, grid = Array.from({ length: G * G }, () => []);
+    for (const p of pts) grid[(p[1] / cell | 0) * G + (p[0] / cell | 0)].push(p);
+    for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) {
+      let a = 1e9, b = 1e9; const gx = x / cell | 0, gy = y / cell | 0;
+      for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) for (const p of grid[((gy + j + G) % G) * G + (gx + i + G) % G]) { let dx = Math.abs(x - p[0]), dy = Math.abs(y - p[1]); if (dx > w / 2) dx = w - dx; if (dy > w / 2) dy = w - dy; const d = dx * dx + dy * dy; if (d < a) { b = a; a = d; } else if (d < b) b = d; }
+      const v = Math.min(1, (Math.sqrt(b) - Math.sqrt(a)) / 4.5), k = 90 + 150 * v ** 0.6 + (r() - 0.5) * 14, o = (y * w + x) * 4; im.data[o] = im.data[o + 1] = im.data[o + 2] = k; im.data[o + 3] = 255;
+    } c.putImageData(im, 0, 0);
+  });
+}
+/** Дрібне зерно пластику. */
+export const plasticBump = () => canvasTexture(128, 128, (c, w) => { const r = rng(3), im = c.createImageData(w, w); for (let i = 0; i < w * w; i++) { const k = 110 + r() * 90; im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = k; im.data[i * 4 + 3] = 255; } c.putImageData(im, 0, 0); });
+/** Дошки підлоги й бортів. */
+export const woodMap = () => canvasTexture(512, 512, (c, w) => {
+  const r = rng(11); for (let i = 0; i < 4; i++) { const y = i * w / 4, k = 0.85 + r() * 0.3; c.fillStyle = `rgb(${148 * k},${118 * k},${84 * k})`; c.fillRect(0, y, w, w / 4); for (let j = 0; j < 90; j++) { c.fillStyle = `rgba(${40 + r() * 50},${28 + r() * 30},16,${0.05 + r() * 0.12})`; c.fillRect(r() * w - 100, y + r() * w / 4, 80 + r() * 300, 1 + r() * 2); } c.fillStyle = 'rgba(15,10,6,.85)'; c.fillRect(0, y, w, 3); }
+  for (let j = 0; j < 260; j++) { c.fillStyle = `rgba(30,26,22,${r() * 0.16})`; c.beginPath(); c.ellipse(r() * w, r() * w, 4 + r() * 26, 2 + r() * 6, 0, 0, 7); c.fill(); }
+}, { srgb: true });
+
+/** Запасна карта оточення, коли світ не дав scene.environment: небо, обрій, ґрунт і сонце. */
+export function skyEnv() {
+  const t = canvasTexture(512, 256, (c, w, h) => {
+    const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#4f7fb4'); g.addColorStop(0.34, '#a9c6de'); g.addColorStop(0.485, '#eef0e8'); g.addColorStop(0.5, '#8a8f78'); g.addColorStop(0.56, '#5c5f48'); g.addColorStop(1, '#33342c'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+    const r = rng(5); for (let i = 0; i < 46; i++) { const x = r() * w, y = h * (0.16 + r() * 0.26), s = 12 + r() * 46, q = c.createRadialGradient(x, y, 0, x, y, s); q.addColorStop(0, 'rgba(255,255,255,.5)'); q.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = q; c.save(); c.translate(0, y * 0.62); c.scale(1, 0.38); c.fillRect(x - s, y - s, 2 * s, 2 * s); c.restore(); }
+    c.fillStyle = 'rgba(52,64,40,.9)'; for (let x = 0; x < w; x += 3) { const q = 4 + r() * 6; c.fillRect(x, h * 0.5 - q, 3, q); }
+    const s = c.createRadialGradient(w * 0.7, h * 0.24, 0, w * 0.7, h * 0.24, 34); s.addColorStop(0, '#fff'); s.addColorStop(0.25, '#fffbe8'); s.addColorStop(1, 'rgba(255,250,230,0)'); c.fillStyle = s; c.fillRect(w * 0.7 - 40, h * 0.24 - 40, 80, 80);
+  }, { srgb: true, repeat: false }); t.mapping = THREE.EquirectangularReflectionMapping; return t;
+}
+
+// ---------- матеріали
+const NOISE = `float tkH(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float tkN(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(tkH(i),tkH(i+vec2(1,0)),f.x),mix(tkH(i+vec2(0,1)),tkH(i+vec2(1,1)),f.x),f.y);}`;
+
+/** Сніг на машині: лежить на тому, що дивиться вгору, вітер лишає його клаптями. p – точка в системі частини, on – наскільки це місце відкрите снігу.
+ *  Той самий колір і поріг, що й у світі (world/shared.js). Без снігу гілка не виконується. */
+const snowLay = low => `float tkSk=0.;if(uSnow>.001&&tkOn>.01){vec3 sn=inverseTransformDirection(normal,viewMatrix);float s1=tkN(vec2(tkQs.x*2.3,tkQs.z*.8)+tkQs.y),s0=${low ? 's1' : 'tkN(mat2(.8,-.6,.6,.8)*tkQs.xz*11.+tkQs.y*7.)*.55+tkN(mat2(.6,.8,-.8,.6)*tkQs.xz*29.+tkQs.y*11.)*.45'};
+ tkSk=smoothstep(.42,.76,sn.y+(s0-.5)*.3+(s1-.5)*.2)*smoothstep(.74,.48,(1.-s1)*.72+(1.-s0)*.28+(1.-tkOn)*.35)*uSnow;
+ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.76,.80,.86)*(.88+.16*s1+.06*s0),tkSk);roughnessFactor=mix(roughnessFactor,.9,tkSk);metalnessFactor*=1.-tkSk;}`;
+/** Сніг на дошках, тенті й вантажі: ці матеріали бруду не мають */
+export function snowy(mat, U, key, low) {
+  mat.onBeforeCompile = s => {
+    s.uniforms.uSnow = U.snow;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTkQ;').replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\nvTkQ=(instanceMatrix*vec4(position,1.)).xyz;\n#else\nvTkQ=position;\n#endif');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vTkQ;uniform float uSnow;${NOISE}`).replace('#include <emissivemap_fragment>', `vec3 tkQs=vTkQ;float tkOn=1.;${snowLay(low)}\n#include <emissivemap_fragment>`);
+  };
+  mat.customProgramCacheKey = () => `tkSnow${key}${low}`; return mat;
+}
+
+/** Дорожній бруд за логікою: плівка знизу, бризки за колесами, пилова завіса на задній стінці й задньому борту, патьоки; біля ручки чисто.
+ *  zone 0 – тягач, 1 – причіп (у нього своя система координат). top – висота, де плівка зникає; wet – у дощ темнішає. scratch – подряпини на бортах. */
+function dirty(mat, U, top, amount, scratch = false, low = false, prime = 'vec3(.40,.375,.34)', bare = '1.') {
+  mat.onBeforeCompile = s => {
+    Object.assign(s.uniforms, { uWet: U.wet, uSnow: U.snow });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float zone;attribute vec2 hurt;varying vec4 vTk;varying vec3 vTkN;varying float vTkH;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTk=vec4(position,zone);vTkN=normal;vTkH=hurt.x;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec4 vTk;varying vec3 vTkN;varying float vTkH;uniform float uWet,uSnow;${NOISE}
+float tkSpray(float d){return smoothstep(.2,.62,d)*smoothstep(1.7,.75,d);}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      vec3 tkP=vTk.xyz;float tkY=tkP.y,tkU=tkP.x+tkP.z,tkT=step(.5,vTk.w),tkF=1.-smoothstep(.15,${top.toFixed(2)},tkY);
+      float tkS=mix(max(tkSpray(tkP.z+3.7),tkSpray(tkP.z)),max(tkSpray(tkP.z-6.39),max(tkSpray(tkP.z-7.7),tkSpray(tkP.z-9.01))),tkT)*smoothstep(1.55,.6,tkY);
+      float tkB=smoothstep(.55,.95,vTkN.z)*mix(smoothstep(-3.1,-2.6,tkP.z)*smoothstep(3.3,1.1,tkY)*.55,smoothstep(11.4,11.9,tkP.z)*(.30+.55*smoothstep(1.95,1.05,tkY)),tkT);
+      float tkA=tkN(vec2(tkU*1.7,tkY*1.4)),tkR=tkN(vec2(tkU*15.,tkY*1.1+tkA*2.)),tkM=${low ? '.5' : 'tkN(vec2(tkU*7.,tkY*6.))'};
+      float tkL=clamp(tkF*tkF*1.2+tkS*1.15+tkB*1.7,0.,1.),tkD=tkL*(.35+.75*tkA)*(.55+.60*tkR+.35*tkM);
+      vec3 tkH=vec3(abs(tkP.x)-1.25,tkY-1.62,tkP.z+3.44);tkD*=1.-.8*(1.-tkT)*exp(-dot(tkH,tkH)/.035);tkD=clamp(tkD,0.,1.)*${amount.toFixed(2)};${scratch ? `
+      float tkE=tkT*step(1.27,tkY)*(smoothstep(1.76,1.84,tkY)+smoothstep(1.40,1.30,tkY)*.7+.18),tkC=smoothstep(.86,.97,tkN(vec2(tkU*1.9+tkY*9.,tkY*210.-tkU*4.)))+smoothstep(.88,.97,tkN(vec2(tkU*70.+tkY*55.,tkY*6.)))*.7;
+      tkC*=tkE*smoothstep(.35,.7,tkN(vec2(tkU*2.7,tkY*3.)));diffuseColor.rgb*=1.-.45*clamp(tkC,0.,1.);diffuseColor.rgb*=1.-.16*tkT*step(1.27,tkY)*tkN(vec2(tkU*.9,tkY*2.2));` : ''}
+      float tkW=0.,tkV=0.;if(vTkH>.004){float k=vTkH;vec2 q=vec2(tkU,tkY);float b=tkN(q*3.4+7.),far=clamp(fwidth(tkY)*150.-.45,0.,1.),
+        g=max(tkN(vec2(tkU*2.1,tkY*150.+tkU*5.)),tkN(vec2(tkU*3.3+50.,tkY*118.-tkU*13.))-.03),f=tkN(q*vec2(11.,34.)+tkY*5.)*.42+tkN(q*vec2(37.,61.)+3.)*.33+tkN(q*127.)*.25,on=smoothstep(.34,.60,b*.55+k*.42),T=mix(.80,.56,k*k)-.05*b;
+        float ln=mix(smoothstep(.93-.17*k,.97-.17*k,g),.12+.18*k,far)*on,ch=smoothstep(T,T+.035,f);tkW=clamp(max(ln*.85,ch),0.,1.)*smoothstep(0.,.16,k);tkV=ch*smoothstep(T+.07,T+.13,f)*step(.5,k);
+        diffuseColor.rgb=mix(mix(diffuseColor.rgb,${prime},tkW*.92),vec3(.42,.43,.44),tkV*${bare});tkD*=1.-.75*tkW;}
+      diffuseColor.rgb=mix(diffuseColor.rgb,mix(mix(vec3(.30,.255,.195),vec3(.09,.075,.06),uWet),vec3(.40,.395,.385),uSnow*.75),tkD);`)   // узимку плівка сіра від солі
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.62-.2*tkV,tkW);roughnessFactor=mix(mix(roughnessFactor,.88,tkD),roughnessFactor*.55,uWet*.7);')
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\nmetalnessFactor*=1.-tkD*.9;metalnessFactor=mix(metalnessFactor,.7*tkV,tkW);${scratch ? 'float tkZ=tkT*step(1.27,vTk.y);metalnessFactor*=1.-.5*tkZ;roughnessFactor=mix(roughnessFactor,max(roughnessFactor,.46),tkZ);' : ''}`);
+    // кабіна: дах і козирок цілком, виступи зовні – трохи, усередині нічого; причіп: усе від підлоги кузова й вище
+    s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `vec3 tkQs=vTk.xyz;float tkOn=vTk.w>.5?smoothstep(1.2,1.25,tkQs.y):tkQs.y>2.8?1.:.45*step(1.,step(1.2,abs(tkQs.x))+step(tkQs.z,-5.)+step(-2.6,tkQs.z));${snowLay(low)}\n#include <emissivemap_fragment>`);
+    if (mat.clearcoat) s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat*=(1.-tkD*.85)*(1.-tkW)*(1.-tkSk);material.clearcoatF0=vec3(.055);');
+  };
+  mat.customProgramCacheKey = () => `tkDirt${top}|${amount}|${scratch}|${low}|${prime}${bare}`; return mat;
+}
+/** Прозоре скло, у якому відбиття не слабшає разом із прозорістю: блік лишається бліком. */
+function clearGlass(mat, id) {
+  mat.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\nvec3 tkO=reflectedLight.directSpecular+reflectedLight.indirectSpecular;float tkQ=clamp(diffuseColor.a+max(tkO.r,max(tkO.g,tkO.b)),0.,1.);gl_FragColor=vec4((reflectedLight.directDiffuse+reflectedLight.indirectDiffuse)*diffuseColor.a/tkQ+tkO/tkQ,tkQ);'); };
+  mat.customProgramCacheKey = () => id; return mat;
+}
+
+/** Скло фари: де hurt.y > 0 – сітка тріщин (межі комірок Вороного). */
+function crackedLens(mat) {
+  clearGlass(mat, 'tkLens'); const base = mat.onBeforeCompile;
+  mat.onBeforeCompile = s => {
+    base(s); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 hurt;varying vec3 vLn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLn=vec3(position.xy,hurt.y);');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vLn;vec2 lnH(vec2 p){p=vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3)));return fract(sin(p)*43758.5453);}
+float lnE(vec2 x){vec2 n=floor(x),f=fract(x),mr=vec2(0.);float md=8.;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 r=vec2(i,j)+lnH(n+vec2(i,j))-f;float d=dot(r,r);if(d<md){md=d;mr=r;}}md=8.;for(int j=-2;j<=2;j++)for(int i=-2;i<=2;i++){vec2 r=vec2(i,j)+lnH(n+vec2(i,j))-f;if(dot(mr-r,mr-r)>1e-4)md=min(md,dot(.5*(mr+r),normalize(r-mr)));}return md;}`)
+      .replace('#include <color_fragment>', '#include <color_fragment>\nif(vLn.z>.5){vec2 q=vLn.xy*vec2(9.,11.);float e=lnE(q+.25*sin(q.yx*2.)),w=fwidth(q.x)*.9+.012,k=smoothstep(w*1.6,w*.4,e);diffuseColor=vec4(mix(diffuseColor.rgb,vec3(.78,.84,.86),k),max(diffuseColor.a+.05,k*.85));}');
+  }; return mat;
+}
+
+/** Лампи: одна сітка на вузол, яскравість кожної групи – uniform. */
+export const LAMP = { drl: 0, head: 1, tail: 2, brake: 3, left: 4, right: 5, reverse: 6, marker: 7 };
+function lampMaterial(U) {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.18, metalness: 0 });
+  m.onBeforeCompile = s => {
+    s.uniforms.uLamp = U.lamp;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float lampId;attribute vec2 hurt;uniform float uLamp[8];varying float vLamp;varying float vOut;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLamp=uLamp[int(lampId+.5)]*step(hurt.y,.5);vOut=hurt.y;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLamp;varying float vOut;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vColor.rgb*vLamp;\ndiffuseColor.rgb*=.55-.43*vOut;');
+  };
+  m.customProgramCacheKey = () => 'tkLamp'; return m;
+}
+
+export function createMaterials(quality) {
+  const hi = quality.id === 'high', low = quality.id === 'low', U = { wet: { value: 0 }, snow: { value: 0 }, lamp: { value: new Float32Array(8) }, glow: { value: 0 } };
+  const leather = leatherBump(), grain = plasticBump(), wood = woodMap(); wood.repeat.set(0.9, 0.9); leather.repeat.set(26, 26); grain.repeat.set(34, 34);
+  const paint = hi ? new THREE.MeshPhysicalMaterial({ vertexColors: true, metalness: 0.25, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.06 }) : new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.2, roughness: 0.28 });
+  const mats = {
+    paint: dirty(paint, U, 1.80, 0.78, false, low),
+    dark: dirty(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.1, roughness: 0.62 }), U, 1.7, 0.85, false, low, 'vec3(.125,.125,.122)', '0.'),
+    metal: dirty(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.9, roughness: 0.30 }), U, 1.35, 0.8, !low, low, 'vec3(.62,.63,.64)', '1.'),
+    plast: new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.1, roughness: 0.4 }),   // чистий темний пластик: блоки фар
+    chrome: new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 1, roughness: 0.12, side: THREE.DoubleSide }),   // відбивачі фар, знак, накладки
+    lens: low ? null : crackedLens(new THREE.MeshStandardMaterial({ color: 0x0a0c0e, metalness: 0, roughness: 0.04, transparent: true, opacity: 0.05, depthWrite: false })),
+    wood: snowy(new THREE.MeshStandardMaterial({ vertexColors: true, map: wood, roughness: 0.85 }), U, 'wood', low),
+    glass: clearGlass(new THREE.MeshPhysicalMaterial({ color: 0x20302f, metalness: 0, roughness: 0.03, transparent: true, opacity: 0.34, depthWrite: false, specularIntensity: 1 }), 'tkGlass'),
+    lamp: lampMaterial(U)
+  };
+  let env = null;
+  return {
+    ...mats, U, leather, grain, all: mats,
+    /** Відбиття: карта світу, а якщо її немає – власна. */
+    environment(scene, night) {
+      const own = !scene.environment; if (own && !env) env = skyEnv();
+      for (const m of Object.values(mats)) { if (!m) continue; const e = own ? env : null; if (m.envMap !== e) { m.envMap = e; m.needsUpdate = true; } if (own) m.envMapIntensity = night ? 0.06 : 0.9; }
+      return own ? env : null;
+    },
+    dispose() { for (const m of Object.values(mats)) m?.dispose(); for (const t of [leather, grain, wood, env]) t?.dispose(); }
+  };
+}

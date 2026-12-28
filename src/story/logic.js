@@ -1,0 +1,88 @@
+// Вибір реплік сюжету: чиста логіка, без DOM і THREE. Тексти – script.js, правила – docs/review/story/script.md.
+// save.story = { seen: [id сказаних реплік], bag: [id ще не сказаних побутових], last, day: зерно рейсу, у якому побутова вже була, no: скільки разів партію не прийнято }
+import { ROAD, STOPS, HOOKS, DAILY, REJECTED, STORY, DRAWING } from './script.js';
+import { ORDERS } from '../core/orders.js';
+import { missing } from '../core/knowledge.js';
+
+export const GAP = 75, MAX_STAGE = 5, HILL = { x: 404, z: -1647 };   // с між репліками; станів вітряка; пагорб на М-03 (пікет 6985, 92 м ліворуч)
+export const newStory = () => ({ seen: [], bag: [], last: null, day: null, no: 0 });
+/** Стан сюжету в збереженні: старе збереження його не має */
+export const storyOf = save => (save.story = { ...newStory(), ...save.story });
+const doneCount = done => STORY.filter(id => done.includes(id)).length;
+/** Номер епізоду для рейсу: скільки різних замовлень здано + 1. 0 – повторне замовлення чи поїздка без вантажу */
+export const episodeOf = (orderId, done) => (!STORY.includes(orderId) || done.includes(orderId) ? 0 : doneCount(done) + 1);
+export const stageOf = done => Math.min(MAX_STAGE, doneCount(done));
+export const townOf = siteId => (siteId ?? '').split('_')[0];
+/** Сліди сюжету у світі й кабіні: лише з того, що здано, тож вимкнена рація на них не впливає */
+export function traces(save, trip = null) {
+  const d = save.done, n = stageOf(d);
+  return { mill: n, mug: d.includes('washer45') || !!save.story?.seen?.includes('1.8'), cord: d.includes('winch40x'), rack: d.includes('gear40x'), drawing: n >= 4, table: n >= 5 || (trip?.ep === 5 && trip.stage === 'toCustomer') };
+}
+const fits = (l, c) => (l.ep === undefined || l.ep === c.ep) && (l.order === undefined || l.order === c.order) && c.ep >= (l.min ?? 1) && c.ep <= (l.max ?? 99) && (l.to === undefined || l.to === c.to);
+/** Чи приймуть партію: те саме правило, що в settle() */
+export const passes = r => !r || (!r.scrap && r.quality >= 50);
+
+/** Репліки перегону з ділянками. ok: false – партія не вдалася, тож про здачу мовчимо до наступної спроби. Дві на одну ділянку: про пагорб лишається, про метал іде на вільну */
+export function planLeg(leg, c) {
+  const list = ROAD.filter(l => l.leg === leg && fits(l, c) && !c.seen.includes(l.id) && (c.ok !== false || l.slot === 'hill')).sort((a, b) => (b.ep !== undefined) - (a.ep !== undefined)), out = [], busy = new Set();
+  for (const line of list) {
+    const other = { early: 'late', late: 'early' }[line.slot], slot = !busy.has(line.slot) ? line.slot : other && !busy.has(other) ? other : null;
+    if (slot) { busy.add(slot); out.push({ line, slot }); }
+  }
+  return out;
+}
+/** Перше ще не здане замовлення після цього рейсу */
+export function hookFor(save, orderId) {
+  const id = STORY.find(q => q !== orderId && !save.done.includes(q)); if (!id) return null;
+  const h = HOOKS[id], o = ORDERS.find(q => q.id === id); return { id: 'hook:' + id, text: h.study && o && missing(o.ops, save) ? h.study : h.ready };
+}
+/** Репліки зупинки, не більше чотирьох. at: before | after | handover; c: { ep, order, to, accepted } */
+export function stopLines(at, c, save) {
+  const st = storyOf(save), host = c.to === 'kharkiv' ? 'hnat' : 'taras';
+  if (at === 'handover' && c.accepted === false) { const list = REJECTED[c.to] ?? REJECTED.poltava; return [list[st.no % list.length]]; }
+  if (!c.ep) return [];
+  const fresh = STOPS.filter(l => l.at === at && fits(l, c)); if (at !== 'handover') return fresh.filter(l => !st.seen.includes(l.id)).slice(0, 4);
+  const metal = fresh.filter(l => l.order && (c.ep < 4 || l.key)), hill = fresh.filter(l => l.ep), hook = c.ep < 4 ? hookFor(save, c.order) : null;
+  return [...metal, ...hill, ...(hook ? [{ ...hook, who: host }] : [])].slice(0, 4);
+}
+/** Що написано на кресленні: чи є вже кожна частина. Поточне замовлення вважаємо зданим */
+export function drawingParts(save, orderId) {
+  return DRAWING.parts.map(p => { const o = ORDERS.find(q => q.id === p.order), have = p.order === orderId || save.done.includes(p.order); return { text: p.text, state: have ? 'done' : o && missing(o.ops, save) ? 'study' : 'todo' }; });
+}
+/** Чи краще зараз помовчати. s: { note – на екрані вже є інший напис або машина у дворі, lateral – праворуч від осі за ходом, м } */
+export const busy = s => !!s.note || s.lateral < 0.4;
+
+const draw = (st, count, rnd) => {
+  const ok = DAILY.filter(l => (l.from ?? 0) <= count); let left = st.bag.filter(id => ok.some(l => l.id === id)); if (!left.length) left = ok.map(l => l.id).filter(id => id !== st.last);
+  const id = left[Math.min(left.length - 1, Math.floor(rnd() * left.length))]; st.bag = left.filter(q => q !== id); st.last = id; return ok.find(l => l.id === id);
+};
+/** Рація. step(dt, c) → { line, side } або null; c: { leg, ep, order, to, ok, seed, left, speed, x, z, heading, quiet } */
+export function createRadio(save, { hill = HILL, rnd = Math.random } = {}) {
+  const st = storyOf(save); let key = '', total = 0, since = GAP, past = null, plan = [], daily = false, side = 'left';
+  const inSlot = slot => {
+    if (total < 1500 || now.left < 450 || total - now.left < 450) return false; const k = 1 - now.left / total;
+    if (slot === 'early') return k < 0.32; if (slot === 'late') return k > 0.52 && k < 0.76;
+    if (slot === 'hill') return past === null && dist > 180 && dist < 600; return past !== null && past > 900 && past < 1800;
+  };
+  let now = null, dist = Infinity, back = null;
+  return {
+    /** Репліку перебив інший напис: вважати не сказаною, прозвучить пізніше, якщо ще доречна */
+    undo() { if (!back) return; Object.assign(st, back.st); since = back.since; daily = back.daily; back = null; },
+    step(dt, c) {
+      now = c; since += dt; const k = `${c.seed}:${c.leg}:${c.order}`;
+      if (k !== key) { key = k; total = 0; past = null; plan = planLeg(c.leg, { ...c, seen: st.seen }); daily = st.day !== c.seed && ((!c.ep && c.leg !== 'toMetal') || (c.leg === 'toForge' && !plan.length)); }
+      if (!Number.isFinite(c.left)) return null; total = Math.max(total, c.left);
+      const dx = hill.x - c.x, dz = hill.z - c.z, fx = -Math.sin(c.heading), fz = -Math.cos(c.heading); dist = Math.hypot(dx, dz);
+      if (dx * fx + dz * fz > 0) { past = null; side = dz * fx - dx * fz > 0 ? 'right' : 'left'; } else if (past !== null) past += Math.abs(c.speed) * dt; else if (dist < 300) past = 0;
+      if (c.quiet || since < GAP) return null;
+      for (const p of plan) {
+        if (st.seen.includes(p.line.id) || !inSlot(p.slot) || (p.line.after && !st.seen.includes(p.line.after))) continue;
+        back = { st: { seen: [...st.seen] }, since, daily }; st.seen.push(p.line.id); since = 0; return { line: p.line, side };
+      }
+      if (daily && (inSlot('early') || inSlot('late'))) { back = { st: { bag: [...st.bag], last: st.last, day: st.day }, since, daily }; daily = false; st.day = c.seed; since = 0; return { line: draw(st, doneCount(save.done), rnd), side }; }
+      return null;
+    }
+  };
+}
+/** Скільки секунд рядок лишається на екрані */
+export const holdTime = s => Math.min(8, Math.max(4.5, 2.5 + 0.06 * [...s].length));

@@ -1,0 +1,56 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { ORDERS, settle } from '../src/core/orders.js';
+import { simulateHeatTreat, HT } from '../src/sim/heattreat.js';
+import { simulateDieForging, DIE_PARTS } from '../src/sim/dieforging.js';
+import { blow, epsCrit } from '../src/ported/manual/forge.js';
+import { MATERIALS } from '../src/ported/sim/materials.js';
+for (const o of ORDERS.filter(q => q.ops.includes('quench'))) {
+  test(`${o.id}: термообробка розв'язна з якістю ≥ 90`, () => {
+    let best = 0;
+    for (const medium of ['water', 'oil']) for (let T = 160; T <= 660; T += 20) best = Math.max(best, simulateHeatTreat({ material: o.material, d: o.spec.section, Taust: HT[o.material].Taust[0] + 15, soakMin: o.spec.section * 1.1, medium, Ttemper: T, temperH: 1, target: { hrc: o.spec.hrc } }).quality);
+    assert.ok(best >= 90, `найкраще ${best}`);
+  });
+  if (o.spec.finish === 'die') test(`${o.id}: штампування розв'язне`, () => {
+    const P = DIE_PARTS[o.spec.part]; let best = 0;
+    for (const press of ['crank25', 'crank40']) for (const k of [1.12, 1.16, 1.2, 1.24]) for (const h of [0.9, 1.1, 1.3]) best = Math.max(best, simulateDieForging({ material: o.material, part: o.spec.part, T0: MATERIALS[o.material].forge.Tmax - 20, stockMassKg: P.massKg * k, flashT: P.hRec * h, press }).quality);
+    assert.ok(best >= 90, `найкраще ${best}`);
+  });
+  else test(`${o.id}: молот доводить до розміру без тріщин за ≤ 25 ударів`, () => {
+    const mat = MATERIALS[o.material], s = { h0: o.spec.stock.h, d0: o.spec.stock.d, h: o.spec.stock.h, T: mat.forge.Tmax - 40 }; let n = 0;
+    while (s.h > o.spec.h + o.spec.tol && n < 25) { let E = 3150, r = blow(s, mat, E, 0.4); while (r.h < o.spec.h - o.spec.tol * 0.5 && E > 50) r = blow(s, mat, E *= 0.85, 0.4); Object.assign(s, { h: r.h, T: r.T }); n++; }
+    assert.ok(Math.abs(s.h - o.spec.h) <= o.spec.tol, `h = ${s.h.toFixed(1)}, ударів ${n}`);
+    assert.ok(Math.log(s.h0 / s.h) < epsCrit(mat, s.T, 0.4)); assert.ok(s.T > mat.forge.Tmin, `T = ${s.T.toFixed(0)}`);
+  });
+}
+test('оплата: брак – нуль, якісна робота – премія, побитий вантаж дешевший', () => {
+  const o = ORDERS[0];
+  assert.ok(settle(o, { quality: 0, scrap: true }).total <= 0);
+  assert.ok(settle(o, { quality: 95 }).total > o.pay);
+  assert.ok(settle(o, { quality: 95, cargoStress: 1 }).total < settle(o, { quality: 95 }).total);
+});
+
+import { qualityShare, rankOf, clock } from '../src/core/orders.js';
+test('оплата за якість зростає без стрибків, вантаж – на фуру, а не в багажник', () => {
+  for (let q = 0; q < 100; q++) { const d = qualityShare(q + 1) - qualityShare(q); assert.ok(d > 0 && d < 0.02, `q=${q}: ${d}`); }
+  for (const o of ORDERS) { const t = o.count * o.unitKg / 1000; assert.ok(t > 6 && t * 1.2 <= 25, `${o.id}: ${t.toFixed(1)} т`); }
+});
+test('чиста їзда вигідніша за гонку зі штрафом; жоден рейс не заганяє в мінус', () => {
+  const o = ORDERS[0], b = { quality: 90 }; const clean = settle(o, { ...b, t: 800, par: 900 }), late = settle(o, { ...b, t: 1000, par: 900 }), fined = settle(o, { ...b, t: 700, par: 900, fines: 510 });
+  assert.ok(clean.total > late.total && late.total > fined.total); assert.equal(settle(o, { quality: 0, scrap: true, damage: 0.6, fines: 900 }).total, 0, 'невдалий рейс не забирає зароблене раніше'); assert.ok(settle(o, { ...b, attempts: 4 }).total < settle(o, b).total);
+  assert.equal(rankOf({ quality: 97 }).rank, 'S'); assert.equal(rankOf({ quality: 97, nFines: 4, damage: 0.3 }).rank, 'B'); assert.equal(rankOf({ quality: 0, scrap: true }).rank, 'D'); assert.equal(clock(402.4), '6:42');
+});
+
+test('гараж: купує лише за наявні гроші, рівні йдуть по черзі, після другого – кінець', async () => {
+  const { offer, buy, PRICES } = await import('../src/core/garage.js'); const { newSave } = await import('../src/core/save.js');
+  const s = newSave(); s.money = PRICES.lashing[0] - 1; assert.equal(buy(s, 'lashing'), false); assert.equal(s.upgrades.lashing, 0); assert.equal(s.money, PRICES.lashing[0] - 1);
+  s.money = PRICES.lashing[0] + PRICES.lashing[1]; assert.equal(buy(s, 'lashing'), true); assert.equal(s.upgrades.lashing, 1); assert.equal(buy(s, 'lashing'), true); assert.equal(s.money, 0);
+  assert.equal(offer(s, 'lashing'), null); assert.equal(buy(s, 'lashing'), false); assert.equal(buy(s, 'щось'), false); assert.equal(s.upgrades.engine, 0);
+});
+
+test('альбом місць: табличка біля дороги один раз', async () => {
+  const { placeSpots, spotNear, PLACES } = await import('../src/core/places.js'); const net = { length: 1000, at: (s, o) => { o.x = s; o.z = 0; } };
+  const spots = placeSpots([{ id: 'derzhprom', x: 500, z: 300 }, { id: 'щось', x: 0, z: 0 }], net); assert.equal(spots.length, 1); assert.equal(Math.round(spots[0].r), 312);
+  const west = Math.PI / 2, east = -Math.PI / 2; assert.equal(spotNear(spots, [], 60, 0, east), 'derzhprom', 'попереду й у кадрі'); assert.equal(spotNear(spots, [], 60, 0, west), null, 'за спиною');
+  assert.equal(spotNear(spots, [], 0, 0), null); assert.equal(spotNear(spots, [], 500, 0), 'derzhprom'); assert.equal(spotNear(spots, ['derzhprom'], 500, 0), null);
+  for (const [n, f] of Object.values(PLACES)) for (const l of ['uk', 'en', 'de']) assert.ok(n[l] && f[l]);
+});

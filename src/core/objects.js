@@ -1,0 +1,47 @@
+// Усі об'єкти карти: куди їздити й що це. Новий об'єкт = рядок тут; двір для нього дає світ (world.sites з тим самим id).
+const X = (uk, en, de) => ({ uk, en, de });
+export const KINDS = {
+  metalbase: X('Метал', 'Metal stock', 'Stahllager'), forge: X('Кузня', 'Forge', 'Schmiede'), plant: X('Цех', 'Shop', 'Werk'),
+  university: X('Знання', 'Knowledge', 'Wissen'), customer: X('Замовник', 'Customer', 'Kunde'), cinema: X('Фільми', 'Films', 'Filme')
+};
+export const REGIONS = {
+  east: X('Слобожанщина й Подніпров\'я', 'Sloboda Ukraine and the Dnipro', 'Sloboda-Ukraine und Dniproland'),
+  west: X('Галичина й Карпати', 'Galicia and the Carpathians', 'Galizien und Karpaten'),
+  south: X('Запоріжжя, степ і Крим', 'Zaporizhzhia, the steppe and Crimea', 'Saporischschja, Steppe und Krim')
+};
+/** Дороги регіону: кільце міст; links – переїзди між регіонами */
+export const RINGS = { east: ['dnipro', 'kharkiv', 'poltava'], west: ['lviv', 'frankivsk', 'yaremche'], south: ['zaporizhzhia', 'simferopol', 'yalta'] };
+export const LINKS = [['poltava', 'kyiv'], ['kyiv', 'lviv'], ['dnipro', 'zaporizhzhia']];
+/** course – без цього курсу виробництво закрите; about – одне-два речення для картки на карті */
+export const OBJECTS = [
+  { id: 'dnipro_metal', city: 'dnipro', region: 'east', kind: 'metalbase', name: X('Металобаза', 'Metal depot', 'Stahllager'),
+    about: X('Склад круглого прокату зі сталей 45, 40Х і 65Г. Звідси починається кожне замовлення: беремо прутки й веземо до кузні.', 'Round bar in C45, 41Cr4 and 65Mn steels. Every job starts here: load the bars and take them to the forge.', 'Rundstahl aus C45, 41Cr4 und 65Mn. Hier beginnt jeder Auftrag: Stäbe laden und zur Schmiede bringen.') },
+  { id: 'dnipro_rolling', city: 'dnipro', region: 'east', kind: 'plant', op: 'roll', course: 'roll', name: X('Прокатний цех', 'Rolling mill', 'Walzwerk'),
+    about: X('Валки обтискають метал, і товста заготовка стає листом або штабою.', 'Rolls squeeze the metal, and a thick slab becomes sheet or strip.', 'Walzen drücken das Metall zusammen, aus der dicken Bramme wird Blech oder Band.') },
+  { id: 'kharkiv_forge', city: 'kharkiv', region: 'east', kind: 'forge', name: X('Кузня', 'Forge', 'Schmiede'),
+    about: X('Піч, молот, штампувальний прес, гартівні баки й твердомір. Тут пруток стає готовою поковкою, а режим підбираєш ти.', 'A furnace, a hammer, a forging press, quench tanks and a hardness tester. Bar becomes a finished forging here, and you set the regime.', 'Ofen, Hammer, Schmiedepresse, Härtebäder und Härteprüfer. Hier wird aus dem Stab ein fertiges Schmiedestück, und du legst die Parameter fest.') },
+  { id: 'khpi_kmit', city: 'kharkiv', region: 'east', kind: 'university', name: X('ХПІ, кафедра обробки тиском', 'KhPI, metal forming department', 'ChPI, Lehrstuhl für Umformtechnik'),
+    about: X('Коротка лекція, дослід у лабораторії й три запитання. Складений курс відкриває нове виробництво на карті.', 'A short lecture, a lab test and three questions. Passing a course opens a new shop on the map.', 'Kurze Vorlesung, ein Laborversuch und drei Fragen. Ein bestandener Kurs öffnet einen neuen Betrieb auf der Karte.') },
+  { id: 'kharkiv_cinema', city: 'kharkiv', region: 'east', kind: 'cinema', name: X('Кінотеатр', 'Cinema', 'Kino'),
+    about: X('Короткі фільми про обробку металів тиском. Афіша щодня інша, улюблене можна зберегти.', 'Short films about metal forming. A new programme every day, and you can keep your favourites.', 'Kurze Filme über Umformtechnik. Jeden Tag ein neues Programm, Lieblingsfilme kannst du dir merken.') },
+  { id: 'kharkiv_wire', city: 'kharkiv', region: 'east', kind: 'plant', op: 'draw', course: 'draw', name: X('Волочильна дільниця', 'Wire-drawing shop', 'Drahtzieherei'),
+    about: X('Дріт протягують крізь волоки. Після кожної він тонший, довший і міцніший.', 'Wire is pulled through dies. After each one it is thinner, longer and stronger.', 'Draht wird durch Ziehsteine gezogen. Nach jedem ist er dünner, länger und fester.') },
+  { id: 'poltava_agro', city: 'poltava', region: 'east', kind: 'customer', name: X('Завод сільгосптехніки', 'Farm machinery works', 'Landmaschinenwerk'),
+    about: X('Замовник поковок для сільгосптехніки. Тут здаєш партію, проходиш приймання й отримуєш оплату.', 'The customer for farm machinery forgings. Hand over the batch here, pass inspection and get paid.', 'Der Kunde für Landmaschinen-Schmiedeteile. Hier übergibst du das Los, es wird geprüft und bezahlt.') },
+  { id: 'poltava_profile', city: 'poltava', region: 'east', kind: 'plant', op: 'profile', course: 'profile', name: X('Цех гнутих профілів', 'Roll-forming shop', 'Profilierwerk'),
+    about: X('Валки кліть за кліттю згинають холодну штабу. Виходять стояки, напрямні й дорожні відбійники.', 'Stand after stand, rolls bend cold strip into posts, channels and road guardrails.', 'Gerüst für Gerüst biegen Rollen kaltes Band zu Pfosten, Schienen und Leitplanken.') },
+  { id: 'zaporizhzhia_alu', city: 'zaporizhzhia', region: 'south', kind: 'plant', op: 'extrude', course: 'extrude', name: X('Цех алюмінієвих профілів', 'Aluminium extrusion shop', 'Aluminium-Strangpresswerk'),
+    about: X('Нагріту алюмінієву заготовку продавлюють крізь матрицю. Виходить довгий профіль складного перерізу.', 'A hot aluminium billet is pushed through a die and comes out as a long profile of complex section.', 'Ein heißer Aluminiumbolzen wird durch eine Matrize gepresst. Heraus kommt ein langes Profil mit komplexem Querschnitt.') },
+  { id: 'simferopol_build', city: 'simferopol', region: 'south', kind: 'customer', name: X('Будівельна база', 'Construction depot', 'Baustofflager'),
+    about: X('Будівельники чекають на профілі й прокат.', 'Builders here are waiting for profiles and rolled steel.', 'Hier warten Bauleute auf Profile und Walzstahl.') },
+  { id: 'yalta_trolley', city: 'yalta', region: 'south', kind: 'customer', name: X('Тролейбусне депо', 'Trolleybus depot', 'Obus-Depot'),
+    about: X('Депо найдовшої у світі тролейбусної лінії, Сімферополь – Ялта. Сюди возитимеш поковки для ремонту.', 'A depot on the longest trolleybus line in the world, Simferopol to Yalta. You will bring forgings for repairs.', 'Ein Depot der längsten Obuslinie der Welt, Simferopol–Jalta. Hierher bringst du Schmiedeteile für Reparaturen.') },
+  { id: 'lviv_stamping', city: 'lviv', region: 'west', kind: 'plant', op: 'deep', course: 'deep', name: X('Штампувальний цех', 'Stamping shop', 'Presswerk'),
+    about: X('Із листа вирубують заготовки й витягують їх у штампах. Виходять стакани, кришки й корпуси.', 'Blanks are cut from sheet and drawn in dies into cups, covers and housings.', 'Aus Blech werden Platinen geschnitten und zu Bechern, Deckeln und Gehäusen gezogen.') },
+  { id: 'frankivsk_tools', city: 'frankivsk', region: 'west', kind: 'customer', name: X('Завод інструментів', 'Tool works', 'Werkzeugfabrik'),
+    about: X('Замовник поковок для ручного інструменту.', 'The customer for hand-tool forgings.', 'Der Kunde für Schmiedeteile für Handwerkzeuge.') },
+  { id: 'yaremche_rescue', city: 'yaremche', region: 'west', kind: 'customer', name: X('Гірські рятувальники', 'Mountain rescue', 'Bergrettung'),
+    about: X('Рятувальникам потрібні міцні поковки для лебідок і гаків.', 'Rescuers need strong forgings for winches and hooks.', 'Die Bergretter brauchen feste Schmiedeteile für Winden und Haken.') }
+];
+/** Афішу кінотеатру видно з карти й без будівлі, тож він завжди open. open – можна їхати; study – спершу курс; soon – місця ще немає у світі. built – id сайтів, які вже збудовано */
+export const stateOf = (o, built, courses = []) => (o.kind === 'cinema' ? 'open' : !built.includes(o.id) ? 'soon' : o.course && !courses.includes(o.course) ? 'study' : 'open');

@@ -1,0 +1,84 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { createLayout } from '../src/world/layout.js';
+import { remaining } from '../src/core/trip.js';
+import { ORDERS, settle } from '../src/core/orders.js';
+import { newSave } from '../src/core/save.js';
+import { STORY, DAILY } from '../src/story/script.js';
+import { createRadio, stopLines, hookFor, episodeOf, traces, busy, drawingParts, townOf, holdTime, passes, planLeg, GAP, HILL } from '../src/story/logic.js';
+const L = createLayout('east'), sites = Object.fromEntries(L.roads.sites.map(s => [s.id, s])), order = id => ORDERS.find(o => o.id === id);
+/** Проїхати перегін справжньою дорогою; v – м/с; quiet(k) – чи мовчати на частці k шляху */
+function drive(save, radio, id, leg, { ep = episodeOf(id, save.done), seed = 1, v = 20, quiet = () => false, from = null } = {}) {
+  const o = order(id), [a, b] = { toMetal: [from ?? 'poltava_agro', o.from], toForge: [o.from, o.via], toCustomer: [o.via, o.to] }[leg], A = sites[a], p = L.roads.route({ x: A.dock.x, z: A.dock.z }, b).points, out = []; let t = 0;
+  for (let i = 0; i + 3 < p.length; i += 2) {
+    const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], l = Math.hypot(dx, dz); if (l < 0.01) continue; const left = remaining(p, p[i], p[i + 1]).left, dt = l / v; t += dt; drive.total = Math.max(i ? drive.total : 0, left);
+    const r = radio.step(dt, { leg, ep, order: id, to: townOf(o.to), seed, left, speed: v, x: p[i], z: p[i + 1], heading: Math.atan2(-dx, -dz), quiet: quiet(1 - left / drive.total) }); if (r) out.push({ id: r.line.id, side: r.side, t, left });
+  }
+  return out;
+}
+const perms = a => (a.length < 2 ? [a] : a.flatMap((x, i) => perms([...a.slice(0, i), ...a.slice(i + 1)]).map(r => [x, ...r])));
+const fresh = () => { const s = newSave(); s.courses = { die: 80, profile: 80 }; return s; };
+
+test('основний порядок: кожен епізод звучить повністю й на своєму місці', () => {
+  const save = fresh(), radio = createRadio(save), want = {
+    washer45: { toForge: ['1.1', '1.2'], toCustomer: ['1.9', '1.10'] }, winch40x: { toMetal: ['2.1'], toForge: ['2.2', '2.3'], toCustomer: ['2.8', '2.9'] }, gear40x: { toMetal: ['3.1'], toForge: ['3.2', '3.3'], toCustomer: ['3.8', '3.9'] },
+    share65g: { toMetal: ['4.1'], toForge: ['4.2', '4.3'], toCustomer: ['4.8', '4.9'] }, tentpost: { toMetal: ['5.1'], toForge: ['5.2', '5.3'], toCustomer: ['5.8', '5.9'] } };
+  STORY.forEach((id, n) => {
+    for (const [leg, ids] of Object.entries(want[id])) { const got = drive(save, radio, id, leg, { seed: n }); assert.deepEqual(got.map(g => g.id), ids, `${id} ${leg}`); for (const g of got) if (/^\d\.[89]$/.test(g.id) && ids[0] === g.id) assert.equal(g.side, id === 'tentpost' ? 'right' : 'left', g.id); }
+    save.done.push(id);
+  });
+});
+test('швидко чи повільно: не більше двох реплік на перегін, пауза ≥ 75 с, у дворах тихо', () => {
+  for (const v of [9, 14, 22, 25]) { const save = fresh(), radio = createRadio(save); let clock = -1e9;
+    for (const id of STORY) { for (const leg of ['toForge', 'toCustomer']) { const got = drive(save, radio, id, leg, { v }); assert.ok(got.length <= 2, `${id} ${leg} ${v}`); if (got[1]) assert.ok(got[1].t - got[0].t >= GAP - 1); for (const g of got) assert.ok(g.left >= 450); } save.done.push(id); } assert.ok(clock); }
+});
+test('подія, штраф чи обгін: репліка чекає, а поза своєю ділянкою не звучить', () => {
+  const save = fresh(), got = drive(save, createRadio(save), 'washer45', 'toCustomer', { quiet: k => k > 0.2 && k < 0.5 }); assert.deepEqual(got, []);
+  const s2 = fresh(), late = drive(s2, createRadio(s2), 'washer45', 'toForge', { quiet: k => k < 0.2 }); assert.equal(late[0].id, '1.1');
+  assert.equal(busy({ lateral: 2 }), false); assert.equal(busy({ lateral: -1.5 }), true); assert.equal(busy({ lateral: 2, note: true }), true);
+});
+test('будь-який порядок замовлень: розгадка на четвертій партії, ≤ 4 репліки, без спойлерів і повторів', () => {
+  for (const rest of perms(STORY.slice(1))) {
+    const list = ['washer45', ...rest], save = fresh(), radio = createRadio(save); if (list.indexOf('share65g') < 2) continue;
+    list.forEach((id, n) => {
+      const o = order(id), c = { ep: episodeOf(id, save.done), order: id, to: townOf(o.to), accepted: true }, tag = list.join(' ') + ' @' + id; assert.equal(c.ep, n + 1); const road = [];
+      for (const leg of n ? ['toMetal', 'toForge', 'toCustomer'] : ['toForge', 'toCustomer']) { const got = drive(save, radio, id, leg, { seed: n }); assert.ok(got.length <= 2, tag); road.push(...got.map(g => g.id)); }
+      assert.equal(new Set(road).size, road.length); assert.ok(road.length >= 3, tag);
+      for (const at of ['before', 'after']) { const l = stopLines(at, c, save); assert.ok(l.length >= 2 && l.length <= 3, `${tag} ${at}`); }
+      const h = stopLines('handover', c, save), ids = h.map(l => l.id); assert.ok(h.length >= 3 && h.length <= 4, `${tag}: ${ids}`);
+      assert.equal(ids.some(q => q.startsWith('4.11')), n === 3, tag); assert.equal(ids.includes('5.13'), n === 4, tag); assert.equal(ids.some(q => q.startsWith('hook')), n < 3, tag);
+      if (n < 3) for (const l of h) assert.doesNotMatch(l.text.uk, /вітряк|шатр/iu, l.id);
+      assert.ok(h.every(l => l.who === (c.to === 'kharkiv' ? 'hnat' : 'taras') || l.radio), `${tag}: ${h.map(l => l.who)}`); save.done.push(id);
+    });
+    assert.equal(traces(save).mill, 5);
+  }
+});
+test('репліку перебила картка місця: вона не пропадає, а звучить пізніше', () => {
+  const save = fresh(), r = createRadio(save), at = (k, dt = 0.1) => r.step(dt, { leg: 'toForge', ep: 1, order: 'washer45', to: 'poltava', seed: 1, left: 5000 * (1 - k), speed: 15, x: 0, z: 0, heading: 0, quiet: false }); at(0);
+  assert.equal(at(0.12).line.id, '1.1'); r.undo(); assert.deepEqual(save.story.seen, []); assert.equal(at(0.15).line.id, '1.1'); assert.equal(at(0.6), null); assert.equal(at(0.6, 80).line.id, '1.2');
+  save.done = [...STORY]; const d = createRadio(save), day = k => d.step(0.1, { leg: 'toForge', ep: 0, order: 'washer45', to: 'poltava', seed: 7, left: 5000 * (1 - k), speed: 15, x: 0, z: 0, heading: 0 }); day(0); assert.ok(day(0.1)); assert.equal(day(0.15), null); d.undo(); assert.equal(save.story.day, null); assert.ok(day(0.2)); assert.equal(day(0.6), null);
+});
+test('гачок: називає перше не здане замовлення, без курсу кличе на кафедру', () => {
+  const s = newSave(); s.done = ['washer45']; assert.equal(hookFor(s, 'winch40x').id, 'hook:gear40x'); assert.match(hookFor(s, 'winch40x').text.uk, /кафедру/); s.courses.die = 70; assert.doesNotMatch(hookFor(s, 'winch40x').text.uk, /кафедру/);
+  assert.equal(hookFor(s, 'gear40x').id, 'hook:winch40x');
+});
+test('повторне замовлення: одна побутова репліка на рейс, без повторів, доки не прозвучать усі', () => {
+  const save = fresh(); save.done = [...STORY]; const radio = createRadio(save, { rnd: () => 0.37 }), ids = [];
+  for (let n = 0; n < 25; n++) { const got = [...drive(save, radio, 'washer45', 'toForge', { seed: 100 + n }), ...drive(save, radio, 'washer45', 'toCustomer', { seed: 100 + n })]; assert.equal(got.length, 1); ids.push(got[0].id); }
+  assert.equal(new Set(ids.slice(0, DAILY.length)).size, DAILY.length); for (let i = 1; i < ids.length; i++) assert.notEqual(ids[i], ids[i - 1]);
+  const early = fresh(); early.done = ['washer45']; const r2 = createRadio(early, { rnd: () => 0.9 }); for (let n = 0; n < 12; n++) for (const g of drive(early, r2, 'washer45', 'toForge', { seed: n })) assert.notEqual(DAILY.find(l => l.id === g.id).who, 'nina');
+  assert.deepEqual(stopLines('handover', { ep: 0, order: 'washer45', to: 'poltava', accepted: true }, save), []);
+});
+test('партію не прийнято: одна спокійна репліка, епізод стоїть, почуте не повторюється', () => {
+  const save = fresh(), radio = createRadio(save), c = { ep: 1, order: 'washer45', to: 'poltava' }; drive(save, radio, 'washer45', 'toForge');
+  for (const l of stopLines('before', c, save)) save.story.seen.push(l.id); const no = stopLines('handover', { ...c, accepted: false }, save); assert.equal(no.length, 1); assert.equal(episodeOf('washer45', save.done), 1); assert.equal(traces(save).mill, 0);
+  assert.deepEqual(stopLines('before', c, save), []); const again = drive(save, radio, 'washer45', 'toForge', { seed: 2 }); assert.ok(again.every(g => g.id.startsWith('6.')));
+  assert.equal(stopLines('handover', { ...c, accepted: true }, save).length, 4);
+  assert.deepEqual(planLeg('toCustomer', { ep: 4, order: 'share65g', to: 'poltava', seen: [], ok: false }).map(p => p.line.id), ['4.8']);   // «Гнат тобі щось передав» – лише коли партію приймуть
+  for (const r of [{ quality: 49.9 }, { quality: 50 }, { quality: 90, scrap: true }, { quality: 90 }]) assert.equal(passes(r), settle(order('washer45'), r).accepted);
+});
+test('сліди: лише зі зданих замовлень; стіл стоїть уже на під\'їзді в п\'ятому епізоді', () => {
+  const s = newSave(); assert.deepEqual(traces(s), { mill: 0, mug: false, cord: false, rack: false, drawing: false, table: false }); s.done = ['washer45', 'winch40x', 'gear40x', 'share65g'];
+  assert.deepEqual(traces(s), { mill: 4, mug: true, cord: true, rack: true, drawing: true, table: false }); assert.equal(traces(s, { ep: 5, stage: 'toCustomer' }).table, true); s.done.push('tentpost'); assert.equal(traces(s).table, true); assert.equal(traces(s).mill, 5);
+  const p = newSave(); p.done = ['washer45', 'winch40x', 'share65g']; assert.deepEqual(drawingParts(p, 'gear40x').map(q => q.state), ['done', 'done', 'done', 'done', 'study']);
+});
+test('старе збереження без полів сюжету не ламає гру', () => { const s = newSave(); delete s.story; s.done = ['washer45']; const r = createRadio(s); assert.ok(drive(s, r, 'winch40x', 'toForge').length); assert.ok(holdTime('а'.repeat(90)) <= 8 && Number.isFinite(HILL.x)); });

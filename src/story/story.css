@@ -1,0 +1,16 @@
+#radio { left:20px; top:112px; width:min(440px,60vw); display:grid; gap:3px; padding:12px 44px 13px 16px; background:var(--panel); border-left:4px solid var(--ok); border-radius:4px; text-shadow:none; pointer-events:auto; cursor:pointer; animation:radio-in .25s ease-out; } #radio[hidden] { display:none; }
+#radio b { font-size:14px; font-weight:600; color:var(--ok); } #radio span { font-size:18px; line-height:1.35; }
+#hud #radio button { position:absolute; right:4px; top:4px; min-height:36px; width:36px; padding:0; background:none; border:0; color:var(--dim); font-size:22px; line-height:1; } #hud #radio button:hover { color:var(--ink); }
+#place:not([hidden]) ~ #radio { top:270px; }
+@keyframes radio-in { from { opacity:0; transform:translateX(-12px); } }
+#talk { position:fixed; inset:0; z-index:4; display:grid; place-items:end center; padding:20px 24px max(24px,5vh); background:linear-gradient(0deg,#0d1113d9 0,#0d111366 55%,#0d111300); } #talk[hidden] { display:none; }
+#talk .says { width:min(720px,100%); max-height:calc(100vh - 44px); display:grid; grid-template-rows:minmax(0,1fr) auto; gap:12px; padding:22px 26px 20px; background:#1c2226f7; border:1px solid var(--line); border-radius:6px; }
+#talk .says.plan { width:min(1160px,100%); } @media (min-width:900px) { #talk .plan .lines { grid-template-columns:minmax(0,1.7fr) minmax(0,1fr); grid-template-rows:auto auto auto auto 1fr; column-gap:26px; } #talk .plan figure { grid-column:1; grid-row:1 / -1; } #talk .plan p { grid-column:2; } } #talk .lines { display:grid; gap:14px; align-content:start; overflow:auto; } #talk p { display:grid; gap:2px; margin:0; } #talk p.more { margin-top:-6px; } #talk p b { font-size:15px; font-weight:600; color:var(--sign); } #talk p.radio b { color:var(--ok); } #talk p.note { padding:12px 16px; margin:0; max-width:none; background:#f3efe2; color:#1c2420; border-left-color:#c3bca3; } #talk p.note b { color:#5b655f; } #talk p.note::first-line { font-weight:inherit; } #talk p span { font-size:20px; line-height:1.4; }
+#talk .row { justify-content:flex-end; margin:0; } #talk .go { min-width:140px; font-size:18px; }
+#talk figure { margin:0; } #talk figcaption { margin-top:6px; font-size:15px; color:var(--dim); }
+.mill-plan { display:block; width:100%; height:auto; max-height:calc(100vh - 200px); border-radius:3px; } .mill-plan .paper { fill:#efe4c6; } .mill-plan .fold { stroke:#d8c99f; stroke-width:3; fill:none; opacity:.7; }
+.mill-plan path, .mill-plan circle { fill:none; stroke:#3d4650; stroke-linecap:round; stroke-linejoin:round; } .mill-plan .n path { stroke:#8a7f66; } .mill-plan text { font-size:18px; fill:#2f3943; } .mill-plan .st { font-size:15px; fill:#8a5a16; } .mill-plan .done .st { fill:#2f6b3c; font-weight:600; } .mill-plan .cap { font-size:25px; font-weight:700; } .mill-plan .under { stroke-width:2; }
+#screen .row .hint { color:var(--dim); font-size:15px; }
+@media (max-width:820px) { #radio span { font-size:16px; } #talk p span { font-size:18px; } }
+@media (max-height:760px) { #talk .says { gap:8px; padding:14px 22px; } #talk .lines { gap:9px; } #talk { padding-bottom:20px; } }
+@media (prefers-reduced-motion:reduce) { #radio { animation:none; } }

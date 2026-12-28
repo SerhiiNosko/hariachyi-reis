@@ -1,0 +1,116 @@
+// Світ «Гарячого рейсу»: контракт – docs/ARCHITECTURE.md, розділ world.
+import * as THREE from 'three';
+import { createLayout } from './layout.js';
+import { addTrunks, createColliders } from './colliders.js';
+import { buildRoadGeometries, buildYardGeometry } from './roadMesh.js';
+import { LOD, buildTerrainChunks } from './terrainMesh.js';
+import { makeNoise, makeStones, roadMaterial, terrainMaterial, yardMaterial } from './ground.js';
+import { createSky } from './sky.js';
+import { U } from './shared.js';
+import { createTracks } from './tracks.js';
+import { createWeather } from './weather.js';
+import { createWater } from './water.js';
+import { plantCrops, plantTrees } from './plants.js';
+import { createCrops, createGrass } from './grass.js';
+import { createLandmarks, paintedMaterial } from './landmarks.js';
+import { createWayside, placeWayside } from './wayside.js';
+import { createTrees } from './trees.js';
+import { fallPose, Props } from './props.js';
+import { createWinter } from './winter.js';
+import { propsMaterial } from './surfaces.js';
+import { SignMesh, createSignAtlas } from './signs.js';
+import { buildRoadside } from './roadside.js';
+import { furnishVerge } from './verge.js';
+import { flagsMesh, placeFlags } from './flags.js';
+import { createStory } from './story.js';
+import { createCity } from './city.js';
+import { createKnock } from './knock.js';
+import { createStage } from './stage.js';
+import { facadeMaterial } from './facade.js';
+import { buildSettlements } from './settlement.js';
+import { buildSites } from './sites.js';
+import { buildPlazaGeometry, flagMesh, furnishSquare, plazaMaterial } from './square.js';
+import { buildCampusGeometry, campusMaterial, furnishCampus } from './campus.js';
+import { Decals, Wires, glowMesh, lampMap, lightHeads, markerMesh, rainMesh, smokeMesh } from './effects.js';
+
+/** Стоп-лінії світлофорів і переходи: [пікет у мітках полотна, напрямок]. Перед ними на асфальті сліди гальмування */
+const brakeLines = ({ controls, L }) => { const m = Math.round(L / 12) * 12 / L; return controls.filter(c => c.kind !== 'junction').flatMap(c => [1, -1].map(d => [(c.s - d * (c.half + 0.4)) * m, d])); };
+export function createWorld({ scene, renderer, quality, region = 'east' }) {
+  const { roads, terrain, land } = createLayout(region), colliders = createColliders(), { root, sun } = createStage(scene, quality);
+  const noise = makeNoise(renderer), stones = quality.id === 'low' ? null : makeStones(renderer), spots = roads.sites.flatMap(t => [[-52, 100], [8, 100], [-52, 156], [8, 156]].map(([u, b]) => { const w = t.world(u, b); return new THREE.Vector3(w.x, t.y, w.z); }));
+  const sl = roads.map.slabs, sc = sl ? roads.nearestRing(...sl.near).s : 0, slabs = sl ? [sc - sl.half, sc + sl.half] : [0, 0];
+  const mat = { ground: terrainMaterial(roads), road: roadMaterial(slabs, brakeLines(roads), quality.id !== 'low', roads.network.holes.map(h => { const p = roads.at(h.s, h.lat, {}); return { at: new THREE.Vector4(p.x, p.z, h.r, h.depth), on: new THREE.Vector2(h.s * Math.round(roads.L / 12) * 12 / roads.L, h.lat) }; })), yard: yardMaterial(spots) };
+  const still = m => { m.matrixAutoUpdate = false; m.updateMatrix(); return m; };
+  const chunks = buildTerrainChunks(terrain, land.pack).map(g => { const m = still(new THREE.Mesh(g, mat.ground)); m.receiveShadow = true; root.add(m); return m; });
+  for (const g of buildRoadGeometries(roads)) { const m = still(new THREE.Mesh(g, mat.road)); m.receiveShadow = true; root.add(m); }
+  for (const s of roads.sites) { const m = still(new THREE.Mesh(buildYardGeometry(s), mat.yard)); m.receiveShadow = true; root.add(m); }
+  // ── збудоване людиною: дорожня обстановка, села й міста, двори сайтів ──
+  const ctx = { roads, terrain, land, colliders, props: new Props(), decals: new Decals(), wires: new Wires(), signs: new SignMesh(), atlas: createSignAtlas(), lamps: [], pools: [], heads: [], smoke: [], fires: [], knock: createKnock(terrain), instance: (id, i) => ({ set: (k, t) => tilt(id, i, t), reset: () => wayside.set(id, i, stood.get(id + i)) }) };
+  /** Екземпляр реквізиту, що падає: та сама поза, що й у вершин */
+  const stood = new Map(), M4 = new THREE.Matrix4(), M5 = new THREE.Matrix4();
+  function tilt(id, i, t) { const key = id + i; if (!stood.has(key)) stood.set(key, wayside.get(id, i)); wayside.set(id, i, fallPose(t, M5.fromArray(stood.get(key)), M4).elements); }
+  Object.assign(ctx, buildRoadside(ctx)); const facade = facadeMaterial(); ctx.city = createCity(); const towns = buildSettlements(ctx), city = ctx.city.meshes(root, facade); buildSites(ctx); furnishSquare(ctx, towns.garden, towns.taken); furnishCampus(ctx, towns.garden); furnishVerge(ctx, towns.taken, quality.id === 'low'); const flags = placeFlags(ctx, towns, towns.taken);
+  for (const p of roads.plazas) { const m = still(new THREE.Mesh(buildPlazaGeometry(roads, p), plazaMaterial(p))); m.receiveShadow = true; m.name = 'plaza'; root.add(m, flagMesh(p)); }
+  for (const s of roads.sites) if (s.campus) { const m = still(new THREE.Mesh(buildCampusGeometry(s, roads), campusMaterial(s))); m.receiveShadow = true; m.name = 'campus'; root.add(m); }
+  const painted = paintedMaterial(), landmarks = createLandmarks({ places: roads.map.places, terrain, root, colliders, quality, material: painted, facade }), wayside = createWayside({ at: placeWayside(ctx, towns.taken, towns.garden), material: painted, root, quality });
+  root.add(flagsMesh(flags, quality.id === 'low')); const story = createStory({ roads, terrain, colliders, material: painted, root, quality });
+  const built = propsMaterial(quality), signMat = ctx.atlas.material(), props = ctx.props.meshes(built, root), lampTex = lampMap(ctx.lamps, roads.map.half, quality.id === 'low' ? 1024 : 2048);
+  root.add(ctx.signs.mesh(signMat), ctx.decals.mesh(), ctx.wires.mesh()); const heads = lightHeads(ctx.heads), glow = glowMesh(ctx.lamps), marker = markerMesh(), rainM = rainMesh(quality); root.add(heads.mesh, heads.glow, glow, smokeMesh(ctx.smoke, quality), marker, rainM);
+  const busy = new Map(); for (const t of towns.taken) { const k = (t.x >> 6) * 4096 + (t.z >> 6); for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) { const q = k + a * 4096 + b; busy.has(q) ? busy.get(q).push(t) : busy.set(q, [t]); } }
+  const blocked = (x, z) => { const a = busy.get((x >> 6) * 4096 + (z >> 6)); if (a) for (const t of a) if ((t.x - x) ** 2 + (t.z - z) ** 2 < (t.r + 2.5) ** 2) return true; return false; };
+  const wood = plantTrees(roads, terrain, land, quality.trees * (quality.id === 'low' ? 3 : 3.4), blocked, towns.garden), trees = createTrees({ renderer, quality, trees: wood, root });
+  const field = new THREE.Group(); field.name = 'crops'; root.add(field);
+  const grass = createGrass({ quality, roads, terrain, land, root }), crops = createCrops({ quality, crops: plantCrops(roads, terrain, land, quality.id === 'high' ? 170 : quality.id === 'low' ? 70 : 120), root: field });
+  addTrunks(colliders, roads, wood);
+  // кущі біля дороги: під колесами приминаються
+  for (let i = 0; i < wood.n; i++) { const o = i * 8, d = wood.d, s = d[o + 3]; if (d[o + 4] !== 4 || !((roads.nearestRing(d[o], d[o + 2], 40)?.dist ?? 99) < 40)) continue; ctx.knock.add({ kind: 'bush', x: d[o], y: d[o + 1], z: d[o + 2], r: 0.7 * s }, [{ set: k => { d[o + 3] = s * (1 - 0.62 * k); }, reset: () => { d[o + 3] = s; } }]); }
+  const winter = createWinter(ctx, root);
+  scene.fog = new THREE.FogExp2(0xa9c4dc, 0.6 / quality.viewDist); U.uFogDens.value = 0.6 / quality.viewDist;
+  const sky = createSky({ scene, renderer, quality }), water = createWater({ sky, roads, root, terrain });
+  // сонце й місяць – одне напрямлене світло; тінь стоїть на сітці текселів і не «пливе»
+  const SH = quality.id === 'high' ? 85 : 62;
+  if (quality.shadows) { sun.shadow.mapSize.set(quality.shadowMap, quality.shadowMap); const c = sun.shadow.camera; c.left = c.bottom = -SH; c.right = c.top = SH; c.near = 10; c.far = 520; sun.shadow.normalBias = 0.06; sun.shadow.bias = -0.0002; }
+  const ax = new THREE.Vector3(), ay = new THREE.Vector3(), az = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), c0 = new THREE.Vector3();
+  function placeSun(focus, box) {
+    az.copy(sky.state.light); ax.crossVectors(UP, az).normalize(); ay.crossVectors(az, ax); c0.copy(focus); if (box) { c0.x -= Math.sin(box.heading) * SH * 0.35; c0.z -= Math.cos(box.heading) * SH * 0.35; }
+    const t = 2 * SH / Math.max(1, quality.shadowMap), u = Math.round(c0.dot(ax) / t) * t, v = Math.round(c0.dot(ay) / t) * t, w = c0.dot(az); sun.target.position.set(0, 0, 0).addScaledVector(ax, u).addScaledVector(ay, v).addScaledVector(az, w);
+    sun.position.copy(sun.target.position).addScaledVector(az, 260); sun.color.copy(sky.state.sunCol); sun.intensity = sky.state.sunI;
+  }
+  const lights = new Map(roads.controls.filter(c => c.kind === 'light').map(c => [c.id, 'green']));
+  for (const id of lights.keys()) heads.set(id, 'green');
+  // справжнє світло дістається лише найближчому ліхтарю й печі: решту дає спечена карта
+  const bulbs = quality.id === 'low' ? [] : [0, 1].map(() => { const l = new THREE.PointLight(0xffc27a, 0, 34, 1.6); l.userData.src = null; root.add(l); return l; }), hot = ctx.fires.map(f => ({ ...f, fire: 1 })), src = [...ctx.lamps, ...hot];
+  function bulbsAt(focus, dt) {
+    for (let k = 0; k < bulbs.length; k++) {
+      const l = bulbs[k]; let best = null, bd = 45 * 45; for (let i = k ? ctx.lamps.length : 0; i < (k ? src.length : ctx.lamps.length); i++) { const q = src[i], d = (q.x - focus.x) ** 2 + (q.z - focus.z) ** 2; if (d < bd) { bd = d; best = q; } }
+      const s = l.userData.src, on = s && s === best ? (s.fire ? 110 * (0.85 + 0.15 * Math.sin(time * 11) * Math.sin(time * 7.3)) * (0.35 + 0.65 * U.uNight.value) : 95 * s.pow * U.uNight.value) : 0; l.intensity += (on - l.intensity) * Math.min(1, dt * 7);
+      if (s !== best && l.intensity < 1) { l.userData.src = best; if (best) { l.position.set(best.x, best.y, best.z); l.color.setRGB(...(best.fire ? [1, 0.36, 0.1] : best.col)); } }
+    }
+  }
+  const weather = createWeather(); let hours = 15, gloomSky = 0, time = 0, dirty = true, started = false, skyT = 0;
+  return {
+    roads, sites: roads.sites.map(s => ({ id: s.id, city: s.city, name: s.name, kind: s.kind, spawn: s.spawn, dock: s.dock, door: s.door })),
+    heightAt: terrain.heightAt, surfaceAt: roads.surfaceKind, nearestRoad: roads.nearestRoad, route: roads.route, collidersNear: colliders.near,
+    network: roads.network, setLights(id, state) { const ok = lights.has(id); if (ok && lights.get(id) !== state) { lights.set(id, state); heads.set(id, state); } return ok; },
+    setTime(h) { hours = ((h % 24) + 24) % 24; dirty = true; }, 
+    /** 'clear' | 'rain' | 'snow'. Сніг лягає й тане одразу: вмикати на початку рейсу */
+    setWeather(w) { weather.set(w); if (weather.jump) { weather.jump = false; dirty = true; started = false; } }, isNight: () => U.uNight.value > 0.5, get wetness() { return weather.wet; }, get snow() { return weather.snow; },
+    /** Коли лежить сніг: 1 – під колесом накатана колія до асфальту чи розчищений двір, 0 – сніг */
+    trackAt: createTracks(roads),
+    /** Сюжет: вітряк на пагорбі, стан 0…5; стелаж і стіл у дворі кузні */
+    setMill: story.setMill, setForgeYard: story.setForgeYard,
+    /** Впізнавані місця з фактичними координатами (зупинок із петриківським розписом кілька – id той самий) */
+    places: roads.map.places.filter(p => p.at && !p.own).map(p => { const q = p.mark && roads.plazas.find(t => t.id === p.id)?.world(...p.mark); return { id: p.id, x: q?.x ?? p.at[0], z: q?.z ?? p.at[1] }; }).concat(roads.wayside.filter(w => w.place).map(w => ({ id: w.id, x: w.x, z: w.z }))),
+    setMarker(id) { const s = roads.sites.find(q => q.id === id); marker.visible = !!s; if (s) { marker.position.set(s.dock.x, s.y, s.dock.z); marker.rotation.y = s.dock.heading; } },
+    /** Знаки, стовпчики, паркани й кущі падають самі, коли їх торкнеться тягач (box) чи причіп (trailer). onFall(f): f({ kind, soft, x, z, nx, nz, speed, mass }) – той самий об'єкт щоразу; standUp() – усе знову стоїть */
+    onFall: ctx.knock.on, standUp: ctx.knock.reset, knock: ctx.knock,
+    update(dt, focus, box, trailer) {
+      time += dt; U.uTime.value = time; U.uFocus.value.copy(focus); weather.step(dt); const { rain, snow, fall, gloom } = weather; U.uWet.value = weather.wet; U.uRain.value = rain; U.uSnow.value = snow; U.uFall.value = fall; field.visible = snow === 0; rainM.userData.follow(dt, focus, box);
+      skyT -= dt; if (dirty && (skyT <= 0 || !started)) { sky.set(hours, gloom, !started); gloomSky = gloom; dirty = false; started = true; skyT = 0.1; } else if (Math.abs(gloom - gloomSky) > 0.04 || (weather.settled() && gloomSky !== gloom)) dirty = true;
+      sky.update(dt); placeSun(focus, box); bulbsAt(focus, dt); landmarks.update(focus); story.update(focus); ctx.knock.update(dt, box, trailer); wayside.update(focus); trees.update(focus); grass.update(focus); crops.update(focus, box, trailer); winter.update(snow); U.uMist.value = 5.5 * Math.max(0, 1 - Math.abs(hours - 6.4) / 2.4) + rain * 0.55 + fall * 0.37; U.uFogDens.value = (0.6 + rain + fall * 0.9) / quality.viewDist;
+      for (let i = 0; i < chunks.length; i++) { const m = chunks[i], c = m.geometry.userData.center, d = Math.max(Math.abs(c[0] - focus.x), Math.abs(c[1] - focus.z)) - 160, far = quality.viewDist * 1.9; m.visible = d < far; const ix = LOD[d < 420 ? 0 : d < 1000 ? 1 : 2]; if (m.geometry.index !== ix) m.geometry.setIndex(ix); }
+      ctx.props.cull(focus, quality.viewDist); city.cull(focus, quality.viewDist * 1.6);
+    },
+    stats: { trees: wood.n, treesWanted: wood.wanted, props: ctx.props.stats, waiting: landmarks.waiting, wayside: wayside.count, lamps: ctx.lamps.length, flags: flags.length, colliders: colliders.count }, dispose() { trees.dispose(); grass.dispose(); crops.dispose(); sky.dispose(); noise.dispose(); stones?.dispose(); lampTex.dispose(); mat.ground.userData.dispose(); built.userData.dispose(); signMat.userData.dispose(); scene.remove(root); root.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); o.dispose?.(); }); scene.background = null; scene.fog = null; }
+  };
+}
