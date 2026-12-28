@@ -107,7 +107,8 @@ export const muAt = (mat, T, lube = 'dry') => (T > mat.Trec1 ? LUBRICANTS[lube].
 export function strike(p, charge, lube = 'dry') {
   const mat = MATERIALS[p.material], mu = muAt(mat, p.T, lube), T0 = p.T;
   if (p.T < mat.forge.Tmin) p.coldBlows++;
-  let scale = null; if (p.skin) { p.skin = false; scale = charge <= SCALE.light ? 'off' : 'pits'; if (scale === 'pits') p.pits = (p.pits ?? 0) + 1; }   // перший удар після печі: окалина відлітає або вдавлюється
+  // clean – нагріто індуктором у власному цеху: вбивати в метал нічого
+  let scale = null; if (p.skin) { p.skin = false; scale = p.clean ? null : charge <= SCALE.light ? 'off' : 'pits'; if (scale === 'pits') p.pits = (p.pits ?? 0) + 1; }   // перший удар після печі: окалина відлітає або вдавлюється
   const r = blow({ h: p.h, T: p.T, h0: p.h0, d0: p.d0 }, mat, HAMMER_ENERGY * charge, mu);
   p.h = r.h; p.T = r.T; p.blows++;
   p.d = p.d0 * Math.sqrt(p.h0 / p.h);
@@ -122,7 +123,7 @@ export function carried(p) { const q = { ...p }; for (let t = 0; t < CARRY.air +
 /** Чи дійдуть удари до розміру, поки метал не холодніший за нижню межу: перший після печі легкий, решта повні. Найближчий удар можна зробити одразу, тож через нього не завертаємо */
 function reaches(p, spec) {
   const Tmin = MATERIALS[p.material].forge.Tmin, goal = spec.h + spec.tol, q = { ...p };
-  for (let n = 0; n < 40 && q.h > goal; n++) { for (let k = 0; k < 6; k++) coolStep(q, 0.26, true); if (n && q.T < Tmin) return false; strike(q, q.skin ? SCALE.light : 1); }
+  for (let n = 0; n < 40 && q.h > goal; n++) { for (let k = 0; k < 6; k++) coolStep(q, 0.26, true); if (n && q.T < Tmin) return false; strike(q, q.skin && !q.clean ? SCALE.light : 1); }
   return q.h <= goal;
 }
 /** Порада під час кування – та сама модель наперед. 'reheat' – до розміру не встигнути, а новий нагрів допоможе; 'harder' – останній замах був замалий; null – усе гаразд.

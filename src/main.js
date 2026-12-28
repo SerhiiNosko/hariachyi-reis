@@ -215,7 +215,7 @@ function firstStart(o) { truck.reset(exitPose(world, o.from, o.via)); truck.setC
 function start(o) {
   audioCtx?.resume?.(); order = o; trip = newTrip(o); trip.winter = winterTrip(save.stats.trips); if (save.stats.trips) hours = startHour(save.stats.trips); watch.reset();
   truck.setCargo(null); truck.setCover?.(false); truck.repair(); world.standUp?.(); happen();
-  if (save.stats.trips === 0 || inYard(world, o.from, truck.state)) firstStart(o);
+  if (site(o.from) && (save.stats.trips === 0 || inYard(world, o.from, truck.state))) firstStart(o);
   trip.ep = story.episode(o.id); marks();
   retarget(); mode = 'drive'; coach = save.coached || demo ? -1 : 0; hands.stop(); autoLook(); $('#coach').hidden = true; keysT = save.coached ? 14 : 0; screen('');
 }
@@ -223,7 +223,7 @@ function start(o) {
 function ride(id) {
   if (!site(id) || (running() && trip.stage !== 'free')) return; audioCtx?.resume?.(); const going = running() && trip.stage === 'free', o = place(id);
   order = freeRide(id, o.name, NAMES[o.city]); trip = { ...newTrip(order), stage: 'free', to: id, fines: going ? trip.fines : undefined, t: going ? trip.t : 0 };
-  if (!going) { truck.setCargo(null); truck.setCover?.(false); truck.repair(); world.standUp?.(); happen(); if (o.kind === 'university' && (hours < 7 || hours > 16)) hours = 9; }   // заняття – удень
+  if (!going) { truck.setCargo(null); truck.setCover?.(false); truck.repair(); world.standUp?.(); happen(); if (o.kind === 'university' && (hours < 7 || hours > 10)) hours = 9; }   // заняття – удень: дорога з іншого міста триває до восьми годин на годиннику гри
   hands.stop(); autoLook(); picked = null; retarget(); mode = 'drive'; coach = -1; $('#coach').hidden = true; keysT = save.coached ? 0 : 14; $('#plantUi').hidden = true; screen(''); persist();
 }
 /** Вільна їзда: дорога не закінчується, ціль сама переходить далі (core/tour.js) */
@@ -298,7 +298,7 @@ bus.on('plant:exit', () => { plant.leave(); mode = 'drive'; $('#plantUi').hidden
 
 // ---------- HUD ----------
 let actWas = ''; function actText(s, key = 'E') { if (actWas === s + key + getLang()) return; actWas = s + key + getLang(); $('#act').innerHTML = esc(s) + keyHint(key); }
-const mini = $('#mini').getContext('2d'); let hudT = 0, placeT = 0, spots = [];
+const mini = $('#mini').getContext('2d'); let hudT = 0, placeT = 0, placeLeg = '', spots = [];
 let tip = null, cuts = 0, cutT = 0, gas = false;   // чи гарячі гальма; скільки разів підрізали
 function hud(dt) {
   const s = truck.state; keysT -= dt; $('#keys').style.opacity = keysT > 0 ? 1 : 0;
@@ -313,7 +313,7 @@ function hud(dt) {
   const had = evLive; evLive = stepHappenings(trip.ev, 0.1, { left: rem ? rem.left : NaN, speed: s.speed }, evWant); if (trip.ev?.started === 'rain') world.setWeather('rain');
   if (had && !evLive && had.done) { evDoneT = 4; evWant = false; if (had.id === 'rain') truck.setCover?.(true); } evDoneT -= 0.1; if (Math.abs(s.speed) > 0.4) evWant = false;
   truck.setLoose?.(evLive?.id === 'loose'); $('#event').hidden = !(evLive && evLive.t < SHOW) && evDoneT <= 0; $('#event').textContent = evLive ? t('ev_' + evLive.id) : t('ev_done');
-  if ((placeT -= 0.1) <= 0) { const id = spotNear(spots, save.seen, s.x, s.z, s.heading, road?.dist < 8 && hours > 6 && hours < 19.5); $('#place').hidden = !id; if (id) { save.seen.push(id); persist(); const [n, f] = PLACES[id]; $('#place').innerHTML = `<b>${esc(L(n))}</b><span>${esc(L(f))}</span><small>${t('album')}: ${seenOf(save.seen)} / ${OPEN.length}</small>`; placeT = 9; } }
+  if ((placeT -= 0.1) <= 0) { const leg = trip && trip.stage !== 'free' ? `${trip.seed}:${trip.stage}` : '', id = spotNear(spots, save.seen, s.x, s.z, s.heading, road?.dist < 8 && hours > 6 && hours < 19.5 && !(leg && leg === placeLeg)); $('#place').hidden = !id; if (id) { placeLeg = leg; save.seen.push(id); persist(); const [n, f] = PLACES[id]; $('#place').innerHTML = `<b>${esc(L(n))}</b><span>${esc(L(f))}</span><small>${t('album')}: ${seenOf(save.seen)} / ${OPEN.length}</small>`; placeT = 9; } }
   const dock = st && !trip.tour && inDock(st, truck.box(), s.speed), near = dock?.inside && dock.stopped;
   const chore = !near && evLive && Math.abs(s.speed) < 0.4; $('#act').hidden = !near && !chore; if (near) { evLive = null; actText(t(actionLabel())); } else if (chore) trip.ev.fix > 0 ? actText(t('doing'), '') : actText(t('do_' + evLive.id));
   if (traffic.sim.cuts !== cuts) { cuts = traffic.sim.cuts; cutT = 4.5; } cutT -= 0.1;

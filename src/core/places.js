@@ -11,8 +11,8 @@ export const PLACES = {
   kytaihorod: [X('Три козацькі церкви', 'Three Cossack churches', 'Drei Kosakenkirchen'), X('Китайгород, 1754, 1756 і 1757. Гору Калитву поруч насунув льодовик.', 'Kytaihorod, 1754, 1756 and 1757. Kalytva hill beside them was pushed up by a glacier.', 'Kytaihorod, 1754, 1756 und 1757. Den Berg Kalytwa daneben schob ein Gletscher auf.')],
   stop_petrykivka: [X('Петриківський розпис', 'Petrykivka painting', 'Petrykiwka-Malerei'), X('Перше надбання України в списку нематеріальної спадщини ЮНЕСКО, 2013.', 'Ukraine\'s first entry on UNESCO\'s intangible heritage list, 2013.', 'Der erste ukrainische Eintrag auf der UNESCO-Liste des immateriellen Erbes, 2013.')]
 };
-/** Кобзаря з теперішньої дороги не видно: таблички немає, доки не перебудуємо Дніпро. Політех закривають будинки, тож його табличка – лише в самому дворі */
-const HIDDEN = ['shevchenko_island'], YARD = { khpi_main: 90 }, AHEAD = { bila_altanka: 40 };   // AHEAD – наскільки раніше, ніж порівнявся з місцем; мала альтанка здалеку не видна
+/** Кобзаря, монастиря й альтанки з теперішньої дороги не видно (до двох останніх понад 440 м): табличок немає, доки не стануть ближче. Політех закривають будинки, тож його табличка – лише в самому дворі */
+const HIDDEN = ['shevchenko_island', 'poltava_monastery', 'bila_altanka'], YARD = { khpi_main: 90 }, AHEAD = { bila_altanka: 40 };   // AHEAD – наскільки раніше, ніж порівнявся з місцем; мала альтанка здалеку не видна
 export const OPEN = Object.keys(PLACES).filter(id => !HIDDEN.includes(id)), seenOf = list => OPEN.filter(id => list.includes(id)).length;
 /** Коли показати табличку: найближча відстань від кільця до місця + запас. places – [{ id, x, z }], net – world.network */
 export function placeSpots(places, net, margin = 12) {

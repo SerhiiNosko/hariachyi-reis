@@ -124,6 +124,19 @@ export const TOUR = [
   { id: 'd15', who: 'hnat', when: 'roll', text: X('Просто катаєшся? Правильно. Метал теж любить, коли його не смикають.', 'Just out for a drive? Good. Metal doesn\'t like being rushed either.', 'Einfach so unterwegs? Richtig. Metall mag es auch nicht, wenn man daran zerrt.') }
 ];
 
+/** Містечка: репліка перед в'їздом чи вказівником. town – назва українською з карти (src/world/regions/east.js), місце береться звідти */
+export const TOWNS = [
+  { id: 'm1', who: 'olia', town: 'Люботин', text: X('Люботин – місто залізничників. У них розклад, а в нас гарний настрій.', 'Liubotyn is a railway town. They\'ve got a timetable, we\'ve got a good mood.', 'Ljubotyn ist eine Eisenbahnerstadt. Die haben einen Fahrplan, wir haben gute Laune.') },
+  { id: 'm2', who: 'nina', town: 'Валки', text: X('Це Валки, тут ліплять глиняні свищики. Мій лежить на касі: дмухай на здоров\'я.', 'This is Valky, home of clay whistles. Mine is by the till, feel free to blow it.', 'Das ist Walky, hier macht man Tonpfeifchen. Meins liegt an der Kasse, pfeif ruhig.') },
+  { id: 'm3', who: 'olia', town: 'Чутове', text: X('Скоро Чутове. Мене добре чути? Вибач, щоразу не можу втриматися.', 'Chutove soon. It sounds like "hearing". Can you hear me? Sorry, I can\'t resist.', 'Bald kommt Tschutowe. Klingt wie „hören“. Hörst du mich? Entschuldige, muss sein.') },
+  { id: 'm4', who: 'taras', town: 'Самар', text: X('Самар на річці Самарі. Удвічі легше запам\'ятати, за це й люблю.', 'Samar, on the river Samara. Twice as easy to remember, that\'s why I like it.', 'Samar am Fluss Samara. Doppelt so leicht zu merken, darum mag ich es.') },
+  { id: 'm5', who: 'hnat', town: 'Перещепине', text: X('Перещепине, над самою Ореллю. Мав би я відпустку, сидів би там із вудкою.', 'Pereshchepyne, right on the Oril. If I had a holiday, I\'d sit there with a rod.', 'Pereschtschepyne, direkt am Oril. Hätte ich Urlaub, säße ich dort mit der Angel.') },
+  { id: 'm6', who: 'olia', town: 'Берестин', text: X('Берестин дістав ім\'я від річки Берестової. Добре, коли є в кого взяти.', 'Berestyn got its name from the river Berestova. Nice to have someone to take after.', 'Berestyn hat den Namen vom Fluss Berestowa. Schön, wenn man jemanden dafür hat.') },
+  { id: 'm7', who: 'taras', town: 'Кобеляки', text: X('Про назву Кобеляк є аж чотири легенди. П\'яту можеш вигадати дорогою.', 'There are four legends about the name Kobeliaky. You can make up a fifth on the way.', 'Zum Namen Kobeljaky gibt es vier Legenden. Die fünfte kannst du unterwegs erfinden.') },
+  { id: 'm8', who: 'hnat', town: 'Царичанка', text: X('Під Царичанкою гора Калитва. Була гола, а люди засадили її акаціями. Поважаю.', 'Near Tsarychanka is Kalytva hill. It was bare, so people planted acacias. Respect.', 'Bei Zarytschanka liegt der Berg Kalytwa. Er war kahl, Leute pflanzten Akazien. Respekt.') },
+  { id: 'm9', who: 'nina', town: 'Петриківка', text: X('У Петриківці розписують усе, що стоїть. Станеш надовго – поїдеш у квітах.', 'In Petrykivka they paint anything that stands still. Stop for long and leave in flowers.', 'In Petrykiwka bemalt man alles, was steht. Wer lange hält, fährt voller Blumen weiter.') }
+];
+
 /** Повторні замовлення: одна репліка на рейс. from – після якої кількості зданих замовлень */
 export const DAILY = [
   { id: '6.1', who: 'olia', text: X('Знову ти! Тобто вітаю на каналі. Усе як завжди, і це добре.', 'You again! I mean, welcome to the channel. All as usual, and that\'s good.', 'Du schon wieder! Ich meine: willkommen im Kanal. Alles wie immer, und das ist gut.') },

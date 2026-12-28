@@ -3,15 +3,15 @@ import { createLayout } from '../src/world/layout.js';
 import { remaining } from '../src/core/trip.js';
 import { ORDERS, settle } from '../src/core/orders.js';
 import { newSave } from '../src/core/save.js';
-import { STORY, DAILY } from '../src/story/script.js';
-import { createRadio, stopLines, hookFor, episodeOf, traces, busy, drawingParts, townOf, holdTime, passes, planLeg, GAP, HILL } from '../src/story/logic.js';
+import { STORY, DAILY, TOWNS } from '../src/story/script.js';
+import { SPOTS, REST, createRadio, stopLines, hookFor, episodeOf, traces, busy, drawingParts, townOf, holdTime, passes, planLeg, GAP, HILL } from '../src/story/logic.js';
 const L = createLayout('east'), sites = Object.fromEntries(L.roads.sites.map(s => [s.id, s])), order = id => ORDERS.find(o => o.id === id);
-/** Проїхати перегін справжньою дорогою; v – м/с; quiet(k, x, z) – чи мовчати на частці k шляху, у точці x, z */
-function drive(save, radio, id, leg, { ep = episodeOf(id, save.done), seed = 1, v = 20, quiet = () => false, from = null } = {}) {
+/** Проїхати перегін справжньою дорогою; v – м/с; quiet(k, x, z) – чи мовчати на частці k шляху, у точці x, z; towns – чи повертати й репліки про містечка */
+function drive(save, radio, id, leg, { ep = episodeOf(id, save.done), seed = 1, v = 20, quiet = () => false, from = null, towns = false } = {}) {
   const o = order(id), [a, b] = { toMetal: [from ?? 'poltava_agro', o.from], toForge: [o.from, o.via], toCustomer: [o.via, o.to] }[leg], A = sites[a], p = L.roads.route({ x: A.dock.x, z: A.dock.z }, b).points, out = []; let t = 0;
   for (let i = 0; i + 3 < p.length; i += 2) {
     const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], l = Math.hypot(dx, dz); if (l < 0.01) continue; const left = remaining(p, p[i], p[i + 1]).left, dt = l / v; t += dt; drive.total = Math.max(i ? drive.total : 0, left);
-    const r = radio.step(dt, { leg, ep, order: id, to: townOf(o.to), seed, left, speed: v, x: p[i], z: p[i + 1], heading: Math.atan2(-dx, -dz), quiet: quiet(1 - left / drive.total, p[i], p[i + 1]) }); if (r) out.push({ id: r.line.id, side: r.side, t, left });
+    const r = radio.step(dt, { leg, ep, order: id, to: townOf(o.to), seed, left, speed: v, x: p[i], z: p[i + 1], heading: Math.atan2(-dx, -dz), quiet: quiet(1 - left / drive.total, p[i], p[i + 1]) }); if (r && (towns || !/^m/.test(r.line.id))) out.push({ id: r.line.id, side: r.side, t, left, x: p[i], z: p[i + 1] });
   }
   return out;
 }
@@ -82,3 +82,14 @@ test('сліди: лише зі зданих замовлень; стіл сто
   const p = newSave(); p.done = ['washer45', 'winch40x', 'share65g']; assert.deepEqual(drawingParts(p, 'gear40x').map(q => q.state), ['done', 'done', 'done', 'done', 'study']);
 });
 test('старе збереження без полів сюжету не ламає гру', () => { const s = newSave(); delete s.story; s.done = ['washer45']; const r = createRadio(s); assert.ok(drive(s, r, 'winch40x', 'toForge').length); assert.ok(holdTime('а'.repeat(90)) <= 8 && Number.isFinite(HILL.x)); });
+test('містечка: усі є на карті, звучать перед в\'їздом, не частіше однієї на 3 км і не заважають сюжету', () => {
+  assert.deepEqual(SPOTS.map(p => p.line.id), TOWNS.map(l => l.id)); const save = fresh(), radio = createRadio(save), heard = {};
+  STORY.forEach((id, n) => { for (const leg of n ? ['toMetal', 'toForge', 'toCustomer'] : ['toForge', 'toCustomer']) { const got = drive(save, radio, id, leg, { seed: n, towns: true, from: n === 4 ? 'poltava_agro' : null });
+    for (const [i, g] of got.entries()) if (/^m/.test(g.id)) { assert.ok(!heard[g.id], `${g.id} удруге`); heard[g.id] = `${id} ${leg}`; assert.ok(n > 1); if (i) assert.ok(got[i - 1].left - g.left >= REST - 50, g.id); } } save.done.push(id); });
+  assert.ok(Object.keys(heard).length >= 2, JSON.stringify(heard)); assert.equal(Object.keys(save.story.road).length, Object.keys(heard).length);
+});
+test('репліка про пагорб звучить уже за Валками: у містечку його закривають хати', () => {
+  const valky = SPOTS.find(p => p.line.town === 'Валки'); for (const [id, line] of [['washer45', '1.9'], ['tentpost', '5.8']]) {
+    const save = fresh(); save.done = STORY.slice(0, STORY.indexOf(id)); const g = drive(save, createRadio(save), id, 'toCustomer', { seed: 1 }).find(q => q.id === line); assert.ok(g, line);
+    assert.ok(Math.hypot(g.x - valky.x, g.z - valky.z) > valky.half, `${line}: ${Math.hypot(g.x - valky.x, g.z - valky.z).toFixed(0)} м від середини Валок`); }
+});

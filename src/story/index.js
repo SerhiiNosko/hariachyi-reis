@@ -45,7 +45,7 @@ export function createStory({ save, hud, root = document.body, audio = () => nul
       if (left > 0 && c.card) { if (left > full / 2) (c.trip?.tour ? tour : radio)?.undo(); hush(); } if (left > 0 && (left -= dt) <= 0) hush(); if (!save.radio || !c.trip || (c.trip.stage === 'free' && !c.trip.tour) || c.trip.stage === 'forge') return;
       const lateral = c.road && c.road.dist < 9 ? c.road.lateral * (Math.cos(c.s.heading - c.road.heading) < 0 ? -1 : 1) : 9;
       const quiet = busy({ ...c, lateral }); let r;
-      if (c.trip.tour) { const w = sky(); r = (tour ??= createTour(save)).step({ seed: c.trip.seed, m: c.trip.m ?? 0, hours: w?.hours, snow: (w?.snow ?? 0) > 0.3, wet: (w?.wetness ?? 0) > 0.3, town: (c.road?.limitKmh ?? 90) <= 50, quiet }); if (r) return speak(r.line); return; }
+      if (c.trip.tour) { const w = sky(); r = (tour ??= createTour(save)).step({ seed: c.trip.seed, m: c.trip.m ?? 0, hours: w?.hours, snow: (w?.snow ?? 0) > 0.3, wet: (w?.wetness ?? 0) > 0.3, town: (c.road?.limitKmh ?? 90) <= 50, quiet, x: c.s.x, z: c.s.z, heading: c.s.heading }); if (r) return speak(r.line); return; }
       const h = hill() ?? null; if (!radio || spot !== h) { spot = h; radio = createRadio(save, h ? { hill: h } : {}); }
       r = radio.step(dt, { leg: c.trip.stage, ep: c.trip.ep ?? 0, order: c.order.id, to: townOf(c.order.to), ok: passes(c.trip.plant), seed: c.trip.seed, left: c.left, speed: c.s.speed, x: c.s.x, z: c.s.z, heading: c.s.heading, quiet }); if (r) speak(r.line, r.side);
     },

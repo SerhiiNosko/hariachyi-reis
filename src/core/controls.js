@@ -49,7 +49,7 @@ export function turnAhead(points, index, reach = 55, span = 16, angle = 0.5) {
 /** Години за номером рейсу (розрахунок – docs/review/story/hours.md): початок рейсу і виїзд із партією до замовника. Поки цех робить партію, минає ніч, тож їдемо вдень:
  * темряви щонайбільше дві хвилини, захід сонця й світанок – у п'ятому рейсі */
 export const DUSK = 18.8;   // узимку темніє рано й небо хмарне: тут годинник чекає, доки гравець доїде
-export const START_HOURS = [9.5, 7, 6.4, 7.5, 10], SHIP_HOURS = [8.5, 10, 7, 6.5, 5];
+export const START_HOURS = [9.5, 7, 6.4, 7.5, 9.2], SHIP_HOURS = [8.5, 10, 7, 6.5, 5];
 export const startHour = trips => START_HOURS[trips % START_HOURS.length], shipHour = trips => SHIP_HOURS[trips % SHIP_HOURS.length];
 export const clockOf = h => `${Math.floor(h)}:${String(Math.round(h % 1 * 60)).padStart(2, '0')}`;
 /** Короткі поради на завантаженні */
