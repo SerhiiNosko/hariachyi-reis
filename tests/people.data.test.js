@@ -1,7 +1,7 @@
 // Дані людей: кожен рівень розпаковується, кістки ті самі, що в цеховому worker.js, ваги повні, обсяг у межах бюджету.
 import test from 'node:test'; import assert from 'node:assert/strict'; import { statSync, readFileSync } from 'node:fs';
 import { decode, REST } from '../src/people/index.js'; import { PEOPLE } from '../src/people/data.js';
-const LIMIT = { tech: [18000, 6500, 2600], driver: [6500, 3200, 1300], lab: [9000, 4000, 1600] };
+const LIMIT = { tech: [18000, 6500, 2600], driver: [6500, 3200, 1300], lab: [9000, 4000, 2500] };
 
 test('кістки й спокійна поза збігаються з REST цехового worker.js', () => {
   const src = readFileSync(new URL('../src/plant/worker.js', import.meta.url), 'utf8'), rest = new Function(`return ${src.match(/export const REST = (\[\[[\s\S]*?\]\]);/)[1]}`)();

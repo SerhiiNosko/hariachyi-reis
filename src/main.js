@@ -7,6 +7,7 @@ import { createInput } from './core/input.js';
 import { createBus } from './core/events.js';
 import { ORDERS, jobOf, settle, rankOf, clock } from './core/orders.js';
 import { newTrip, winterTrip, freeRide, advance, targetSite, inDock, remaining, routeFrom, exitPose, inYard } from './core/trip.js';
+import { tourOrder, nextStop } from './core/tour.js';
 import { newHappenings, stepHappenings, closeLeg, raining, SHOW } from './core/happenings.js';
 import { mapSvg, mapList, NAMES } from './core/bigmap.js';
 import { placeCard, jobsAt } from './core/placecard.js';
@@ -16,7 +17,7 @@ import { deptSheet } from './core/department.js';
 import { OBJECTS, stateOf } from './core/objects.js';
 import { createTraffic } from './traffic/index.js';
 import { FINES } from './traffic/sim.js';
-import { PLACES, placeSpots, spotNear } from './core/places.js';
+import { PLACES, OPEN, seenOf, placeSpots, spotNear } from './core/places.js';
 import { PARTS, offer, buy } from './core/garage.js';
 import { defectText } from './plant/ui.js';
 import { createAutopilot, createPullOver, scan, giveWay } from './core/autopilot.js';
@@ -100,8 +101,9 @@ function menu(tab = 'jobs') {
     return `<article class="job ${o.tag ?? ''} ${lock ? 'locked' : ''}"><b>${esc(L(o.title))}</b><span class="pay">${money(o.pay)}</span>${way ? `<button data-ride="khpi_kmit" ${running() && trip.stage !== 'free' ? 'disabled' : ''}>${t('toKhpi')}</button>` : `<button class="${lock || done ? '' : 'go'}" data-job="${o.id}" ${lock ? 'disabled' : ''}>${done ? t('again') : t('take')}</button>`}<p>${esc(lock ? t('locked') : way ? t('needCourse').replace('{c}', L(COURSES.find(c => c.id === study).title)) : L(o.why))}</p></article>`; }).join('');
   const shop = Object.entries(PARTS).map(([id, p]) => { const o = offer(save, id), l = save.upgrades[id];
     return `<article class="part"><b>${esc(L(p.title))}</b><span class="lv" aria-label="${t('level')} ${l}">${[1, 2].map(i => `<i class="${i <= l ? 'on' : ''}"></i>`).join('')}</span><p>${esc(L(p.text(o ? o.level : l)))}</p><button data-buy="${id}" ${o?.can ? '' : 'disabled'}>${o ? money(o.price) : t('maxed')}</button></article>`; }).join('');
-  const album = Object.entries(PLACES).map(([id, [n, f]]) => save.seen.includes(id) ? `<li class="on"><b>${esc(L(n))}</b><span>${esc(L(f))}</span></li>` : `<li title="${esc(t('albumHint'))}"><b>?</b></li>`).join('');
+  const album = OPEN.map(id => [id, PLACES[id]]).map(([id, [n, f]]) => save.seen.includes(id) ? `<li class="on"><b>${esc(L(n))}</b><span>${esc(L(f))}</span></li>` : `<li title="${esc(t('albumHint'))}"><b>?</b></li>`).join('');
   const on = trip && trip.stage !== 'done', resume = on ? `<div class="row now"><button class="go" data-do="resume">${t('cont')}</button><span>${esc(L(order.title))}</span></div>` : '';
+  const tourRow = trip?.tour && on ? '' : `<div class="row tour"><button data-do="tour">${t('tour')}</button><span>${t('tourHint')}</span></div>`;
   const setup = `<div class="row"><span>${t('graphics')}:</span>${['auto', 'low', 'medium', 'high'].map(q => `<button data-q="${q}" aria-pressed="${q === (save.quality ?? 'auto')}">${t(q)}<small>${t(q + 'Hint')}</small></button>`).join('')}
     ${['uk', 'en', 'de'].map(l => `<button data-lang="${l}" aria-pressed="${l === getLang()}">${l.toUpperCase()}</button>`).join('')}</div>
     <div class="row"><label for="vol">${t('volume')}:</label><input id="vol" type="range" min="0" max="100" step="5" value="${save.muted ? 0 : Math.round(save.volume * 100)}"><span id="volN">${volText()}</span></div>
@@ -110,10 +112,10 @@ function menu(tab = 'jobs') {
     <p class="toll">${t('keysShort')}</p><details><summary>${t('keysAll')}</summary><p>${esc(t('keys')).replaceAll(' · ', '<br>')}</p></details>`;
   const tabs = `<nav class="row tabs">${['jobs', 'map', 'garage', 'album', 'setup'].map(k => `<button data-tab="${k}" aria-pressed="${k === tab}">${t('tab' + k[0].toUpperCase() + k.slice(1))}</button>`).join('')}</nav>`;
   const body = {
-    jobs: () => `<p class="toll">${t('toll')}</p><div class="jobs">${on ? jobs.replaceAll('class="go"', 'class=""') : jobs}</div>`,
+    jobs: () => `${tourRow}<p class="toll">${t('toll')}</p><div class="jobs">${on ? jobs.replaceAll('class="go"', 'class=""') : jobs}</div>`,
     map: () => `<p class="toll">${t('mapPick')}</p><div class="map">${chart(on ? targetSite(trip, order) : null)}</div><p class="toll">${t('osm')}</p>`,
     garage: () => `<div class="parts">${shop}</div>`, setup: () => setup,
-    album: () => `<p class="toll">${save.seen.length} / ${Object.keys(PLACES).length}</p><ul class="album">${album}</ul>`
+    album: () => `<p class="toll">${seenOf(save.seen)} / ${OPEN.length}</p><ul class="album">${album}</ul>`
   }[tab]();
   screen(`<div class="sheet menu ${tab}"><div class="top"><h1>${t('title')}</h1><b>${t('money')}: ${money(save.money)}</b></div><p class="sub">${t('sub')}</p>${resume}${tabs}${body}</div>`);
 }
@@ -132,6 +134,7 @@ $('#screen').addEventListener('click', e => {
   if (d.grow) { if (buyGrowth(save, d.grow)) { persist(); dept(); $('#screen').querySelector(`[data-study=${d.grow}]`)?.focus(); } return; }
   if (d.tab) { menu(d.tab); $('#screen').querySelector(`[data-tab=${d.tab}]`)?.focus({ preventScroll: true }); }
   else if (d.job) { if (sure(b)) start(ORDERS.find(o => o.id === d.job)); }
+  else if (d.do === 'tour') { if (sure(b)) tour(); }
   else if (d.do === 'resume') { if (trip.stage === 'forge' && !trip.plant && wasPlant) { mode = 'plant'; screen(''); $('#plantUi').hidden = false; } else { mode = 'drive'; screen(''); } } else if (d.do === 'menu') menu();
   else if (d.buy) { if (buy(save, d.buy)) { truck.setUpgrades?.(save.upgrades); persist(); menu('garage'); $('#screen').querySelector(`[data-buy=${d.buy}]`)?.focus({ preventScroll: true }); } }
   else if (d.do === 'copy') copyText(b.dataset.text).then(() => { b.textContent = t('copied'); });
@@ -193,7 +196,7 @@ function result(res, grade) {
   const notes = p.defects.length ? p.defects.map(d => `<div class="note">${esc(defectText(d).what)}\n${esc(defectText(d).fix ?? '')}</div>`).join('') : `<p class="good">${t('clean')}</p>`;
   screen(`<div class="sheet wide"><h1 class="${res.accepted ? 'good' : 'bad'}">${t(res.accepted ? 'accepted' : 'rejected')}</h1><p class="sub">${esc(L(order.title))}</p>
     <dl class="card"><div class="rank r${grade.rank}"><dt>${t('rank')}</dt><dd>${grade.rank}</dd></div><div><dt>${t('quality')}</dt><dd>${Math.round(p.quality)}</dd></div><div><dt>${t('driving')}</dt><dd>${grade.drive}</dd></div><div><dt>${t('time')}</dt><dd>${clock(trip.t)}</dd></div></dl>
-    <div class="cols"><div><h2>${t('payout')}</h2><table>${res.lines.map(l => `<tr><td>${t(l.key)}</td><td>${money(l.sum)}</td></tr>`).join('')}<tr><td>${t('total')}</td><td>${money(res.total)}</td></tr></table><p class="note">${t('cleanRoad')}: ${dec(save.clean.m / 1000)} ${t('km')}, ${t('record')} ${dec(save.clean.best / 1000)} ${t('km')}${ownShare(trip) < 0.5 ? `. ${t('autoShare')}` : ''}</p></div>
+    <div class="cols"><div><h2>${t('payout')}</h2><table>${res.lines.map(l => `<tr><td>${t(l.key)}</td><td>${money(l.sum)}</td></tr>`).join('')}<tr><td>${t('total')}</td><td>${money(res.total)}</td></tr></table>${save.clean.m >= 1000 ? `<p class="note">${t('cleanRoad')}: ${dec(save.clean.m / 1000)} ${t('km')}, ${t('record')} ${dec(save.clean.best / 1000)} ${t('km')}</p>` : ''}${ownShare(trip) < 0.5 && save.stats.trips === 1 ? `<p class="note">${t('autoShare')}</p>` : ''}</div>
     <div><h2>${t('learned')}</h2>${notes}</div></div><div class="row"><button class="go" data-do="menu">${t('toMenu')}</button><button data-do="copy" data-text="${esc(share)}">${t('copy')}</button></div></div>`);
 }
 
@@ -211,7 +214,12 @@ function start(o) {
 function ride(id) {
   if (!site(id) || (running() && trip.stage !== 'free')) return; audioCtx?.resume?.(); const going = running() && trip.stage === 'free', o = place(id);
   order = freeRide(id, o.name, NAMES[o.city]); trip = { ...newTrip(order), stage: 'free', to: id, fines: going ? trip.fines : undefined, t: going ? trip.t : 0 };
-  if (!going) { truck.setCargo(null); truck.setCover?.(false); truck.repair(); world.standUp?.(); happen(); }
+  if (!going) { truck.setCargo(null); truck.setCover?.(false); truck.repair(); world.standUp?.(); happen(); if (o.kind === 'university' && (hours < 7 || hours > 16)) hours = 9; }   // заняття – удень
+  hands.stop(); autoLook(); picked = null; retarget(); mode = 'drive'; coach = -1; $('#coach').hidden = true; keysT = save.coached ? 0 : 14; $('#plantUi').hidden = true; screen(''); persist();
+}
+/** Вільна їзда: дорога не закінчується, ціль сама переходить далі (core/tour.js) */
+function tour(to = nextStop(world, truck.state), again = false) {
+  audioCtx?.resume?.(); order = tourOrder(to); trip = { ...newTrip(order), stage: 'free', tour: true, to }; evLive = null; if (!again) { truck.setCargo(null); truck.setCover?.(false); truck.repair(); world.standUp?.(); } happen();
   hands.stop(); autoLook(); picked = null; retarget(); mode = 'drive'; coach = -1; $('#coach').hidden = true; keysT = save.coached ? 0 : 14; $('#plantUi').hidden = true; screen(''); persist();
 }
 function arrived() {
@@ -241,7 +249,8 @@ bus.on('campus:done', r => {
 bus.on('campus:exit', () => { if (mode !== 'campus') return; campus.leave(); dept(); });
 /** Повернути незавершений рейс після перезавантаження чи зміни графіки */
 function restore() {
-  const s = save.trip; if (s?.stage === 'free') { if (site(s.to)) { if (Number.isFinite(s.at?.x + s.at?.z + s.at?.heading)) truck.reset(s.at); ride(s.to); trip.fines = s.fines; mode = 'menu'; } return; }
+  const s = save.trip; if (s?.stage === 'free' && s.tour) { if (Number.isFinite(s.at?.x + s.at?.z + s.at?.heading)) truck.reset(s.at); tour(nextStop(world, truck.state), true); trip.m = s.m; mode = 'menu'; return; }
+  if (s?.stage === 'free') { if (site(s.to)) { if (Number.isFinite(s.at?.x + s.at?.z + s.at?.heading)) truck.reset(s.at); ride(s.to); trip.fines = s.fines; mode = 'menu'; } return; }
   const o = s && ORDERS.find(q => q.id === s.orderId); if (!o) return;
   const { at, ...rest } = s; order = o; trip = { ...newTrip(o), ...rest, fixed: (rest.fixed ?? 0) + (rest.damage ?? 0) }; trip.ep ??= story.episode(o.id);   // після перезавантаження машина ціла, але рахунок лишається
   if (Number.isFinite(at?.x + at?.z + at?.heading)) truck.reset(at);
@@ -251,7 +260,7 @@ function restore() {
 /** Події перегону: зі свого зерна, тож однакові після перезавантаження */
 let evLive = null, evWant = false, evDoneT = 0;
 function happen() { evLive = null; evWant = false; if (trip && (trip.stage === 'toForge' || trip.stage === 'toCustomer') && trip.ev?.leg !== trip.stage) trip.ev = newHappenings(trip.seed ?? 1, trip.stage, { first: save.stats.trips === 0, material: order.material, snow: trip.winter }); world.setWeather(trip?.winter ? 'snow' : raining(trip?.ev) ? 'rain' : 'clear'); }
-function retarget() { const id = targetSite(trip, order); world.setMarker(id); truck.setDestination?.(id); route = null; routeT = 0; if (id) $('#taskText').textContent = trip.stage === 'free' ? `${L(place(id).name)} · ${L(NAMES[place(id).city])}` : `${t(trip.stage === 'forge' && trip.plant ? 'loadParts' : strip(trip.stage))} · ${L(site(id).city)}`; }
+function retarget() { $('#act').hidden = true; const id = targetSite(trip, order); if (trip.tour) { world.setMarker(null); truck.setDestination?.(null); route = null; routeT = 0; $('#taskText').textContent = L(order.title); return; } world.setMarker(id); truck.setDestination?.(id); route = null; routeT = 0; if (id) $('#taskText').textContent = trip.stage === 'free' ? `${L(place(id).name)} · ${L(NAMES[place(id).city])}` : `${t(trip.stage === 'forge' && trip.plant ? 'loadParts' : strip(trip.stage))} · ${L(site(id).city)}`; }
 /** Для профілів возять рулони, а не прутки: інші слова */
 const strip = k => (order?.part === 'channel' && ['toMetal', 'toForge', 'load'].includes(k) ? `${k}_strip` : k);
 const actionLabel = () => ({ toMetal: strip('load'), toForge: 'enter', forge: trip.plant ? 'loadParts' : 'enter', toCustomer: 'deliver', free: 'arrive' })[trip.stage];
@@ -281,22 +290,23 @@ let tip = null, cuts = 0, cutT = 0, gas = false;   // чи гарячі галь
 function hud(dt) {
   const s = truck.state; keysT -= dt; $('#keys').style.opacity = keysT > 0 ? 1 : 0;
   if ((hudT -= dt) > 0) return; hudT = 0.1;
+  if (trip.tour) { const to = nextStop(world, s, order.to); if (to !== order.to) { order.to = trip.to = to; route = null; } }
   const kmh = Math.abs(s.speed * 3.6), road = world.nearestRoad(s.x, s.z), id = targetSite(trip, order), st = id && site(id);
   $('#spd').textContent = Math.round(kmh); $('#lim').textContent = road?.limitKmh ?? '–';
   const over = road && road.dist < 8 && kmh > road.limitKmh + 5; $('#speedo').classList.toggle('over', !!over);
   if (st && (!route || (routeT -= 0.1) <= 0)) { const r = route && remaining(route.points, s.x, s.z); if (!route || r.off > 40) { route = routeFrom(world, s, id); if (trip.parFor !== trip.stage) { trip.parFor = trip.stage; trip.par += route.length / PACE; } } routeT = 2; }
-  const rem = route && remaining(route.points, s.x, s.z); $('#taskDist').textContent = rem ? (rem.left > 950 ? dec(rem.left / 1000) + ' ' + t('km') : Math.round(rem.left / 10) * 10 + ' ' + t('m')) : '';
+  const rem = route && remaining(route.points, s.x, s.z); $('#taskDist').textContent = trip.tour ? `${dec((trip.m ?? 0) / 1000)} ${t('km')}` : rem ? (rem.left > 950 ? dec(rem.left / 1000) + ' ' + t('km') : Math.round(rem.left / 10) * 10 + ' ' + t('m')) : '';
   coaching(s, !$('#act').hidden, rem?.left ?? Infinity); signal(rem && rem.off < 25 ? rem.index : -1);
   const had = evLive; evLive = stepHappenings(trip.ev, 0.1, { left: rem ? rem.left : NaN, speed: s.speed }, evWant); if (trip.ev?.started === 'rain') world.setWeather('rain');
   if (had && !evLive && had.done) { evDoneT = 4; evWant = false; if (had.id === 'rain') truck.setCover?.(true); } evDoneT -= 0.1; if (Math.abs(s.speed) > 0.4) evWant = false;
   truck.setLoose?.(evLive?.id === 'loose'); $('#event').hidden = !(evLive && evLive.t < SHOW) && evDoneT <= 0; $('#event').textContent = evLive ? t('ev_' + evLive.id) : t('ev_done');
-  if ((placeT -= 0.1) <= 0) { const id = spotNear(spots, save.seen, s.x, s.z, s.heading); $('#place').hidden = !id; if (id) { save.seen.push(id); persist(); const [n, f] = PLACES[id]; $('#place').innerHTML = `<b>${esc(L(n))}</b><span>${esc(L(f))}</span><small>${t('album')}: ${save.seen.length} / ${Object.keys(PLACES).length}</small>`; placeT = 9; } }
-  const dock = st && inDock(st, truck.box(), s.speed), near = dock?.inside && dock.stopped;
+  if ((placeT -= 0.1) <= 0) { const id = spotNear(spots, save.seen, s.x, s.z, s.heading); $('#place').hidden = !id; if (id) { save.seen.push(id); persist(); const [n, f] = PLACES[id]; $('#place').innerHTML = `<b>${esc(L(n))}</b><span>${esc(L(f))}</span><small>${t('album')}: ${seenOf(save.seen)} / ${OPEN.length}</small>`; placeT = 9; } }
+  const dock = st && !trip.tour && inDock(st, truck.box(), s.speed), near = dock?.inside && dock.stopped;
   const chore = !near && evLive && Math.abs(s.speed) < 0.4; $('#act').hidden = !near && !chore; if (near) { evLive = null; actText(t(actionLabel())); } else if (chore) trip.ev.fix > 0 ? actText(t('doing'), '') : actText(t('do_' + evLive.id));
   if (traffic.sim.cuts !== cuts) { cuts = traffic.sim.cuts; cutT = 4.5; } cutT -= 0.1;
   const hot = brakeTip(s.brakeTemp, s.pitch, s.cruiseKmh > 0, tip); if (hot && hot !== 'brakeCool' && !led() && (!tip || (hot === 'brakeOver' && tip !== hot))) say('brakeHot', 4); tip = hot;   // коротко й один раз на спуск
-  showOffers(watch.step(0.1, { kmh, limit: road?.limitKmh ?? 0, cruise: s.cruiseKmh, cut: cutT > 0, offroad: s.offroad && !dock?.inside && !!road && road.dist > 9, lost: rem?.off > 60, gas, damage: s.damage, auto: led() })); saidT -= 0.1;
-  $('#warn').textContent = saidT > 0 ? t(said) : over && kmh > road.limitKmh + 12 ? t('over') : dock?.inside && !dock.stopped ? t('dockHint') : cutT > 0 && !led() ? t('cutIn') : rem?.off > 60 ? t('offroute') : view.struggling && quality.id !== 'low' ? (byItself && save.auto?.level === quality.id && (save.auto = { level: lowerLevel(quality.id), was: [], fixed: true }), t(byItself ? 'slowAuto' : 'slow')) : '';
+  showOffers(watch.step(0.1, { kmh, limit: road?.limitKmh ?? 0, cruise: s.cruiseKmh, cut: cutT > 0, offroad: s.offroad && !dock?.inside && !!road && road.dist > 9, lost: !trip.tour && rem?.off > 60, gas, damage: s.damage, auto: led() })); saidT -= 0.1;
+  $('#warn').textContent = saidT > 0 ? t(said) : over && !trip.tour && kmh > road.limitKmh + 12 ? t('over') : dock?.inside && !dock.stopped && !led() ? t('dockHint') : cutT > 0 && !led() ? t('cutIn') : rem?.off > 60 && !trip.tour ? t('offroute') : view.struggling && quality.id !== 'low' ? (byItself && save.auto?.level === quality.id && (save.auto = { level: lowerLevel(quality.id), was: [], fixed: true }), t(byItself ? 'slowAuto' : 'slow')) : '';
   story.update(0.1, { trip, order, s, road, left: rem?.left, card: !$('#place').hidden || fineT > 0, note: ['#coach', '#place', '#fine', '#event', '#act'].some(q => !$(q).hidden) || !$('#map').hidden || !!$('#warn').textContent || cutT > 0 || !!dock?.inside || evDoneT > 0 });
   const c = mini, k = 0.16; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, 220, 220); c.translate(110, 140); c.rotate(s.heading); c.scale(k, k); c.translate(-s.x, -s.z);
   c.lineJoin = c.lineCap = 'round';
@@ -351,7 +361,7 @@ async function boot() {
     const [w, tr, pl] = await Promise.all([load('world'), load('truck'), load('plant').catch(e => { if (!params.has('debug')) throw e; console.warn(e.message); return { createPlant: () => ({ scene: new THREE.Scene(), camera, enter() {}, leave() {}, update() {} }) }; })]);
     world = w.createWorld({ scene, renderer: view.renderer, quality });
     traffic = createTraffic({ scene, world, quality, audioCtx }); const still = world.collidersNear; world.collidersNear = (x, z, r, out) => traffic.near(x, z, r, out, still(x, z, r, out));
-    traffic.on(k => { if (!trip) return; const mild = !trip.warned; trip.warned = true; if (!mild) (trip.fines ??= []).push({ k, sum: FINES[k] }); $('#fine').innerHTML = `<b>${mild ? t('remark') : `${t('fine')} ${money(FINES[k])}`}</b><span>${t('fine_' + k)}</span>`; $('#fine').hidden = false; fineT = 6; });
+    traffic.on(k => { if (!trip || trip.tour) return; const mild = !trip.warned; trip.warned = true; if (!mild) (trip.fines ??= []).push({ k, sum: FINES[k] }); $('#fine').innerHTML = `<b>${mild ? t('remark') : `${t('fine')} ${money(FINES[k])}`}</b><span>${t('fine_' + k)}</span>`; $('#fine').hidden = false; fineT = 6; });
     truck = tr.createTruck({ scene, world, quality, audioCtx });
     plant = pl.createPlant({ renderer: view.renderer, quality, uiRoot: $('#plantUi'), audioCtx, bus });
     cinema = createCinema({ save, persist, onOpen: () => audioCtx?.suspend?.(), onLeave: () => { audioCtx?.resume?.(); if (mode !== 'drive') { picked = 'kharkiv_cinema'; menu('map'); } } });   // з карти в дорозі – назад на дорогу

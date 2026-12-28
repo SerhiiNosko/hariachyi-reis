@@ -1,9 +1,10 @@
 // Узбіччя між містами: рекламні й соціальні щити, купи щебеню та піску. Усе – у спільних сітках споруд і знаків, окремих викликів малювання немає.
 // З'їзди в поле малюють матеріали землі й полотна (roads.exits), геометрії вони не мають.
 import { hash2 } from './noise.js';
+import { boardFace } from './signs.js';
 import { T } from './surfaces.js';
 
-export const BOARD_GAP = 900, CLEAR = 7;   // м: найменша відстань між щитами вздовж дороги; ближче до осі, ніж CLEAR, не ставимо нічого (там стають машини)
+export const BOARD_GAP = 700, CLEAR = 7;   // м: найменша відстань між щитами вздовж дороги; ближче до осі, ніж CLEAR, не ставимо нічого (там стають машини)
 const zinc = { tex: 0, rough: 0.5, metal: 0.6 };
 
 /** Вільне місце на узбіччі: поза містом, кривими, мостами, перехрестями й усім, що вже стоїть; half – півдовжина вздовж дороги */
@@ -33,7 +34,7 @@ export function furnishVerge(ctx, taken, low = false) {
     let p = freeAt(ctx, taken, s, side, latOf(side), 6, 4); if (!p) { side = -side; p = freeAt(ctx, taken, s, side, latOf(side), 6, 4); } if (!p) continue;
     const LAT = latOf(side), n = boards.length, c = Math.cos(p.h), q = Math.sin(p.h), y0 = Math.min(...[-2, 0, 2].map(u => terrain.heightAt(p.x + c * u, p.z - q * u))), y = Math.max(y0, p.y - 1.2), b = props.at(p.x, p.z);
     b.push(p.x, y, p.z, p.h); for (const u of [-1.9, 1.9]) b.box(u, -0.8, 0, 0.2, 3.3, 0.24, '#8b9093', zinc); b.box(0, 2.35, 0, W + 0.16, H + 0.16, 0.12, '#5d6366', { ...zinc, skip: '' }).pop();
-    for (const e of [1, -1]) signs.add(F.billboard(2 * n + (e > 0 ? 0 : 1)), p.x + q * e * 0.04, y + 2.43 + H / 2, p.z + c * e * 0.04, e > 0 ? p.h : p.h + Math.PI, W, H);
+    for (const e of [1, -1]) signs.add(F.billboard(boardFace(n, e > 0 ? 1 : -1)), p.x + q * e * 0.04, y + 2.43 + H / 2, p.z + c * e * 0.04, e > 0 ? p.h : p.h + Math.PI, W, H);
     colliders.add(p.x, p.z, 2.1, 0.2, p.h, 'barrier'); boards.push({ s, side, lat: LAT, half: W / 2 }); taken.push({ x: p.x, z: p.z, r: 4 });
     for (const e of [1, -1]) for (const d of [16, 32, 48]) { const t = roads.at(s - (e > 0 ? 1 : -1) * d, side * (LAT - 1), {}); taken.push({ x: t.x, z: t.z, r: 4 }); }   // дерева не затуляють щита
     side = -side;

@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { U, worldMat } from './shared.js';
 const RED = '#c8141d', BLUE = '#1450a0', F = '"Arial Narrow", Arial, "Helvetica Neue", sans-serif';
 
-/** Великий напис (| – новий рядок), малий напис, тло, літери, смуга, малюнок */
+/** Щити: великий напис (| – новий рядок), малий напис, тло, літери, смуга, малюнок. Спершу жарти, далі факти про обробку тиском */
+export const JOKES = 8, FACTS = 8;
 const BOARDS = [
   ['ПРИСТЕБНИСЬ|САМ', 'І вантаж теж: ремені – на кожен рулон', '#f3b61f', '#17191c', '#17191c', 'belt'],
   ['КУЙ, ПОКИ|ГАРЯЧЕ', 'А їдь – поки не спиш. Втомився – зупинись', '#7d1f17', '#fff3dc', '#f0a13a', 'anvil'],
@@ -12,8 +13,18 @@ const BOARDS = [
   ['БОРЩ НЕ|ОБГАНЯЄ', 'І ти на підйомі не поспішай', '#efe6d2', '#8e1c22', '#8e1c22', 'bowl'],
   ['ТЕБЕ ЧЕКАЮТЬ|УДОМА', 'Їдь так, щоб доїхати', '#2f6b4a', '#ffffff', '#f3d34a', 'home'],
   ['40 ТОНН|НЕ СПИНИШ РАПТОМ', 'Тримай відстань', '#e9edf0', '#16324f', '#c8141d', 'truck'],
-  ['СОНЯШНИК|ГРІЄ КРАЩЕ', 'Олія першого віджиму від сусіда через поле', '#2b6fb0', '#ffffff', '#ffcc2e', 'flower']
+  ['СОНЯШНИК|ГРІЄ КРАЩЕ', 'Олія першого віджиму від сусіда через поле', '#2b6fb0', '#ffffff', '#ffcc2e', 'flower'],
+  ['ТИСК|НЕ ЗРІЗУЄ', 'Він змінює форму металу. Стружки немає', '#24505c', '#ffffff', '#f2b134', 'squeeze'],
+  ['ТЬМЯНИЙ?|ГРІЙ ЗНОВУ', 'Жовтий метал кується легко, темно-червоний уже ні', '#2a1b18', '#ffe7c2', '#ff9a2e', 'heat'],
+  ['МОНЕТА –|ЦЕ ШТАМПУВАННЯ', 'Малюнок карбують тиском, без нагріву', '#e8e3d3', '#3a3222', '#b98a1e', 'coin'],
+  ['БЛЯШАНКА|БЕЗ ШВА', 'Дно і стінку витягли з одного кружка', '#1e7a6d', '#ffffff', '#ffd84d', 'can'],
+  ['РЕЙКА|З-ПІД ВАЛКІВ', 'Прокатка: з кожним проходом довша', '#3b4148', '#ffffff', '#ff8a3c', 'rolls'],
+  ['ДРІТ|ТЯГНУТЬ', 'Крізь отвір, тонший за нього самого', '#f0ece2', '#1f3a57', '#c4551d', 'wire'],
+  ['ЯК ПАСТА|З ТЮБИКА', 'Так пресують алюмінієвий профіль', '#cfe3ee', '#173a54', '#1f6fa8', 'tube'],
+  ['РОЗІГНИ|СКРІПКУ', 'На згині метал уже міцніший. Це зміцнення', '#6b2f52', '#ffffff', '#ffd166', 'clip']
 ];
+/** Що написано на n-му щиті для напрямку dir: жарт і факт чергуються, в одному напрямку жоден не повторюється (до 16 щитів); на двох боках щита написи різні */
+export const boardFace = (n, dir) => { const k = (n >> 1) + (dir > 0 ? 0 : 5), fact = (n % 2 === 1) === (dir > 0); return fact ? JOKES + k % FACTS : k % JOKES; };
 const disc = (c, x, y, r, f) => { c.fillStyle = f; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }, path = (c, p, f) => { c.fillStyle = f; c.beginPath(); p.forEach(([a, b], i) => i ? c.lineTo(a, b) : c.moveTo(a, b)); c.closePath(); c.fill(); };
 /** Малюнки щитів: центр – (0, 0), розмах ± 78 */
 const ICONS = {
@@ -24,12 +35,24 @@ const ICONS = {
   bowl: (c, f, a) => { c.fillStyle = f; c.beginPath(); c.arc(0, 6, 70, 0, Math.PI); c.fill(); c.fillRect(-28, 70, 56, 9); c.strokeStyle = f; c.lineWidth = 7; for (const x of [-28, 0, 28]) { c.beginPath(); c.moveTo(x, -8); c.quadraticCurveTo(x + 14, -26, x, -42); c.quadraticCurveTo(x - 14, -56, x, -72); c.stroke(); } },
   home: (c, f, a) => { path(c, [[-76, 0], [0, -66], [76, 0]], a); c.fillStyle = f; c.fillRect(-52, 0, 104, 72); c.fillStyle = a; c.fillRect(-14, 28, 28, 44); c.fillRect(24, 16, 18, 18); c.fillRect(-42, 16, 18, 18); },
   truck: (c, f, a) => { c.fillStyle = f; c.fillRect(-78, -38, 100, 72); c.fillStyle = a; c.beginPath(); c.roundRect(28, -18, 48, 52, 8); c.fill(); c.fillStyle = '#e9edf0'; c.fillRect(50, -8, 20, 18); for (const x of [-56, -28, 50]) { disc(c, x, 40, 16, '#16181a'); disc(c, x, 40, 6, '#c9ced2'); } },
-  flower: (c, f, a) => { for (let i = 0; i < 14; i++) { c.save(); c.rotate(i / 14 * 6.283); c.fillStyle = a; c.beginPath(); c.ellipse(0, -52, 12, 27, 0, 0, 7); c.fill(); c.restore(); } disc(c, 0, 0, 34, '#5a3413'); }
+  flower: (c, f, a) => { for (let i = 0; i < 14; i++) { c.save(); c.rotate(i / 14 * 6.283); c.fillStyle = a; c.beginPath(); c.ellipse(0, -52, 12, 27, 0, 0, 7); c.fill(); c.restore(); } disc(c, 0, 0, 34, '#5a3413'); },
+  // плити преса стискають заготовку: вона нижча й ширша
+  squeeze: (c, f, a) => { c.fillStyle = f; c.fillRect(-66, -76, 132, 24); c.fillRect(-66, 52, 132, 24); c.fillStyle = a; c.beginPath(); c.moveTo(-44, -20); c.lineTo(44, -20); c.quadraticCurveTo(66, 16, 44, 52); c.lineTo(-44, 52); c.quadraticCurveTo(-66, 16, -44, -20); c.fill(); for (const x of [-40, 0, 40]) path(c, [[x - 5, -52], [x + 5, -52], [x + 5, -40], [x + 12, -40], [x, -25], [x - 12, -40], [x - 5, -40]], f); },
+  // пруток: від жовтого до темно-червоного
+  heat: (c, f, a) => { ['#ffe07a', '#ffb23c', '#f4702a', '#b52a1c', '#5e1712'].forEach((q, i) => { c.fillStyle = q; c.fillRect(-76 + i * 31, -14, 32, 42); }); c.strokeStyle = a; c.lineWidth = 7; c.lineCap = 'round'; for (const x of [-60, -30, 0]) { c.beginPath(); c.moveTo(x, -26); c.quadraticCurveTo(x + 12, -40, x, -52); c.quadraticCurveTo(x - 12, -64, x, -76); c.stroke(); } },
+  coin: (c, f, a) => { disc(c, 0, 0, 74, a); c.strokeStyle = f; c.lineWidth = 5; c.beginPath(); c.arc(0, 0, 60, 0, 7); c.stroke(); for (let i = 0; i < 36; i++) { const t = i / 36 * 6.283; c.lineWidth = 3; c.beginPath(); c.moveTo(Math.cos(t) * 67, Math.sin(t) * 67); c.lineTo(Math.cos(t) * 74, Math.sin(t) * 74); c.stroke(); } c.fillStyle = f; c.font = `800 84px ${F}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('1', 0, 5); },
+  can: (c, f, a) => { c.fillStyle = a; c.fillRect(-42, -52, 84, 108); c.beginPath(); c.ellipse(0, 56, 42, 14, 0, 0, 7); c.fill(); c.fillStyle = f; c.beginPath(); c.ellipse(0, -52, 42, 14, 0, 0, 7); c.fill(); c.fillRect(-42, -14, 84, 34); disc(c, 0, -53, 7, a); },
+  // два валки й розкат, що за ними тонший і довший
+  rolls: (c, f, a) => { c.fillStyle = a; c.fillRect(-78, -17, 72, 34); c.fillRect(0, -8, 78, 16); for (const y of [-45, 45]) { disc(c, 0, y, 35, f); disc(c, 0, y, 9, a); } },
+  // дріт крізь волоку: ліворуч товстий, праворуч тонкий
+  wire: (c, f, a) => { c.fillStyle = a; c.fillRect(-78, -15, 78, 30); c.fillRect(0, -6, 56, 12); path(c, [[52, -20], [80, 0], [52, 20]], a); path(c, [[-24, -70], [26, -70], [26, -7], [4, -7], [-24, -17]], f); path(c, [[-24, 70], [26, 70], [26, 7], [4, 7], [-24, 17]], f); },
+  tube: (c, f, a) => { c.save(); c.rotate(-0.5); path(c, [[-80, -36], [22, -30], [22, 30], [-80, 36]], a); c.fillStyle = f; c.fillRect(-86, -40, 12, 80); c.fillRect(22, -15, 20, 30); c.fillStyle = f; c.beginPath(); c.roundRect(42, -9, 44, 18, 9); c.fill(); c.restore(); },
+  clip: (c, f, a) => { c.strokeStyle = a; c.lineWidth = 11; c.lineCap = c.lineJoin = 'round'; c.save(); c.rotate(0.5); c.beginPath(); c.moveTo(26, -34); c.lineTo(26, 46); c.arc(0, 46, 26, 0, Math.PI); c.lineTo(-26, -44); c.arc(-7, -44, 19, Math.PI, 0); c.lineTo(12, 34); c.arc(0, 34, 12, 0, Math.PI); c.lineTo(-12, -24); c.stroke(); c.restore(); }
 };
 
 export function createSignAtlas() {
   const W = 2048, H = 3072, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d'), map = new Map(); let x = 4, y = 4, row = 0;
-  const cell = (key, w0, h0, fn) => { if (map.has(key)) return map.get(key); const k = w0 > 250 ? 0.7 : 0.8, w = Math.round(w0 * k), h = Math.round(h0 * k); if (x + w + 8 > W) { x = 4; y += row + 8; row = 0; } if (y + h > H) throw new Error('Атлас знаків переповнено'); c.save(); c.translate(x, y); c.beginPath(); c.rect(-1, -1, w + 2, h + 2); c.clip(); c.scale(w / w0, h / h0); fn(w0, h0); c.restore(); const r = { u0: x / W, u1: (x + w) / W, v0: 1 - (y + h) / H, v1: 1 - y / H, a: w / h }; x += w + 8; row = Math.max(row, h); map.set(key, r); return r; };
+  const cell = (key, w0, h0, fn) => { if (map.has(key)) return map.get(key); const k = key.startsWith('bb') ? 0.6 : w0 > 250 ? 0.7 : 0.8, w = Math.round(w0 * k), h = Math.round(h0 * k); if (x + w + 8 > W) { x = 4; y += row + 8; row = 0; } if (y + h > H) throw new Error('Атлас знаків переповнено'); c.save(); c.translate(x, y); c.beginPath(); c.rect(-1, -1, w + 2, h + 2); c.clip(); c.scale(w / w0, h / h0); fn(w0, h0); c.restore(); const r = { u0: x / W, u1: (x + w) / W, v0: 1 - (y + h) / H, v1: 1 - y / H, a: w / h }; x += w + 8; row = Math.max(row, h); map.set(key, r); return r; };
   const text = (s, px, py, size, col, max, al = 'center', wt = 700) => { c.fillStyle = col; c.textAlign = al; c.textBaseline = 'middle'; c.font = `${wt} ${size}px ${F}`; const w = c.measureText(s).width; if (max && w > max) c.font = `${wt} ${size * max / w}px ${F}`; c.fillText(s, px, py); };
   const poly = (p, col) => { c.fillStyle = col; c.beginPath(); p.forEach(([a, b], i) => i ? c.lineTo(a, b) : c.moveTo(a, b)); c.closePath(); c.fill(); };
   const round = (w, h, r, col, inset = 0) => { c.fillStyle = col; c.beginPath(); c.roundRect(inset, inset, w - 2 * inset, h - 2 * inset, r); c.fill(); };
@@ -58,8 +81,9 @@ export function createSignAtlas() {
     label: (str, bg, fg) => cell('L' + str, Math.max(200, 56 + str.length * 50), 104, (w, h) => { round(w, h, 8, bg); text(str, w / 2, h / 2 + 4, 74, fg, w - 28); }),
     /** Щити вздовж траси: вигадані написи, без справжніх марок, телефонів і адрес */
     billboard: i => { const [big, small, bg, fg, ac, icon] = BOARDS[i % BOARDS.length]; return cell('bb' + big, 640, 320, (w, h) => {
-      c.fillStyle = bg; c.fillRect(0, 0, w, h); c.fillStyle = ac; c.fillRect(0, h - 74, w, 74); c.save(); c.translate(w - 108, 122); ICONS[icon](c, fg, ac); c.restore();
-      big.split('|').forEach((s, k, a) => text(s, 30, a.length > 1 ? 74 + k * 82 : 118, a.length > 1 ? 74 : 92, fg, w - 236, 'left', 800)); text(small, 30, h - 35, 36, bg, w - 60, 'left', 600); }); },
+      c.font = `600 36px ${F}`; const words = small.split(' '), two = c.measureText(small).width > w - 60, cut = words.findIndex((q, k) => words.slice(0, k + 1).join(' ').length >= small.length / 2 - 2) + 1, rows = two ? [words.slice(0, cut).join(' '), words.slice(cut).join(' ')] : [small], S = two ? 100 : 74;
+      c.fillStyle = bg; c.fillRect(0, 0, w, h); c.fillStyle = ac; c.fillRect(0, h - S, w, S); c.save(); c.translate(w - 108, 122); ICONS[icon](c, fg, ac); c.restore();
+      big.split('|').forEach((s, k, a) => text(s, 30, a.length > 1 ? 74 + k * 82 : 118, a.length > 1 ? 74 : 92, fg, w - 236, 'left', 800)); rows.forEach((r, k) => text(r, 30, two ? h - 73 + k * 42 : h - 35, 36, bg, w - 60, 'left', 600)); }); },
     /** Покажчик напрямків: rows = [{ name, arrow: 'up'|'left'|'right' }] */
     guide: (road, rows) => board('g' + road + rows.map(r => r.name.uk + r.arrow).join(), 560, 74 + rows.length * 104, BLUE, '#fff', w => {
       c.fillStyle = '#fff'; c.beginPath(); c.roundRect(22, 16, 126, 54, 9); c.fill(); c.fillStyle = /^[МН]/.test(road) ? RED : BLUE; c.beginPath(); c.roundRect(26, 20, 118, 46, 6); c.fill(); text(road, 85, 45, 37, '#fff', 104);

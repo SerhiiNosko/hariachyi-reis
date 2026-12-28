@@ -22,7 +22,7 @@ import { drawFlower, drawCheck, profileSvg, stripSvg } from './figures.js';
 const HALL = { hw: 7.5, z0: -9, z1: 13 }, LANE = [-0.75, 1.9], WAIT = 4.76, OUT = -0.12, TRIAL = 1.05, ZE = -2.72;   // WAIT – кінець штаби перед першою кліттю, OUT – за правильною головою, ZE – де лягає кінець проби
 export function createProfileShop({ renderer, quality, uiRoot, audioCtx = null, bus }) {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 1, 0.05, 80), kit = createMaterials(quality), env = shedEnvironment(renderer); scene.environment = env.texture; scene.environmentIntensity = 0.7;
-  const shed = createShed(scene, kit, quality, { ...HALL, eave: 6, accent: 0x2b7a78, lane: LANE, props }), worker = createWorker(scene, kit), audio = createAudio(audioCtx, { room: 0.1 });
+  const shed = createShed(scene, kit, quality, { ...HALL, eave: 6, accent: 0x2b7a78, lane: LANE, props }), worker = createWorker(scene, kit, quality), audio = createAudio(audioCtx, { room: 0.1 });
   const base = normalizeJob({ material: 'st3' }), line = createLine(scene, kit, { ...base.spec, strips: CHOICE.strip });
   let job = null, flow = null, sel = null, res = null, tried = false, spoiled = 0, trials = 0, sent = false, finished = null, threaded = null, running = 0, runT = 0, onStep = null;
   const free = () => ({ strip: null, stands: null, over: null });

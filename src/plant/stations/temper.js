@@ -5,8 +5,9 @@ import { createBase, ease, clamp01 } from './base.js';
 import { TEMPER, UI, TEMPER_COLOURS, temperColour } from '../texts.js';
 import { L } from '../i18n.js';
 import { simulateHeatTreat } from '../sim.js';
+import { hardnessEdge, HARDNESS } from '../logic.js';
 import { partGeometry } from '../partmesh.js';
-import { btn, el } from '../ui.js';
+import { btn, el, num } from '../ui.js';
 
 const RT = 0.97;
 export function createTemper(ctx, place) {
@@ -24,17 +25,16 @@ export function createTemper(ctx, place) {
   let Tt = 300, hours = 1, ui = null, tl = null, T = 20, dy = 0, z = 1.0, shown = '';
   const setTray = v => { z = v; tray.position.set(0, RT, v); }; setTray(0.95); const setDoor = v => { dy = v; door.position.set(0, y0 + H / 2 + v * 0.7, 0.75); }; setDoor(0); tray.visible = false;
   const gauge = v => { const s = `${Math.round(v)}|${Tt}`; if (s === shown) return; shown = s; const w = 256, h = pc.canvas.height; pc.fillStyle = '#0e1513'; pc.fillRect(0, 0, w, h); pc.textAlign = 'center'; pc.fillStyle = '#ffb648'; pc.font = '700 68px "Helvetica Neue",Arial'; pc.fillText(`${Math.round(v)}°`, w / 2, 68); pc.fillStyle = '#7fd6a2'; pc.font = '500 36px "Helvetica Neue",Arial'; pc.fillText('SP ' + Tt, w / 2, 116); plate.material.map.needsUpdate = true; }; gauge(20);
-  const HIDE = ['ht.soft', 'ht.hard'];
   function finish(Ttemper) {
-    const q = ctx.params('quench') ?? { Taust: 850, soakMin: ctx.job().spec.section, medium: 'oil' }, res = simulateHeatTreat({ material: ctx.piece().material, d: ctx.job().spec.section, ...q, Ttemper, temperH: hours, target: { hrc: ctx.job().spec.hrc } });
+    const q = ctx.params('quench') ?? { Taust: 850, soakMin: ctx.job().spec.section, medium: 'oil' }, hrc = ctx.job().spec.hrc, res = hardnessEdge(simulateHeatTreat({ material: ctx.piece().material, d: ctx.job().spec.section, ...q, Ttemper, temperH: hours, target: { hrc } }), hrc);
     // твердість студент дізнається на твердомірі: тут показуємо решту зауважень
-    const inspect = ctx.job().ops.includes('inspect'), seen = inspect ? res.defects.filter(d => !HIDE.includes(d.key)) : res.defects, view = { ...res, defects: seen, quality: res.scrap ? 0 : Math.max(0, Math.round(100 - seen.reduce((a, d) => a + d.penalty, 0))) };
-    ctx.complete('temper', { Ttemper, temperH: hours }, res, { view, title: L(res.structure).replace(/^./, c => c.toUpperCase()), facts: inspect ? [] : [[TEMPER.hrc, `${Math.round(res.hrcSurface)} HRC`]], lead: inspect ? L(TEMPER.hidden) : '' });
+    const inspect = ctx.job().ops.includes('inspect'), seen = inspect ? res.defects.filter(d => !HARDNESS.includes(d.key)) : res.defects, view = { ...res, defects: seen, quality: res.scrap ? 0 : Math.max(0, Math.round(100 - seen.reduce((a, d) => a + d.penalty, 0))) };
+    ctx.complete('temper', { Ttemper, temperH: hours }, res, { view, pending: inspect && !res.scrap, title: L(res.structure).replace(/^./, c => c.toUpperCase()), facts: inspect ? [] : [[TEMPER.hrc, `${Math.round(res.hrcSurface)} HRC`]], lead: inspect ? L(TEMPER.hidden) : '' });
   }
   function go() {
     ui.lock(true); const c = temperColour(Tt); film.set(c[1]);
     tl = ctx.timeline([[0.6, u => { setDoor(ease(u)); }], [0.7, u => setTray(0.95 - 0.95 * ease(u))], [0.4, u => { setDoor(1 - ease(u)); if (u >= 1) ctx.audio.door(); }],
-      [2.4, u => { T = 20 + (Tt - 20) * ease(clamp01(u * 1.6)); gauge(T); ui.time.textContent = `${(hours * u).toFixed(1).replace('.', ',')} / ${String(hours).replace('.', ',')} ${L(UI.hour)}`; }],
+      [2.4, u => { T = 20 + (Tt - 20) * ease(clamp01(u * 1.6)); gauge(T); ui.time.textContent = `${num(hours * u, 1)} / ${num(hours, 1)} ${L(UI.hour)}`; }],
       [0.4, u => setDoor(ease(u))], [0.8, u => { setTray(0.95 * ease(u)); wit.material.color.copy(bare).lerp(film, 1); }], [0.7, u => { T = Tt + (Math.min(Tt, 240) - Tt) * u; }]], () => { tl = null; ctx.piece().T = 40; ui.wit.innerHTML = `<span class="pl-swatch" style="background:${c[1]}"></span>${L(c[2])}`; finish(Tt); });
   }
   return Object.assign(S, {

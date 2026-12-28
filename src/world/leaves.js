@@ -3,10 +3,14 @@ import * as THREE from 'three';
 import { rng } from './noise.js';
 
 /** Полотно → текстура: під прозорими точками лежить середній колір, тож країв із чорною облямівкою немає */
-function toTexture(cv, repeatX = false) {
+function toTexture(cv, repeatX = false) { return dataTexture(bleed(cv), cv.width, cv.height, repeatX); }
+function bleed(cv) {
   const w = cv.width, h = cv.height, d = cv.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data, out = new Uint8Array(w * h * 4), B = 64, bw = Math.ceil(w / B), bh = Math.ceil(h / B), sum = new Float32Array(bw * bh * 4); const all = [0, 0, 0, 0];
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4, a = d[i + 3]; if (a < 128) continue; const k = ((y / B | 0) * bw + (x / B | 0)) * 4; for (let c = 0; c < 3; c++) { sum[k + c] += d[i + c]; all[c] += d[i + c]; } sum[k + 3]++; all[3]++; }
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4, o = ((h - 1 - y) * w + x) * 4, a = d[i + 3], k = ((y / B | 0) * bw + (x / B | 0)) * 4, n = sum[k + 3]; for (let c = 0; c < 3; c++) out[o + c] = a > 40 ? d[i + c] : n > 30 ? sum[k + c] / n : all[c] / Math.max(1, all[3]); out[o + 3] = a; }
+  return out;
+}
+function dataTexture(out, w, h, repeatX) {
   const t = new THREE.DataTexture(out, w, h, THREE.RGBAFormat); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; if (repeatX) t.wrapS = THREE.RepeatWrapping; t.needsUpdate = true; return t;
 }
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d', { willReadFrequently: true })]; };
@@ -28,6 +32,24 @@ export function leafAtlas() {
   // хвоя: пучки голок на гілочках
   for (const k of [4, 5]) cell(k, () => { const M = k === 4 ? 44 : 26; layers(M, t => { const a = r(0, 6.28), d = r(0, k === 4 ? 165 : 190), x = Math.cos(a) * d, y = Math.sin(a) * d * 0.72, b = a + r(-0.6, 0.6), L = r(34, 62); twig(x, y, x + Math.cos(b) * L, y + Math.sin(b) * L, 2.2); for (let q = 0; q < 74; q++) { const f = R(), n = b + r(-1.25, 1.25), l = r(18, 34), px = x + Math.cos(b) * L * f, py = y + Math.sin(b) * L * f; c.strokeStyle = hsl(r(92, 118), r(22, 36), 11 + t * 15 + r(-3, 6)); c.lineWidth = r(1.1, 1.9); c.beginPath(); c.moveTo(px, py); c.lineTo(px + Math.cos(n) * l, py + Math.sin(n) * l); c.stroke(); } }); });
   return toTexture(cv);
+}
+/** Зимовий атлас того самого розкладу: замість листя – голе гілля з інеєм; хвоя (нижній ряд) – з літнього атласу leafs без змін. */
+export function bareAtlas(leafs) {
+  const [cv, c] = canvas(1024, 1024), R = rng(23), r = (a, b) => a + R() * (b - a), LIMIT = 236;
+  const cell = (k, fn) => { c.save(); c.beginPath(); c.rect((k % 2) * 512, (k >> 1) * 512, 512, 512); c.clip(); c.translate((k % 2) * 512 + 256, (k >> 1) * 512 + 256); fn(); c.restore(); };
+  c.lineCap = 'round'; c.lineJoin = 'round'; const frost = [];
+  /** Гілка з точки під кутом a: ламана з n колін, від кожного – бічні пагони; тонке вкрите інеєм більше */
+  function branch(x, y, a, L, w, deep, o) {
+    const n = deep > 1 ? 6 : 4, pts = [[x, y]]; for (let i = 0; i < n; i++) { a += r(-o.wave, o.wave) + (o.droop ? 0.10 * Math.sin(1.571 - a) : 0); x += Math.cos(a) * L / n; y += Math.sin(a) * L / n; if (Math.abs(x) > LIMIT || Math.abs(y) > LIMIT) break; pts.push([x, y]); if (deep > 0) for (const s of i % 2 ? [1] : [-1]) if (R() < o.fork) branch(x, y, a + s * r(o.open * 0.7, o.open * 1.3), L * r(0.38, 0.62) * (1 - 0.45 * i / n), w * 0.58, deep - 1, o); }
+    for (let i = 1; i < pts.length; i++) { const k = w * (1 - 0.55 * (i - 1) / n); c.strokeStyle = hsl(r(22, 34), r(9, 17), r(19, 31)); c.lineWidth = Math.max(1.7, k); c.beginPath(); c.moveTo(...pts[i - 1]); c.lineTo(...pts[i]); c.stroke(); frost.push([pts[i - 1], pts[i], k]); }
+  }
+  const rime = () => { for (const [p, q, k] of frost) { if (R() < (k > 4 ? 0.35 : 0.14)) continue; const d = k > 3 ? -k * 0.28 : 0; c.strokeStyle = hsl(r(205, 222), r(10, 20), r(74, 90)); c.lineWidth = Math.max(1.1, k * 0.46); c.beginPath(); c.moveTo(p[0], p[1] + d); c.lineTo(q[0], q[1] + d); c.stroke(); } frost.length = 0; };
+  const star = (n, L, w, deep, o) => { for (let i = 0; i < n; i++) branch(r(-26, 26), r(-26, 26), i / n * 6.283 + r(-0.25, 0.25), L * r(0.82, 1.1), w, deep, o); rime(); };
+  cell(0, () => star(6, 236, 6, 3, { wave: 0.34, open: 0.8, fork: 0.72 }));                                    // дуб, кущі: криві, густі
+  cell(1, () => star(6, 240, 5.4, 2, { wave: 0.24, open: 0.62, fork: 0.85 }));                                     // акація, ясен: рідші
+  cell(2, () => star(8, 234, 4.6, 2, { wave: 0.16, open: 0.42, fork: 0.85 }));                                       // тополя: прямі, гострий кут
+  cell(3, () => { for (let i = 0; i < 24; i++) branch(r(-205, 205), r(-232, -110), 1.571 + r(-0.35, 0.35), r(190, 370), 3.2, 1, { wave: 0.12, open: 0.38, fork: 0.7, droop: true }); rime(); });   // береза, верба: звислі
+  const top = bleed(cv), out = new Uint8Array(1024 * 1536 * 4); out.set(leafs.image.data.subarray(0, 1024 * 512 * 4)); out.set(top, 1024 * 512 * 4); return dataTexture(out, 1024, 1536);
 }
 /** 4 смужки трави, кожна 1024 × 512 px ≈ 1,3 × 0,65 м: 0 – зелена, 1 – сухий типчак, 2 – різнотрав'я з квітами, 3 – полин і високі стебла */
 export function grassAtlas() {

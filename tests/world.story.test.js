@@ -37,12 +37,12 @@ test('двір кузні: стелаж і стіл з\'являються ок�
 
 test('кав\'ярня одна, у Ковалівці', () => { const k = labels.filter(l => l.str === 'КАВА'); assert.equal(k.length, 1); const q = R.nearestRing(k[0].x, k[0].z); assert.ok(Math.abs(R.wrapD(q.s, R.zones.find(z => z.cafe).s)) < 160); });
 
-test('прапори: 25–40, у кожному місті й селі, поза дорогою; за містом у кадрі не більше двох', () => {
-  const by = k => flags.filter(f => f.kind === k); console.log(['entry', 'home', 'school', 'campus', 'yard', 'bridge'].map(k => `${k} ${by(k).length}`).join(', '), 'разом', flags.length);
-  assert.ok(flags.length >= 25 && flags.length <= 40, String(flags.length)); assert.equal(by('entry').length, 10); assert.equal(by('home').length, 8); assert.equal(by('school').length, 3); assert.equal(by('bridge').length, 2);
-  for (const f of flags) { const q = R.nearestRing(f.x, f.z, 400); if (q) assert.ok(q.dist > (f.kind === 'bridge' ? 7.4 : 9), `${f.kind} на дорозі: ${q.dist}`); }
-  for (const l of labels.filter(l => l.str === 'ШКОЛА')) { const d = R.nearestRing(l.x, l.z).dist; assert.ok(d > 14 && d < 45, `вивіска школи за ${d.toFixed(1)} м від осі`); }
-  const open = flags.map(f => { const { s, dist } = R.nearestRing(f.x, f.z, 400) ?? { s: 0, dist: 1e9 }; return { ...f, s, dist }; }).filter(f => f.dist < 60); for (let s = 0; s < R.L; s += 50) if (!R.zones.some(z => z.kind === 'town' && Math.abs(R.wrapD(s, z.s)) < z.half + 400)) assert.ok(open.filter(f => { const d = R.wrapD(f.s, s); return d > 0 && d < 400; }).length <= 2, `s ${s}`);
+test('прапорів мало: по одному на в’їзді в місто й у селі, один в університеті; з однієї точки дороги видно не більше двох', () => {
+  const by = k => flags.filter(f => f.kind === k), town = R.zones.filter(z => z.kind === 'town'); console.log(['entry', 'school', 'campus'].map(k => `${k} ${by(k).length}`).join(', '), 'разом', flags.length, '+ майдан');
+  assert.equal(by('entry').length, town.filter(z => !z.village).length); assert.equal(by('school').length, town.filter(z => z.village).length); assert.equal(by('campus').length, 1); assert.equal(flags.length, by('entry').length + by('school').length + 1);
+  for (const f of flags) { const q = R.nearestRing(f.x, f.z, 400); if (q) assert.ok(q.dist > 9, `${f.kind} на дорозі: ${q.dist}`); }
+  assert.equal(labels.filter(l => l.str === 'ШКОЛА').length, town.length); for (const l of labels.filter(l => l.str === 'ШКОЛА')) { const d = R.nearestRing(l.x, l.z).dist; assert.ok(d > 14 && d < 45, `вивіска школи за ${d.toFixed(1)} м від осі`); }
+  const all = [...flags, ...R.plazas.map(p => p.world(0, p.flag.y))], o = {}; for (let s = 0; s < R.L; s += 25) { R.at(s, 0, o); const n = all.filter(f => Math.hypot(f.x - o.x, f.z - o.z) < 500).length; assert.ok(n <= 2, `s ${s}: ${n}`); }
 });
 
 test('прапор: 2 : 3, один набір екземплярів, видно з дороги, а не з ребра', () => {

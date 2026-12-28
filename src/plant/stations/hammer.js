@@ -56,7 +56,7 @@ export function createHammer(ctx, place) {
     if (!ui) return; const q = p(), s = spec(), k = clamp01((q.h - s.h) / (q.h0 - s.h)); ui.sw.innerHTML = `<span class="pl-swatch" style="background:${glowCss(q.T)}"></span>${L(glowName(q.T))}`;
     ui.h.innerHTML = `${num(q.h, 1)}<i style="font-style:normal;font-size:14px;font-weight:400;color:var(--ink2)"> ${L(UI.mm)}</i>`; ui.bar.style.width = 100 * (1 - k) + '%'; ui.n.textContent = q.blows; ui.w.textContent = q.heats; ui.e.textContent = num(Math.log(q.h0 / q.h), 2);
   }
-  function done() { if (!on || fall) return; on = false; charging = false; lockBlows(true); ui.reheat.disabled = ui.done.disabled = true; const v = hammerVerdict(p(), spec()); ctx.complete('hammer', { blows: p().blows, heats: p().heats, h: p().h }, v, { title: `${L(UI.height)} ${num(v.h, 1)} ${L(UI.mm)}`, facts: [[HAMMER.blows, v.blows], [HAMMER.heats, v.heats], [HAMMER.strain, num(Math.log(p().h0 / p().h), 2)]], again: v.defects.some(d => d.key === 'tooTall') ? { text: HAMMER.reheat, fn: () => ctx.reheat() } : null }); }
+  function done() { if (!on || fall) return; on = false; charging = false; ui.foot.hidden = true; const v = hammerVerdict(p(), spec()); ctx.complete('hammer', { blows: p().blows, heats: p().heats, h: p().h }, v, { title: `${L(UI.height)} ${num(v.h, 1)} ${L(UI.mm)}`, facts: [[HAMMER.blows, v.blows], [HAMMER.heats, v.heats], [HAMMER.strain, num(Math.log(p().h0 / p().h), 2)]], again: v.defects.some(d => d.key === 'tooTall') ? { text: HAMMER.reheat, fn: () => ctx.reheat() } : null }); }
   S.hotK = 0.62;                             // бойки поруч: світло від металу не має їх засліплювати
   S.aside = true;                            // великий план: під час розбору деталь стає між розбором і пультом
   return Object.assign(S, {
@@ -67,7 +67,7 @@ export function createHammer(ctx, place) {
       const warn = el('p', 'pl-warn', ''); warn.setAttribute('role', 'status'); const st = el('div', 'pl-blows'), bl = BLOWS.map(([k, e]) => btn(L(HAMMER[k]), () => begin(e), 'hot')), re = btn(L(HAMMER.reheat), () => ctx.reheat()), dn = btn(L(HAMMER.done), done), row = el('div', 'pl-row'); row.append(re, dn);
       st.append(...bl);
       // удар – унизу, де на інших станціях головна кнопка
-      foot.append(warn, row, st); ui = { h: body.querySelector('output'), bar: body.querySelector('.pl-meter i'), sw: dd[0], n: dd[1], w: dd[2], e: dd[3], warn, blows: bl, reheat: re, done: dn }; note = null; advise(); refresh(); document.activeElement?.blur?.();
+      foot.append(warn, row, st); ui = { h: body.querySelector('output'), bar: body.querySelector('.pl-meter i'), sw: dd[0], n: dd[1], w: dd[2], e: dd[3], warn, blows: bl, reheat: re, foot }; note = null; advise(); refresh(); document.activeElement?.blur?.();
     },
     close() { on = false; charging = false; ui = null; if (billet.mesh.visible && !ctx.flowDone('hammer')) ctx.setHeld(true); billet.mesh.visible = false; wipe(); ctx.fx.ledge(null); ctx.worker.aim(null); ctx.worker.setCarry(ctx.held()); },
     busy: () => !!fall,

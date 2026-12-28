@@ -1,7 +1,6 @@
 // Державні прапори вздовж дороги: щогли йдуть у спільний реквізит, полотна – один набір екземплярів (одна команда малювання).
 // Синє вгорі, жовте внизу, 2 : 3, #0057B7 і #FFD700. Полотно тягнеться за вітром і трохи розвернуте до водія.
 import * as THREE from 'three';
-import { YARD, SPUR } from './roads.js';
 import { U, worldMat } from './shared.js';
 
 const zinc = { rough: 0.4, metal: 0.5 }, gold = { rough: 0.3, metal: 0.8 }, wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -11,8 +10,8 @@ export function flagTurn(road, wind = U.uWind.value) {
   return a + Math.max(-0.6, Math.min(0.6, d));
 }
 
-/** Розставити щогли. homes і houses – садиби й міські будинки з settlement.js. Повертає [{ x, y, z, h, size, kind }], y – верх полотна, size – його висота, м */
-export function placeFlags(ctx, { homes = [], houses = [] } = {}, taken = []) {
+/** Розставити щогли. houses і schools – міські будинки й сільські школи з settlement.js. Повертає [{ x, y, z, h, size, kind }], y – верх полотна, size – його висота, м */
+export function placeFlags(ctx, { houses = [], schools = [] } = {}, taken = []) {
   const { roads, terrain, props, colliders, signs, atlas } = ctx, { L } = roads, flags = [], o = {}, F = atlas.face;
   const clear = (x, z, own) => { const q = roads.nearestRing(x, z, 40); if (q && q.dist < 8.4) return false; for (const f of roads.branches) { const { u, b } = roads.local(f, x, z); if (b > -4 && b < f.len + 2 && Math.abs(u) < 8) return false; } return taken.every(t => (own && t.x === own.x && t.z === own.z) || (t.x - x) ** 2 + (t.z - z) ** 2 > (t.r + 0.6) ** 2); };
   /** Точка з пікетом: nearestRing повертає ще й власні x, z – точку осі, тож беремо лише потрібне */
@@ -24,21 +23,22 @@ export function placeFlags(ctx, { homes = [], houses = [] } = {}, taken = []) {
   }
   const beside = (kind, s0, dir, H, size) => { for (let k = 0; k < 24; k++) { const s = s0 + dir * (k >> 2) * 7, lat = dir * (10.6 + (k % 4) * 1.1), p = roads.at(s, lat, o); if (roads.bridgeAt(s) || !clear(p.x, p.z)) continue; pole(kind, p.x, p.z, p.h, H, size); return true; } return false; };
 
+  /** Вивіска школи й, де треба, щогла біля ґанку */
+  const school = (q, mast) => {
+    const c = Math.cos(q.a), s = Math.sin(q.a), P = (u, v) => [q.x + c * u + s * v, q.z - s * u + c * v], [x, z] = P(7.6, q.d / 2 + 3.4), [sv, sy] = q.sign ?? [q.d / 2 + 0.35, 3.55]; if (!clear(x, z, q)) return false;
+    if (mast) pole('school', x, z, roads.at(ring(x, z).s, 0, o).h, 8, 1.6);
+    const [a, e] = P(0, sv), y = q.y + sy; signs.add(F.label('ШКОЛА', '#1f4e79', '#ffffff'), a, y, e, q.a, 3.4); props.at(a, e).push(a, y, e, q.a).box(0, -0.6, -0.16, 3.6, 1.2, 0.26, '#dfe3e4', { rough: 0.7 }).pop(); return true;
+  };
+  // Прапорів мало: в'їзд у місто, школа в селі, університет, майдан (square.js). З однієї точки дороги видно не більше двох
   for (const z of roads.zones) if (z.kind === 'town') {
-    for (const dir of [1, -1]) beside('entry', z.s - dir * (z.half - 9), dir, 8, 1.7);
-    if (z.village) {                                       // чотири подвір'я, по два з боку, рознесені вздовж вулиці
-      for (const side of [1, -1]) {
-        const row = homes.map(q => { const c = Math.cos(q.a), w = Math.sin(q.a), x = q.x - 9.7 * c + 7 * w, z1 = q.z + 9.7 * w + 7 * c; return ring(x, z1); }).filter(q => q.dist > 10 && q.dist < 17 && q.lat * side > 0 && Math.abs(roads.wrapD(q.s, z.s)) < z.half - 40 && clear(q.x, q.z)).sort((p, q) => roads.wrapD(p.s, q.s));
-        for (const k of [0.25, 0.75]) { const q = row[Math.floor(row.length * k)]; if (q) pole('home', q.x, q.z, roads.at(q.s, 0, o).h, 5.6, 1.1); }
-      }
-    } else {                                               // школа в кожному місті: найближчий до середини будинок першого ряду
+    if (z.village) { const q = schools.find(t => t.zone === z); if (q) school(q, true); else beside('village', z.s, 1, 8, 1.6); }
+    else {                                                 // школа в кожному місті: найближчий до середини будинок першого ряду, лише вивіска
+      beside('entry', z.s - (z.half - 9), 1, 8, 1.7);
       const row = houses.map(q => ({ ...q, ...ring(q.x, q.z) })).filter(q => q.dist < 50 && ring(q.x + Math.sin(q.a) * q.d / 2, q.z + Math.cos(q.a) * q.d / 2).dist < q.dist - q.d / 2 + 1.5 && !roads.plazas.some(t => Math.abs(roads.wrapD(q.s, t.s)) < t.half + 60) && Math.abs(roads.wrapD(q.s, z.s)) < z.half - 60).sort((p, q) => Math.abs(roads.wrapD(p.s, z.s)) - Math.abs(roads.wrapD(q.s, z.s)));
-      for (const q of row) { const c = Math.cos(q.a), s = Math.sin(q.a), P = (u, v) => [q.x + c * u + s * v, q.z - s * u + c * v], [x, zz] = P(7.6, q.d / 2 + 3.4), [sv, sy] = q.sign ?? [q.d / 2 + 0.35, 3.55]; if (!clear(x, zz, q)) continue; pole('school', x, zz, roads.at(q.s, 0, o).h, 8, 1.6); const [a, e] = P(0, sv), y = q.y + sy; signs.add(F.label('ШКОЛА', '#1f4e79', '#ffffff'), a, y, e, q.a, 3.4); props.at(a, e).push(a, y, e, q.a).box(0, -0.6, -0.16, 3.6, 1.2, 0.26, '#dfe3e4', { rough: 0.7 }).pop(); break; }
+      for (const q of row) if (school(q, false)) break;
     }
   }
-  for (const f of roads.sites) if (f.campus) { const m = roads.map.places.find(p => p.campus); if (m) { const h = Math.atan2(m.at[0] - m.face[0], m.at[1] - m.face[1]), c = Math.cos(h), s = Math.sin(h); for (const e of [-1, 1]) { const u = e * 15, v = -17, x = m.at[0] + c * u + s * v, z = m.at[1] - s * u + c * v; pole('campus', x, z, h, 8, 1.6); } } }
-    else { const w = f.world(19.4, SPUR + 2.6); if (YARD.u1 > 20) pole('yard', w.x, w.z, f.heading, 11, 2, f.y); }
-  for (const b of roads.bridges) if (b.big && b === roads.bridges.find(q => q.big)) for (const e of [-1, 1]) { const p = roads.at(b.s, e * 7.52, o); pole('bridge', p.x, p.z, p.h, 7.5, 1.6, b.y); }
+  for (const f of roads.sites) if (f.campus) { const m = roads.map.places.find(p => p.campus); if (m) { const h = Math.atan2(m.at[0] - m.face[0], m.at[1] - m.face[1]), c = Math.cos(h), s = Math.sin(h); const u = 15, v = -17, x = m.at[0] + c * u + s * v, z = m.at[1] - s * u + c * v; pole('campus', x, z, h, 8, 1.6); } }
   return flags;
 }
 

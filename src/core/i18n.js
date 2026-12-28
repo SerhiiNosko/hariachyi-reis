@@ -46,6 +46,7 @@ export const TX = {
   c_go: X('Тримай {↑}, щоб рушити', 'Hold {↑} to move off', '{↑} halten zum Anfahren'), c_steer: X('Кермо – {←} і {→}. Їдь за жовтою лінією на карті', 'Steer with {←} and {→}. Follow the yellow line on the map', 'Lenken mit {←} und {→}. Der gelben Linie auf der Karte folgen'),
   c_dock: X('Заїдь у жовту зону й зупинись: гальмо – {↓}', 'Drive into the yellow zone and stop: brake with {↓}', 'In die gelbe Zone fahren und anhalten: Bremse {↓}'), c_act: X('Натисни жовту кнопку мишкою', 'Click the yellow button', 'Klicke auf den gelben Knopf'),
   c_right: X('Далі праворуч, на трасу: {→}', 'Turn right onto the highway: {→}', 'Jetzt rechts auf die Straße: {→}'), c_left: X('Далі ліворуч, на трасу: {←}', 'Turn left onto the highway: {←}', 'Jetzt links auf die Straße: {←}'),
+  tour: X('Просто покататися', 'Just drive', 'Einfach fahren'), tourHint: X('Без замовлення, часу й штрафів', 'No job, no clock, no fines', 'Ohne Auftrag, Zeitdruck und Bußgeld'),
   swapJob: X('Кинути поточний рейс?', 'Drop the current trip?', 'Aktuelle Fahrt abbrechen?'),
   c_road: X('Тепер на трасу. Знак біля спідометра – обмеження, на червоне стій', 'Now to the highway. The sign by the speedometer is the limit; stop at red', 'Jetzt auf die Straße. Das Schild am Tacho zeigt das Limit; bei Rot halten'),
   album: X('Побачене в дорозі', 'Seen on the road', 'Unterwegs gesehen'), albumHint: X('Проїдь повз, щоб відкрити', 'Drive past to unlock', 'Vorbeifahren zum Freischalten'),

@@ -13,7 +13,7 @@ import { btn, el, num } from '../ui.js';
 
 const SPEED = 20;                       // у стільки разів прискорено час у печі
 export function createFurnace(ctx, place) {
-  const S = createBase(ctx, { op: 'heat', ...place, hw: 1.5, hd: 1.25, stand: [-0.42, 1.62], cam: { pos: [0.95, 1.78, 3.05], at: [-0.02, 1.13, 0.6], fov: 40 } }), g = S.group;
+  const S = createBase(ctx, { op: 'heat', ...place, hw: 1.5, hd: 1.25, stand: [-0.42, 2.36], cam: { pos: [0.95, 1.78, 3.05], at: [-0.02, 1.13, 0.6], fov: 40 } }), g = S.group;
   const W = 0.92, H = 0.62, y0 = 0.92, door = new THREE.Group(); g.add(door);
   // модель (dev/plant_models/furnace.py): кожух, шамотна камера, заслінка. Цегла камери світиться своїм кольором, тож шви лишаються темнішими
   const bricks = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, emissive: 0xff5a10 });
@@ -40,11 +40,11 @@ export function createFurnace(ctx, place) {
     ui.sw.innerHTML = `<span class="pl-swatch" style="background:${glowCss(T)}"></span>${L(glowName(T))}`; ui.tm.textContent = `${Math.floor(time / 60)}:${String(Math.floor(time % 60)).padStart(2, '0')}`; ui.est.hidden = !q; ui.go.textContent = L(q ? HEAT.out : HEAT.start); ui.go.disabled = mode === 'move';
   }
   function load() { mode = 'move'; est = pyro = null; drawGauge(); refresh(); ctx.audio.door(); ctx.setHeld(false); metal.shape(p().d, p().h, ctx.barrel(), p().d0, p().h0); metal.setPits(p().pits); metal.setCrack(p().cracked); metal.setScale(crust = p().skin ? 1 : 0); billet.visible = true; ctx.worker.setCarry(true); time = 0; hist = [{ x: 0, y: p().T }];
-    tl = ctx.timeline([[0.9, u => { billet.position.set(0, y0 + 0.012, 1.35 - 0.85 * ease(u)); }]], () => { tl = null; mode = 'in'; S.cam = close; ctx.worker.setCarry(false); ctx.audio.roar(); refresh(); }); }
-  function out() { S.cam = wide; mode = 'move'; refresh(); ctx.worker.setCarry(true); finishHeat(p()); tl = ctx.timeline([[0.8, u => { billet.position.z = 0.5 + 0.85 * ease(u); }]], () => { tl = null; mode = 'idle'; billet.visible = false; ctx.setHeld(true); const v = heatVerdict(p(), ctx.forging()); v.curve = hist; pyro = v.T; drawGauge(); ctx.audio.click(); result(v); }); }
+    tl = ctx.timeline([[1.15, u => { billet.position.set(0, y0 + 0.012, 1.35 - 0.85 * ease(u)); }]], () => { tl = null; mode = 'in'; S.cam = close; ctx.worker.setCarry(false); ctx.audio.roar(); refresh(); }); }
+  function out() { S.cam = wide; mode = 'move'; refresh(); ctx.worker.setCarry(true); finishHeat(p()); tl = ctx.timeline([[0.45, () => {}], [1.05, u => { billet.position.z = 0.5 + 0.85 * ease(u); }]], () => { tl = null; mode = 'idle'; billet.visible = false; ctx.setHeld(true); const v = heatVerdict(p(), ctx.forging()); v.curve = hist; pyro = v.T; drawGauge(); ctx.audio.click(); result(v); }); }
   function result(v) {
     const f = MATERIALS[p().material].forge, fig = ctx.ui.figure(HEAT.curve); ui.body.append(fig); const tE = hist.at(-1).x; lineChart(fig.canvas, { h: 180, x: [0, Math.max(1, tE)], y: [0, 1400], bands: [{ lo: f.Tmin, hi: f.Tmax, label: HEAT.range }], series: [{ color: HOT, data: hist }], xFmt: x => num(x, tE < 3 ? 1 : 0), tipX: x => `${num(x, 1)} ${L(UI.min)}`, yFmt: y => Math.round(y) + ' °C' });
-    ui.go.hidden = true; const cold = v.T < f.Tmin && !v.scrap, low = v.defects.some(d => d.key === 'lowHeat');
+    ui.go.hidden = true; const cold = v.T < f.Tmin && !v.scrap, low = v.defects.some(d => d.key.startsWith('lowHeat'));
     ctx.complete('heat', { Tf, timeS: Math.round(time), guess: est }, v, { title: L(fill(HEAT.result, { T: v.T })), facts: est == null ? [] : [[HEAT.guess, `${est} °C`], [HEAT.miss, `${Math.abs(est - v.T)} °C`]], again: cold || low ? { text: HEAT.back, fn: () => { ctx.reopen('heat'); load(); }, pass: low } : null });
   }
   return Object.assign(S, {

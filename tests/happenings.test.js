@@ -19,3 +19,7 @@ test('дощ: що раніше натягнув тент, то більша п�
 test('жодна подія не забирає грошей, і старе збереження з відліком часу читається', () => {
   assert.ok(Object.values(EFFECT).every(k => k > 0)); assert.deepEqual(closeLeg(null, { loose: -0.05, rust: -0.1, window: 0.06 }), { loose: 0, dry: 0 }); assert.deepEqual(closeLeg(null, null), { loose: 0, dry: 0 });
 });
+test('третина перегонів до клієнта без пригод, решта – порівну дощ і ремінь; узимку дощу немає', () => {
+  const n = 600, k = o => Array.from({ length: n }, (_, s) => planLeg(s, 'toCustomer', o)[0]?.id ?? 'тихо'), of = (l, id) => l.filter(q => q === id).length / n, a = k({}), w = k({ snow: true });
+  assert.ok(Math.abs(of(a, 'тихо') - 0.35) < 0.08); assert.ok(of(a, 'rain') > 0.25 && of(a, 'loose') > 0.2); assert.equal(of(w, 'rain'), 0); assert.ok(of(w, 'loose') > 0.5);
+});

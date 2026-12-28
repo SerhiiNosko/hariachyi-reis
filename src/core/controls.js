@@ -47,7 +47,7 @@ export function turnAhead(points, index, reach = 55, span = 16, angle = 0.5) {
   return 0;
 }
 /** Година, з якої починається рейс: щоразу інша, перший – зранку. За рейс минає близько шести ігрових годин */
-export const START_HOURS = [9.5, 15.5, 5.6, 12.5, 18.4];
+export const START_HOURS = [9.5, 6, 19, 6.8, 5.6];
 export const startHour = trips => START_HOURS[trips % START_HOURS.length];
 /** Короткі поради на завантаженні */
 export const TIPS = [

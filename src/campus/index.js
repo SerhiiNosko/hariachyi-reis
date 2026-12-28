@@ -32,10 +32,10 @@ export function createCampus({ renderer, quality, uiRoot, audioCtx = null, bus }
     const sun = new THREE.DirectionalLight(0xffedcf, quality.shadows ? 3.6 : 0.7), sky = new THREE.HemisphereLight(0xe6eef6, 0x8d6f50, 0.75), glow = new THREE.PointLight(0xe4ecff, 2.2, 7, 1.8), dir = new THREE.Vector3(0.66, -0.66, -0.28).normalize(); glow.position.set(1.5, 2.3, 1.3);
     sun.position.copy(dir).multiplyScalar(-13).add(tmp.set(-1, 1, 5)); sun.target.position.set(-1, 1, 5); if (quality.shadows) { sun.castShadow = true; sun.shadow.mapSize.setScalar(quality.shadowMap); Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 7, bottom: -7, near: 1, far: 28 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.025; sun.shadow.radius = 2.5; }
     const patches = quality.shadows ? [] : [hall, lab].map(r => { const m = sunPatches(r, dir); r.group.add(m); return m; }); scene.add(hall.group, lab.group, sun, sun.target, sky, glow); lab.group.visible = false;
-    return { kit, env, hall, lab, lights: [sun, sky, glow], patches, screen: createScreen(hall.screen.canvas), monitor: createMonitor(lab.group, kit, [0.86, 1.5, -0.12], -0.38), head: createPerson(lab.group, kit, LAB_HEAD), teacher: null, teacherLook: -1, rig: null, kind: null };
+    return { kit, env, hall, lab, lights: [sun, sky, glow], patches, screen: createScreen(hall.screen.canvas), monitor: createMonitor(lab.group, kit, [0.86, 1.5, -0.12], -0.38), head: createPerson(lab.group, kit, LAB_HEAD, { quality }), teacher: null, teacherLook: -1, rig: null, kind: null };
   }
   function cast() {                                          // викладач і стенд цього курсу
-    const lk = LOOK[course.id] ?? 0; if (R.teacherLook !== lk) { R.teacher?.dispose(); R.teacher = createPerson(R.hall.group, R.kit, lk, { stick: true }); R.teacherLook = lk; }
+    const lk = LOOK[course.id] ?? 0; if (R.teacherLook !== lk) { R.teacher?.dispose(); R.teacher = createPerson(R.hall.group, R.kit, lk, { stick: true, quality }); R.teacherLook = lk; }
     if (R.kind !== course.lab.kind) { R.rig?.dispose(); R.rig = RIGS[course.lab.kind]?.(R.lab.group, R.kit, { ...d.setup, start: d.start }) ?? null; R.kind = course.lab.kind; }
   }
   const room = lab => { R.hall.group.visible = !lab; R.lab.group.visible = lab; };

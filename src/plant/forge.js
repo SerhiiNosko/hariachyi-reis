@@ -23,7 +23,7 @@ const TRANSFER = 5;       // с: стільки перенесення вже з
 export function createForge({ renderer, quality, uiRoot, audioCtx = null, bus }) {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 1, 0.05, 80), kit = createMaterials(quality);
   const env = createEnvironment(renderer); scene.environment = env.texture; scene.environmentIntensity = 0.55;
-  const hall = createHall(scene, kit, quality), worker = createWorker(scene, kit), fx = createFx(scene, quality), audio = createAudio(audioCtx);
+  const hall = createHall(scene, kit, quality), worker = createWorker(scene, kit, quality), fx = createFx(scene, quality), audio = createAudio(audioCtx);
   const hot = new THREE.PointLight(0xff8a3a, 0, 9, 1.7); scene.add(hot);
   const carried = createBillet(kit), held = carried.mesh; held.visible = false; scene.add(held);
   // власні моделі: розпаковуються у фоні, поки гравець читає креслення
@@ -37,8 +37,8 @@ export function createForge({ renderer, quality, uiRoot, audioCtx = null, bus })
     scene, kit, quality, fx, audio, worker, timeline, loadModel,
     job: () => job, piece: () => piece, active: () => shell.active?.op ?? null, near: () => shell.near?.op ?? null, held: () => held.visible,
     steps: () => flow.steps, result: op => flow.result(op), params: op => flow.params(op), flowDone: op => !!flow.result(op),
-    /** Креслення поковки, якщо далі (або вже) молот: за ним піч судить, чи вистачить тепла */
-    forging: () => (job.ops.includes('hammer') ? job.spec : null),
+    /** Креслення поковки, якщо далі (або вже) молот чи прес: за ним піч судить, чи вистачить тепла */
+    forging: () => (job.ops.includes('hammer') ? job.spec : job.ops.includes('die') ? { ...job.spec, die: true } : null),
     paused: () => ui.docOpen || ui.reviewOpen, shake: a => shell.shake(a),
     /** Бочкоподібність для вигляду: як у «Слободі», тертя × ступінь деформації */
     barrel(h = piece.h) { return h >= piece.h0 ? 0 : Math.min(0.24, muAt(MATERIALS[piece.material], Math.max(piece.T, 900)) * Math.log(piece.h0 / h) * 0.45); },
@@ -68,13 +68,13 @@ export function createForge({ renderer, quality, uiRoot, audioCtx = null, bus })
     if (op === 'heat' && !res.scrap) { afterHeat = { T: piece.T, Tpeak: piece.Tpeak, heats: 1, scaleLoss: piece.scaleLoss, skin: true, Tsim: piece.T }; piece.Tsim = piece.T; carryTime = 0; }
     bus?.emit('plant:op', { jobId: job.id, op, params, res }); ui.setRoute(flow.steps, flow.index); audio.stamp();
     const forming = op === 'hammer' || op === 'die', b = [];
-    const accept = main => btn(L(res.scrap ? UI.leave : UI.accept), () => { flow.accept(); leaveStation(true); ui.setRoute(flow.steps, flow.index); save(); next(); }, main ? 'main' : '');
+    const accept = (main, text = UI.accept) => btn(L(res.scrap ? UI.leave : text), () => { flow.accept(); leaveStation(true); ui.setRoute(flow.steps, flow.index); save(); next(); }, main ? 'main' : '');
     const retry = main => btn(L(forming || res.scrap ? UI.retryNew : UI.retry), () => { spoil(forming || res.scrap || op === 'heat' ? 1 : 0); ui.closeReview(); if (op === 'heat' || forming) freshPiece(forming); const s = flow.steps[flow.index]; s.res = null; s.status = 'wait'; ui.setRoute(flow.steps, flow.index); shell.active.open(); }, main ? 'main' : '');
-    if (o.redo) { b.push(btn(o.redo.text, () => redo(o.redo.op, o.redo.fresh), 'main')); if (!view.scrap) b.push(accept(false)); }
+    if (o.redo) { b.push(btn(o.redo.text, () => redo(o.redo.op, o.redo.fresh), 'main')); if (!view.scrap) b.push(accept(false, UI.leave)); }
     else if (o.again) { b.push(btn(L(o.again.text), o.again.fn, 'main')); if (!reheated) b.push(o.again.pass ? accept(false) : retry(false)); }
     else if (res.scrap) { b.push(retry(true)); if (forming) b.push(btn(L(UI.backHeat), () => redo('heat'))); if (op !== 'heat') b.push(accept(false)); }
     else { b.push(accept(true)); if (!o.noRetry) b.push(retry(false)); }
-    ui.review({ title: o.title, res: view, facts: o.facts, lead: o.redo?.fresh ? L(fill(DROP.free, { n: spoiled + 2 })) : o.lead, stamp: o.stamp, buttons: b });
+    ui.review({ title: o.title, res: view, facts: o.facts, pending: o.pending, lead: o.redo?.fresh ? L(fill(DROP.free, { n: spoiled + 2 })) : o.lead, stamp: o.stamp, buttons: b });
   }
   const spoil = n => { spoiled += n; };
   /** Повернутися до операції op. fresh – узяти наступну пробну заготовку з партії (далі рахуємо її в attempts) */

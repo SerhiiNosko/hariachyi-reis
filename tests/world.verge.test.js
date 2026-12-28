@@ -6,13 +6,18 @@ import { createColliders } from '../src/world/colliders.js';
 import { Props } from '../src/world/props.js';
 import { BOARD_GAP, CLEAR, furnishVerge } from '../src/world/verge.js';
 import { TRACK } from '../src/world/fields.js';
+import { FACTS, JOKES, boardFace } from '../src/world/signs.js';
 const { roads: R, terrain } = createLayout('east'), land = landUse(R), inTown = s => R.zones.some(z => z.kind === 'town' && Math.abs(R.wrapD(s, z.s)) < z.half);
 const furnish = (low = false) => { const base = createColliders(), all = [], colliders = { ...base, add: (...a) => { all.push(a); return base.add(...a); } }, faces = []; const out = furnishVerge({ roads: R, terrain, land, colliders, props: new Props(), signs: { add: (r, ...a) => faces.push(r) }, atlas: { face: { billboard: i => i } } }, [], low); return { ...out, all, faces }; };
 
-test('щити: не частіше ніж один на 900 м, поза містом, двобічні, на low удвічі рідше', () => {
-  const { boards, faces } = furnish(), low = furnish(true); assert.ok(boards.length >= 6); assert.ok(BOARD_GAP >= 900); assert.equal(faces.length, 2 * boards.length); assert.equal(new Set(faces).size, faces.length);
-  boards.forEach((b, i) => { const n = boards[(i + 1) % boards.length]; assert.ok(Math.abs(R.wrapD(n.s, b.s)) >= 899, `щити ${b.s} і ${n.s}`); assert.ok(!inTown(b.s) && !R.bridgeAt(b.s)); assert.ok(b.lat - b.half > CLEAR); });
+test('щити: не частіше ніж один на 700 м, поза містом, двобічні, на low удвічі рідше', () => {
+  const { boards, faces } = furnish(), low = furnish(true); assert.ok(boards.length >= 6); assert.ok(BOARD_GAP >= 700); assert.ok(boards.length <= 12, String(boards.length)); assert.equal(faces.length, 2 * boards.length);
+  boards.forEach((b, i) => { const n = boards[(i + 1) % boards.length]; assert.ok(Math.abs(R.wrapD(n.s, b.s)) >= 699, `щити ${b.s} і ${n.s}`); assert.ok(!inTown(b.s) && !R.bridgeAt(b.s)); assert.ok(b.lat - b.half > CLEAR); });
   assert.ok(low.boards.length < boards.length && low.boards.length > 0); assert.equal(low.heaps.length, 0);
+});
+test('щити: жарт і факт чергуються, за рейс в один бік жоден напис не повторюється, на двох боках щита – різне', () => {
+  const { boards, faces } = furnish(); for (const side of [0, 1]) { const run = faces.filter((_, i) => i % 2 === side); assert.equal(run.length, boards.length); assert.equal(new Set(run).size, run.length); run.forEach((f, i) => { if (i) assert.notEqual(f < JOKES, run[i - 1] < JOKES, `два однакові за видом щити поспіль: ${i}`); }); }
+  boards.forEach((_, i) => assert.notEqual(faces[2 * i], faces[2 * i + 1])); assert.ok(faces.every(f => f < JOKES + FACTS)); assert.equal(boardFace(0, 1) < JOKES, true);
 });
 test('узбіччя: жодна перешкода не ближче ніж 7 м до осі дороги', () => {
   const { all } = furnish(); assert.ok(all.length > 10);
@@ -36,6 +41,6 @@ test('атлас знаків: усі знаки, вказівники й щит
   try {
     const [{ createSignAtlas, SignMesh }, { buildRoadside }, { buildSettlements }, { buildSites }, { placeWayside }, { createCity }, { Decals, Wires }] = await Promise.all(['signs', 'roadside', 'settlement', 'sites', 'wayside', 'city', 'effects'].map(f => import(`../src/world/${f}.js`)));
     const ctx = { roads: R, terrain, land, colliders: createColliders(), props: new Props(), decals: new Decals(), wires: new Wires(), signs: new SignMesh(), atlas: createSignAtlas(), lamps: [], pools: [], heads: [], smoke: [], fires: [], city: createCity() };
-    Object.assign(ctx, buildRoadside(ctx)); const towns = buildSettlements(ctx); buildSites(ctx); furnishVerge(ctx, towns.taken); placeWayside(ctx, towns.taken, towns.garden); for (let i = 0; i < 8; i++) ctx.atlas.face.billboard(i);
+    Object.assign(ctx, buildRoadside(ctx)); const towns = buildSettlements(ctx); buildSites(ctx); furnishVerge(ctx, towns.taken); placeWayside(ctx, towns.taken, towns.garden); for (let i = 0; i < JOKES + FACTS; i++) ctx.atlas.face.billboard(i);
   } finally { globalThis.document = old; }
 });

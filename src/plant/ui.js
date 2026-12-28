@@ -100,10 +100,10 @@ export function createUi(host, cb, names = { op: OP_NAME, station: STATION_NAME,
     },
 
     // ---- розбір ----
-    review({ title, res, facts = [], buttons, stamp, lead }) {
-      api.closeReview(); const kind = stamp ?? (res.scrap ? 'bad' : res.defects.length ? 'note' : 'ok');
+    review({ title, res, facts = [], buttons, stamp, lead, pending }) {
+      api.closeReview(); const kind = stamp ?? (pending ? 'wait' : res.scrap ? 'bad' : res.defects.length ? 'note' : 'ok');
       const defs = res.defects.map(d => { const t = defectText(d); return `<div class="pl-def ${d.scrap ? 'scrap' : d.penalty ? '' : 'free'}"><h3>${esc(t.what)}<span>${d.scrap ? '' : d.penalty ? esc(pointsText(d.penalty)) : esc(L(UI.noPenalty))}</span></h3>${t.why ? `<dl><dt>${esc(L(UI.why))}</dt><dd>${esc(t.why)}</dd>${t.fix ? `<dt>${esc(L(UI.fix))}</dt><dd>${esc(t.fix)}</dd>` : ''}</dl>` : ''}</div>`; }).join('');
-      review = el('div', 'pl-doc pl-review', `<div class="frame"><div class="pl-head"><div><h2>${esc(title)}</h2><div class="q">${esc(L(UI.quality))} <b>${res.quality}</b> / 100</div></div><div class="pl-stamp is-${kind}">${esc(L(kind === 'bad' ? UI.stampBad : kind === 'reject' ? UI.stampReject : kind === 'rework' ? UI.rework : kind === 'note' ? UI.stampNote : UI.stampOk))}<small>${esc(L(UI.qc))}</small></div></div>${lead ? `<p>${esc(lead)}</p>` : ''}${facts.length ? `<div class="pl-res">${facts.map(([k, v]) => `<span>${esc(L(k))}: <b>${v}</b></span>`).join('')}</div>` : ''}${defs || `<p>${esc(L(UI.clean))}</p>`}</div>`);
+      review = el('div', 'pl-doc pl-review', `<div class="frame"><div class="pl-head"><div><h2>${esc(title)}</h2>${pending ? '' : `<div class="q">${esc(L(UI.quality))} <b>${res.quality}</b> / 100</div>`}</div><div class="pl-stamp is-${kind}">${esc(L(kind === 'wait' ? UI.stampWait : kind === 'bad' ? UI.stampBad : kind === 'reject' ? UI.stampReject : kind === 'rework' ? UI.rework : kind === 'note' ? UI.stampNote : UI.stampOk))}<small>${esc(L(UI.qc))}</small></div></div>${lead ? `<p>${esc(lead)}</p>` : ''}${facts.length ? `<div class="pl-res">${facts.map(([k, v]) => `<span>${esc(L(k))}: <b>${v}</b></span>`).join('')}</div>` : ''}${defs || (pending ? '' : `<p>${esc(L(UI.clean))}</p>`)}</div>`);
       review.setAttribute('role', 'dialog'); const row = el('div', 'pl-row'); buttons.forEach(b => row.append(b)); review.firstChild.append(row); layer.append(review); row.querySelector('.main')?.focus({ preventScroll: true }); return review;
     },
     closeReview() { review?.remove(); review = null; },

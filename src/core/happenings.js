@@ -7,7 +7,9 @@ export const EFFECT = { loose: 0.04, dry: 0.06 };
 export function planLeg(seed, leg, { first = false, material = '', snow = false } = {}) {
   const r = rng(seed * 7 + (leg === 'toForge' ? 1 : 2)); r(); const a = r(), at = 0.25 + r() * 0.3;
   if (leg === 'toForge') return first ? [] : a < 0.55 ? [] : [{ id: 'loose', at }];
-  if (leg === 'toCustomer') return [!snow && (material === 's65g' || a < 0.5) ? { id: 'rain', at } : { id: 'loose', at }];
+  if (leg === 'toCustomer') {   // третина перегонів спокійна: та сама пригода щоразу набридає
+    if (!snow && material === 's65g') return [{ id: 'rain', at }]; if (a < 0.35) return []; return [{ id: !snow && a < 0.7 ? 'rain' : 'loose', at }];
+  }
   return [];
 }
 export const newHappenings = (seed, leg, o) => ({ leg, list: planLeg(seed, leg, o).map(e => ({ ...e, on: false, done: false, t: 0, bad: 0 })), total: 0, fix: 0 });

@@ -160,7 +160,7 @@ export function createTrafficSim(net, { count = 8, seed = 7, view = 420, keep = 
   }
   /** Де побитій машині стати на узбіччі: не міст, не перехрестя, не зупинка, ніхто там не стоїть */
   function sideFree(c, s) {
-    net.at(s, P); if (Math.abs(P.k) > 1 / 120 || net.bridges?.some(b => Math.abs(wrap(b.s - s)) < b.half + 15) || net.controls.some(z => Math.abs(wrap(z.s - s)) < z.half + 25) || stops.some(z => Math.abs(wrap(z.s - s)) < 40)) return false; const room = o => Math.abs(wrap(o.s - s)) > o.k.hl + c.k.hl + 45;
+    if ([-16, 0, 16].some(d => Math.abs(net.at(s + d, P).k) > 1 / 120) || net.bridges?.some(b => Math.abs(wrap(b.s - s)) < b.half + 15) || net.controls.some(z => Math.abs(wrap(z.s - s)) < z.half + 25) || stops.some(z => Math.abs(wrap(z.s - s)) < 40)) return false; const room = o => Math.abs(wrap(o.s - s)) > o.k.hl + c.k.hl + 45;
     return !shown.some(f => Math.abs(f.lat) > 2.8 && Math.abs(wrap(f.s - s)) < 40) && !cars.some(o => o !== c && o.active && o.dir === c.dir && Math.abs(o.lat) > 3.2 && !room(o)) && !rest.some(o => o.dir === c.dir && Math.abs(wrap(o.s - s)) < 90 && !room(o));
   }
   /** Зупинка на узбіччі: автобус забирає людей, трактор пропускає колону. Повертає бажану швидкість; сама змінює режим */
@@ -175,7 +175,7 @@ export function createTrafficSim(net, { count = 8, seed = 7, view = 420, keep = 
   function step(c, dt) {
     if (c.body) return;                                                  // після удару машину веде crash.js
     if (c.mode === 'park') { c.v = c.acc = 0; c.brake = false; c.blink = 2; return; }
-    const home = LANE_C * c.dir, K = snow ? onSnow(c.k) : c.k, most = snow ? SNOW.brake : BRAKE_MAX; let v0 = desired(c), target = home;
+    const home = LANE_C * c.dir, K = snow ? onSnow(c.k) : c.k, most = snow ? SNOW.brake : BRAKE_MAX; let v0 = Math.max(desired(c), c.v / (1 + (snow ? 1 : 2) / K.a) ** 0.25), target = home;   // до знака й повороту сповільнюється плавно: 2 м/с², на снігу 1; перед перешкодою – як треба
     if (c.mode === 'pass') { target = -home; v0 = Math.min(v0 * 1.18, 31); } else if (c.mode === 'abort') target = -home;
     if (c.mode === 'lane' && c.kind === 'bus') { const i = stops.findIndex(z => z.side === c.dir && ahead(c, z.s) > 0 && ahead(c, z.s) < 110); if (i >= 0 && i !== c.stop && ahead(c, stops[i].s) > 45) { c.stop = i; if (!cars.some(o => o !== c && o.active && o.mode === 'halt' && Math.abs(wrap(o.at - stops[i].s)) < 1)) { c.at = stops[i].s; c.dwell = 7 + rnd() * 8; c.mode = 'halt'; } } }   // зупинка зайнята – їде далі
     if (c.mode === 'lane' && c.role === 'tractor') { c.queue = followed(c, 34) ? c.queue + dt : Math.max(0, c.queue - dt); if (c.queue > 7 && (c.queue > 20 || clearSide(c, c.s, c.dir, 60, true)) && sideFree(c, c.s + 42 * c.dir)) { c.queue = 0; c.at = c.s + 42 * c.dir; c.dwell = 6; c.mode = 'halt'; } }
@@ -183,7 +183,7 @@ export function createTrafficSim(net, { count = 8, seed = 7, view = 420, keep = 
     if (c.mode === 'halt') { v0 = halting(c, v0, dt); target = ahead(c, c.at) < 62 ? ASIDE * c.dir : home; }
     if (c.mode === 'join' && c.role === 'tractor' && Math.abs(c.lat - home) > 2.6 && !roomHome(c, 3)) { c.mode = 'halt'; c.at = c.s; c.dwell = 0; v0 = 0; target = c.lat; }   // ще на узбіччі, а хтось швидко під'їжджає: пропускає
     if (c.mode === 'join') { target = home; if (Math.abs(c.lat - home) < 0.2) c.mode = 'lane'; }
-    if (c.mode === 'lane' && c.k.hl > 5) { net.at(c.s, P); if (Math.abs(P.k) > 1 / 75) target = home + 0.35 * c.dir; }   // довга машина в крутому повороті тримається далі від осьової
+    if (c.mode === 'lane' && c.k.hl > 5) { net.at(c.s, P); const k = Math.abs(P.k); if (k > 1 / 130) target = home + Math.min(0.8, 0.35 + Math.max(0, k - 1 / 100) * 40) * c.dir; }   // довга машина в крутому повороті тримається далі від осьової
     // повз тих, хто стоїть на узбіччі, їдуть трохи лівіше й повільніше
     if (c.mode === 'lane') for (const o of aside) if (o !== c && o.dir === c.dir) { const d = ahead(c, o.s); if (d > -o.k.hl - c.k.hl - 2 && d < 45) { const left = home - 0.45 * c.dir; if (!cars.some(q => q !== c && q.active && q.lat * c.dir < 0.9 && Math.abs(q.lat - left) < q.k.hw + c.k.hw + 0.6 && ahead(c, q.s) > -20 && ahead(c, q.s) < 60)) target = left; if (d > 0) v0 *= 0.86; break; } }
     leader(c, c.lat, c.k.hw + 0.25, A);

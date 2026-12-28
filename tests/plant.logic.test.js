@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import { MATERIALS } from '../src/ported/sim/materials.js';
-import { normalizeJob, newPiece, billetOfMass, heatStep, coolStep, finishHeat, heatVerdict, strike, forgeAdvice, hammerVerdict, indent, rightDecision, inspectVerdict, createFlow, packState, fits, summary, rejected, redoOp, carried } from '../src/plant/logic.js';
+import { simulateDieForging, DIE_PARTS } from '../src/plant/sim.js';
+import { normalizeJob, newPiece, billetOfMass, heatStep, coolStep, finishHeat, heatVerdict, strike, forgeAdvice, hammerVerdict, indent, rightDecision, inspectVerdict, createFlow, packState, fits, summary, rejected, redoOp, carried, dieCloses, hardnessEdge, EDGE, HARDNESS } from '../src/plant/logic.js';
 
 const piece = (T = 20, material = 'st45') => Object.assign(newPiece(material, { d: 50, h: 100 }), { T, Tpeak: T });
 
@@ -159,4 +160,42 @@ test('back into the furnace without a blow is the same heat: no extra heat, no d
   const spec = FORGED[0].spec, p = heated('st45', spec, 900); p.T = p.Tpeak = 1100; finishHeat(p);
   const once = heated('st45', spec, 1100); assert.equal(p.heats, 1); assert.ok(Math.abs(p.scaleLoss - once.scaleLoss) < 1e-9);
   strike(p, 0.4); finishHeat(p); assert.equal(p.heats, 2); assert.ok(p.scaleLoss > once.scaleLoss);
+});
+
+test('the furnace does not praise a heat with which no press can close the die', () => {
+  const mat = 'st40x', f = MATERIALS[mat].forge, m = DIE_PARTS.gear.massKg, spec = { part: 'gear', die: true }, at = T => finishHeat({ ...newPiece(mat, billetOfMass(m * 1.14, MATERIALS[mat].rho)), T, Tpeak: T });
+  const good = T => { for (let k = 1; k <= 1.5; k += 0.05) for (let flashT = 0.8; flashT <= 4; flashT += 0.1) if (!simulateDieForging({ material: mat, part: 'gear', T0: T, stockMassKg: m * k, flashT, press: 'crank40' }).scrap) return true; return false; };
+  let low = 0, fine = 0;
+  for (let T = f.Tmin; T <= f.Tmax; T += 10) { const v = heatVerdict(at(T), spec), said = v.defects.some(d => d.key === 'lowHeatDie'); assert.equal(said, !good(T), `${T} °C: the furnace and the press agree`); said ? low++ : fine++; if (said) assert.ok(v.quality < 100); }
+  assert.ok(low > 0 && fine > low, `${low} low, ${fine} fine`);
+  assert.ok(!heatVerdict(at(f.Tmin + 10)).defects.some(d => d.key === 'lowHeatDie'), 'no press in the route – no such remark');
+  assert.ok(heatVerdict(at(f.Tmin - 40), spec).defects.every(d => d.key !== 'lowHeatDie'), 'below the range there is one remark, not two');
+  assert.equal(dieCloses(mat, 'no such part', 900), true);
+});
+
+// Картка відпуску, твердомір і рішення контролера не сперечаються: усі замовлення, усі середовища, усі температури відпуску, багато різних трійок уколів
+const TREATED = ORDERS.map(o => normalizeJob(jobOf(o))).filter(j => j.ops.includes('temper') && j.spec.hrc);
+const anneal = ({ material, spec }, medium, Taust, soakMin, Ttemper, temperH) => hardnessEdge(simulateHeatTreat({ material, d: spec.section, Taust, soakMin, medium, Ttemper, temperH, target: { hrc: spec.hrc } }), spec.hrc);
+const probe = (hrc, R, seed) => { const v = []; for (let i = 0; v.length < 3 && i < 200; i++) { const a = i * 2.4 + seed, r = R * (0.2 + 0.6 * ((i * 0.37 + seed * 0.31) % 1)), q = indent(hrc, { x: Math.cos(a) * r, y: Math.sin(a) * r }, v, R); if (q.ok) v.push(q); } return v.reduce((s, q) => s + q.hrc, 0) / 3; };
+test('the tester never contradicts the tempering result: a reading outside the drawing always has a cause to fix', () => {
+  let out = 0, edge = 0; for (const j of TREATED) for (const medium of ['water', 'oil', 'air']) for (let T = 150; T <= 700; T += 5) {
+    const res = anneal(j, medium, 860, 40, T, 1.5); if (res.scrap) continue; const hard = res.defects.filter(d => HARDNESS.includes(d.key)); assert.ok(hard.length < 2);
+    if (hard[0]?.key.startsWith('edge')) edge++;
+    for (let s = 0; s < 6; s++) {
+      const m = probe(res.hrcSurface, 24, s), right = inspectVerdict('accept', { scrap: false, meanHrc: m, hrc: j.spec.hrc, h: null, spec: j.spec }).right, at = `${j.id} ${medium} ${T} °C: ${res.hrcSurface.toFixed(2)} HRC, measured ${m.toFixed(2)}`;
+      if (right === 'rework') { out++; assert.equal(hard.length, 1, at + ' – no cause'); assert.equal(hard[0].fix, m < j.spec.hrc[0] ? 'reharden' : 'retemper', at); } else assert.ok(!hard.length || hard[0].key.startsWith('edge'), at + ' – accepted, yet called off-limits');
+    }
+  }
+  assert.ok(out > 100 && edge > 20);
+});
+test('winch40x: oil from 860 °C, 35 min, tempered at 500 °C for 1.5 h is at the lower limit and goes back to hardening', () => {
+  const j = TREATED.find(q => q.id === 'winch40x'), res = anneal(j, 'oil', 860, 35, 500, 1.5); assert.deepEqual(res.defects.map(d => [d.key, d.fix, d.penalty]), [['edgeLow', 'reharden', EDGE.penalty]]); assert.equal(res.quality, 100 - EDGE.penalty);
+  const v = inspectVerdict('rework', { scrap: false, meanHrc: 31.83, hrc: j.spec.hrc, h: 27, spec: j.spec }); assert.equal(v.right, 'rework'); assert.equal(v.defects.length, 0);
+  assert.equal(redoOp([{ op: 'temper', ...res.defects[0] }]), 'quench');
+});
+test('every treated order keeps a wide tempering window with 100 points', () => {
+  for (const j of TREATED) { const n = Math.max(...['water', 'oil'].map(m => { let k = 0; for (let T = 150; T <= 700; T += 10) if (anneal(j, m, 850, 30, T, 1.5).quality === 100) k++; return k; })); assert.ok(n >= 6, `${j.id}: ${n * 10} °C`); }
+});
+test('height is judged by the number the caliper shows', () => {
+  const s = { h: 27, tol: 1, stock: { d: 50, h: 80 } }, p = { ...newPiece('st40x', s.stock), h: 28.04, d: 80 }; assert.ok(!hammerVerdict(p, s).defects.some(d => d.key === 'tooTall')); assert.ok(hammerVerdict({ ...p, h: 28.06 }, s).defects.some(d => d.key === 'tooTall'));
 });

@@ -2,6 +2,7 @@
 // Власних фізичних моделей тут немає: лише виклики функцій із src/ported і src/sim та підсумовування їхніх результатів.
 import { MATERIALS, LUBRICANTS, HEAT, airRate, scaleAt } from '../ported/sim/materials.js';
 import { blow, epsCrit } from '../ported/manual/forge.js';
+import { simulateDieForging, DIE_PARTS, DIE_PRESSES } from './sim.js';
 
 export const OPS = ['heat', 'hammer', 'die', 'quench', 'temper', 'inspect'];
 /** Дж; те саме значення, що E_MAX у src/ported/manual/forge.js (там не експортовано) */
@@ -63,6 +64,8 @@ export function finishHeat(p) {
   return p;
 }
 
+/** Штангенциркуль показує десяті: судимо за тим самим числом, яке бачить гравець */
+export const mm = v => Math.round(v * 10) / 10;
 const defect = (key, penalty, vars = {}, scrap = false) => ({ key, penalty, vars, ...(scrap ? { scrap: true } : {}) });
 const verdict = defects => {
   const scrap = defects.some(d => d.scrap);
@@ -70,7 +73,7 @@ const verdict = defects => {
 };
 
 /** Ключі й штрафи – як у simulateUpsetting, щоб гравець бачив ті самі правила в усій грі.
- *  spec – коли далі молот: піч питає ту саму forgeAdvice, тож не похвалить нагріву, з яким молот одразу відішле назад */
+ *  spec – коли далі молот або прес (die: true): піч питає ту саму модель, тож не похвалить нагріву, з яким там нічого не вийде */
 export function heatVerdict(p, spec = null) {
   const f = MATERIALS[p.material].forge, out = [], T = Math.round(p.Tpeak);
   if (p.Tpeak >= f.Tmelt) out.push(defect('melt', SCRAP_PENALTY, { T, Tmelt: f.Tmelt }, true));
@@ -79,6 +82,7 @@ export function heatVerdict(p, spec = null) {
   else if (p.Tpeak > f.Tmax) out.push(defect('aboveMax', 10, { T, Tmax: f.Tmax }));
   if (p.scaleLoss > 0.02) out.push(defect('scale', Math.round(p.scaleLoss * 200), { pct: (p.scaleLoss * 100).toFixed(1) }));
   if (p.T < f.Tmin) out.push(defect('underheat', LOW_HEAT.cold, { T: Math.round(p.T), Tmin: f.Tmin }));
+  else if (spec?.die) { if (p.Tpeak < f.Tburn && !dieCloses(p.material, spec.part, p.T)) out.push(defect('lowHeatDie', LOW_HEAT.low, { T: Math.round(p.T), Tmax: f.Tmax, F: DIE_PRESSES[STRONG].F / 1e6 })); }
   else if (spec && p.Tpeak < f.Tburn && forgeAdvice(carried(p), spec) === 'reheat') out.push(defect('lowHeat', LOW_HEAT.low, { T: Math.round(p.T), Tmin: f.Tmin, Tmax: f.Tmax }));
   return { ...verdict(out), T: Math.round(p.T), Tpeak: T, scaleLoss: p.scaleLoss, heats: p.heats };
 }
@@ -116,9 +120,17 @@ export function forgeAdvice(p, spec, charge = 1) {
   return charge < 0.45 && p.h - goal > 1.5 ? 'harder' : null;
 }
 
+const STRONG = Object.keys(DIE_PRESSES).reduce((a, b) => (DIE_PRESSES[b].F > DIE_PRESSES[a].F ? b : a));
+/** Чи вийде придатна поковка з металу, вийнятого за T: перебираємо все, що гравець може вибрати біля найсильнішого преса. Дорогу від печі рахує сама simulateDieForging */
+export function dieCloses(material, part, T) {
+  const m = DIE_PARTS[part]?.massKg; if (!m) return true;
+  for (let k = 1.5; k > 0.99; k -= 0.05) for (let flashT = 4; flashT > 0.75; flashT -= 0.4) if (!simulateDieForging({ material, part, T0: T, stockMassKg: m * k, flashT, press: STRONG }).scrap) return true;
+  return false;
+}
+
 /** Вердикт кування за правилами ручного режиму «Слободи» */
 export function hammerVerdict(p, spec) {
-  const f = MATERIALS[p.material].forge, dh = p.h - spec.h, out = [];
+  const f = MATERIALS[p.material].forge, dh = mm(p.h - spec.h), out = [];
   if (p.cracked) out.push(defect('cracks', SCRAP_PENALTY, { eps: (p.crackEps ?? 0).toFixed(2), T: Math.round(p.crackT ?? p.T) }, true));
   if (dh < -spec.tol) out.push(defect('tooThin', SCRAP_PENALTY, { h: p.h.toFixed(1), h1: spec.h, tol: spec.tol }, true));
   else if (dh > spec.tol) out.push(defect('tooTall', Math.min(60, Math.round(dh * 10)), { h: p.h.toFixed(1), h1: spec.h, tol: spec.tol }));
@@ -137,7 +149,17 @@ export function indent(hrc, pt, prev, R) {
   return { ...pt, ok: true, hrc: Math.round((hrc + (s - Math.floor(s) - 0.5)) * 2) / 2 };
 }
 
-/** Яке рішення правильне: accept | rework | reject */
+/** НАВЧАЛЬНЕ НАБЛИЖЕННЯ, звірити викладачеві: твердомір розкидає покази до ±0,75 HRC (розкид і заокруглення), тож ближче ніж margin до межі креслення той самий режим дає то придатний, то непридатний показ; penalty – бали за режим без запасу */
+export const EDGE = { margin: 1, penalty: 5 };
+export const HARDNESS = ['ht.soft', 'ht.hard', 'edgeLow', 'edgeHigh'];
+/** Біля межі креслення замість «зам'яка» чи «затверда» кажемо «на межі». Далі від межі твердомір завжди підтверджує модель, тож картка й вимір не сперечаються */
+export function hardnessEdge(res, hrc) {
+  if (!hrc || res.scrap) return res; const h = res.hrcSurface, low = Math.abs(h - hrc[0]) < EDGE.margin; if (!low && Math.abs(h - hrc[1]) >= EDGE.margin) return res;
+  const defects = [...res.defects.filter(d => !HARDNESS.includes(d.key)), { ...defect(low ? 'edgeLow' : 'edgeHigh', EDGE.penalty, { v: low ? hrc[0] : hrc[1] }), fix: low ? 'reharden' : 'retemper' }];
+  return { ...res, defects, quality: Math.max(0, Math.round(100 - defects.reduce((a, d) => a + d.penalty, 0))) };
+}
+
+/** Яке рішення правильне: accept | rework | reject. Судимо лише за виміряним і видимим – так само, як гравець */
 export function rightDecision({ scrap, meanHrc, hrc, h, spec }) {
   if (scrap || (h != null && h < spec.h - spec.tol)) return 'reject';
   if (h != null && h > spec.h + spec.tol) return 'rework';

@@ -178,7 +178,7 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
   // мости – там, де кільце проходить над водою
   const bridges = [], X = i => ring.x[mod(i, n)], Z = i => ring.z[mod(i, n)], big = i => mainShore(X(i), Z(i)) < 24, small = i => streamAt(X(i), Z(i)).d < 7;
   const span = (wet, info) => { for (let i = 0; i < n; i++) if (wet(i) && !wet(i - 1)) { let j = i; while (wet(j)) j++; const i0 = Math.floor(i / 4) * 4, i1 = Math.ceil(j / 4) * 4; bridges.push({ s: (i0 + i1) / 2 * ds, half: (i1 - i0) / 2 * ds, i0, i1, ...info((i + j) >> 1) }); } };
-  span(big, () => ({ y: DECK, big: true, name: { uk: 'Дніпро', en: 'Dnipro', de: 'Dnipro' } })); span(i => !big(i) && small(i), i => { const q = streamAt(X(i), Z(i)); return { y: q.y + 4.4, level: q.y, big: false, name: STREAMS[q.id].name }; });
+  span(big, () => ({ y: DECK, big: true, name: map.river.name ?? { uk: 'Дніпро', en: 'Dnipro', de: 'Dnipro' } })); span(i => !big(i) && small(i), i => { const q = streamAt(X(i), Z(i)); return { y: q.y + 4.4, level: q.y, big: false, name: STREAMS[q.id].name }; });
   bridges.sort((a, b) => a.s - b.s);
   const bridgeAt = s => { for (let i = 0; i < bridges.length; i++) if (Math.abs(wrapD(s, bridges[i].s)) < bridges[i].half) return bridges[i]; return null; };
   profile(ring, base, [...branches.map(s => ({ s: s.s, half: 76 })), ...bridges.map(b => ({ s: b.s, half: b.half + (b.big ? 44 : 24), y: b.y })), ...plazas.map(p => ({ s: p.s, half: 205 }))], map.grade);
