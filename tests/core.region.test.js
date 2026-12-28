@@ -40,6 +40,11 @@ test('місце в\'їзду: готова поза → виїзд → двір
   assert.ok(d(first, 'dnipro_metal') < 95, 'гра, як і раніше, починається на металобазі'); assert.ok(d(forge, 'kharkiv_forge') < 95);
   assert.deepEqual(entryPose(world, null, 'невідомий'), first);
 });
+test('регіон з одним двором: тягач стає носом до виїзду, а без виїздів – просто у дворі', () => {
+  const st = { id: 'двір', dock: { x: 0, z: 0, heading: 0 }, spawn: { x: 0, z: 40, heading: 0.3 } }, asked = [], world = { sites: [st], exits: [{ id: 'to_east', to: 'east' }], route: (a, id) => { asked.push(id); return { points: Float32Array.from(ROAD) }; } };
+  const p = entryPose(world); assert.ok([p.x, p.z, p.heading].every(Number.isFinite)); assert.deepEqual(asked, ['to_east']);
+  assert.deepEqual(entryPose({ sites: [st], route: world.route }), { x: 0, z: 40, heading: 0.3 });
+});
 test('порядок: старе звільнено раніше, ніж створено нове, і в пам\'яті завжди один світ', async () => {
   const { regions, log, alive, seen } = rig(); assert.deepEqual(await regions.enter('east'), { ok: true }); assert.equal(regions.id, 'east'); log.length = 0;
   await regions.enter('west', { from: 'east' });

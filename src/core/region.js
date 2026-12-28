@@ -21,8 +21,8 @@ export function savedPlace(save, list) {
 export function entryPose(world, at = null, from = null) {
   if (whole(at)) return at;
   const gate = from && world.exits?.find(e => e.id === from || e.to === from); if (whole(gate?.enter)) return gate.enter;
-  const yard = world.sites.find(s => s.id === from) ?? world.sites[0], next = world.sites.find(s => s !== yard);
-  return exitPose(world, yard.id, next.id);
+  const yard = world.sites.find(s => s.id === from) ?? world.sites[0], next = world.sites.find(s => s !== yard) ?? world.exits?.[0];   // двір один – носом до виїзду
+  return next ? exitPose(world, yard.id, next.id) : { x: yard.spawn.x, z: yard.spawn.z, heading: yard.spawn.heading };
 }
 
 /** Стан машини, який переїзд не змінює. Вантаж, ремені й тент повертає restore() у main.js: вони залежать від рейсу */
