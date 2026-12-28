@@ -63,7 +63,7 @@ const site = id => world.sites.find(s => s.id === id);
 /** Замовлення там, де його виконуватимуть: уже здане кузня віддає у власний цех, якщо він куплений і двір є у світі */
 const sited = o => { const v = siteFor(save, o); return placed(o, site(v) ? v : o.via); };
 /** Сліди сюжету у світі й кабіні: лише зі зданих замовлень */
-let cinema = null, story = null, regions = null, fauna = null; function marks() { const k = story.traces(trip); world.setMill?.(k.mill); world.setForgeYard?.({ shelf: k.rack, table: k.table }); truck.setKeepsakes?.({ mug: k.mug, cord: k.cord, drawing: k.drawing }); }
+let cinema = null, story = null, regions = null, fauna = null; function marks() { const k = story.traces(trip); world.setMill?.(k.mill); world.setBoat?.(k.boat); world.setForgeYard?.({ shelf: k.rack, table: k.table }); truck.setKeepsakes?.({ mug: k.mug, cord: k.cord, drawing: k.drawing, paper: k.paper }); }
 
 // ---------- екрани ----------
 function screen(html) { $('#map').hidden = true; $('#screen').innerHTML = html; $('#map').innerHTML = ''; $('#hud').hidden = !!html || mode === 'plant' || mode === 'campus'; $('#screen button:not(:disabled)')?.focus({ preventScroll: true }); }
@@ -326,7 +326,7 @@ function hud(dt) {
   const hot = brakeTip(s.brakeTemp, s.pitch, s.cruiseKmh > 0, tip); if (hot && hot !== 'brakeCool' && !led() && (!tip || (hot === 'brakeOver' && tip !== hot))) say('brakeHot', 4); tip = hot;   // коротко й один раз на спуск
   showOffers(watch.step(0.1, { kmh, limit: road?.limitKmh ?? 0, cruise: s.cruiseKmh, cut: cutT > 0, offroad: s.offroad && !dock?.inside && !!road && road.dist > 9, lost: !trip.tour && rem?.off > 60, gas, damage: s.damage, auto: led() })); saidT -= 0.1;
   $('#warn').textContent = saidT > 0 ? t(said) : over && !trip.tour && kmh > road.limitKmh + 12 ? t('over') : dock?.inside && !dock.stopped && !led() ? t('dockHint') : cutT > 0 && !led() ? t('cutIn') : rem?.off > 60 && !trip.tour ? t('offroute') : view.struggling && quality.id !== 'low' ? (byItself && save.auto?.level === quality.id && (save.auto = { level: lowerLevel(quality.id), was: [], fixed: true }), t(byItself ? 'slowAuto' : 'slow')) : '';
-  story.update(0.1, { trip, order, s, road, left: rem?.left, card: !$('#place').hidden || fineT > 0, note: ['#coach', '#place', '#fine', '#event', '#act'].some(q => !$(q).hidden) || !$('#map').hidden || !!$('#warn').textContent || cutT > 0 || !!dock?.inside || evDoneT > 0 });
+  story.update(0.1, { trip, order, s, road, left: rem?.left, herd: fauna && { gate: fauna.gate, phase: fauna.herd.phase }, card: !$('#place').hidden || fineT > 0, note: ['#coach', '#place', '#fine', '#event', '#act'].some(q => !$(q).hidden) || !$('#map').hidden || !!$('#warn').textContent || cutT > 0 || !!dock?.inside || evDoneT > 0 });
   const c = mini, k = 0.16; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, 220, 220); c.translate(110, 140); c.rotate(s.heading); c.scale(k, k); c.translate(-s.x, -s.z);
   c.lineJoin = c.lineCap = 'round';
   if (route) { c.beginPath(); for (let i = 0; i < route.points.length; i += 2) c.lineTo(route.points[i], route.points[i + 1]); c.strokeStyle = '#6d7a82'; c.lineWidth = 58; c.stroke(); c.strokeStyle = '#f2c230'; c.lineWidth = 34; c.stroke(); }

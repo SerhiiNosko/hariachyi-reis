@@ -77,8 +77,8 @@ test('партію не прийнято: одна спокійна реплік
   for (const r of [{ quality: 49.9 }, { quality: 50 }, { quality: 90, scrap: true }, { quality: 90 }]) assert.equal(passes(r), settle(order('washer45'), r).accepted);
 });
 test('сліди: лише зі зданих замовлень; стіл стоїть уже на під\'їзді в п\'ятому епізоді', () => {
-  const s = newSave(); assert.deepEqual(traces(s), { mill: 0, mug: false, cord: false, rack: false, drawing: false, table: false }); s.done = ['washer45', 'winch40x', 'gear40x', 'share65g'];
-  assert.deepEqual(traces(s), { mill: 4, mug: true, cord: true, rack: true, drawing: true, table: false }); assert.equal(traces(s, { ep: 5, stage: 'toCustomer' }).table, true); s.done.push('tentpost'); assert.equal(traces(s).table, true); assert.equal(traces(s).mill, 5);
+  const s = newSave(); assert.deepEqual(traces(s), { mill: 0, mug: false, cord: false, rack: false, drawing: false, table: false, paper: false, boat: 0 }); s.done = ['washer45', 'winch40x', 'gear40x', 'share65g'];
+  assert.deepEqual(traces(s), { mill: 4, mug: true, cord: true, rack: true, drawing: true, table: false, paper: false, boat: 0 }); assert.equal(traces(s, { ep: 5, stage: 'toCustomer' }).table, true); s.done.push('tentpost'); assert.equal(traces(s).table, true); assert.equal(traces(s).mill, 5);
   const p = newSave(); p.done = ['washer45', 'winch40x', 'share65g']; assert.deepEqual(drawingParts(p, 'gear40x').map(q => q.state), ['done', 'done', 'done', 'done', 'study']);
 });
 test('старе збереження без полів сюжету не ламає гру', () => { const s = newSave(); delete s.story; s.done = ['washer45']; const r = createRadio(s); assert.ok(drive(s, r, 'winch40x', 'toForge').length); assert.ok(holdTime('а'.repeat(90)) <= 8 && Number.isFinite(HILL.x)); });

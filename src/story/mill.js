@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 export const STAGES = 6, RADIUS = 10;   // RADIUS – рівний майданчик, що потрібен навколо
 const N = 8, BASE = 0.7, TIER = 3, R0 = 3.6, R3 = 2.5, TOP = BASE + TIER * 3, CAP = 3.1, STEP = Math.PI * 2 / N, A0 = -Math.PI / 2 - STEP / 2;   // грань 0 дивиться в −Z
-const lin = c => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4), rgb = (r, g, b) => [lin(r), lin(g), lin(b)];
+export const lin = c => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4), rgb = (r, g, b) => [lin(r), lin(g), lin(b)];
 const C = {
   stone: rgb(0.76, 0.72, 0.63), stoneOld: rgb(0.67, 0.64, 0.56), moss: rgb(0.52, 0.55, 0.33), grit: rgb(0.78, 0.74, 0.66), oak: rgb(0.7, 0.53, 0.34), oakEnd: rgb(0.8, 0.65, 0.45), pine: rgb(0.76, 0.62, 0.42), board: rgb(0.66, 0.53, 0.37),
   shingle: rgb(0.5, 0.39, 0.28), blue: rgb(0.16, 0.39, 0.68), blueDark: rgb(0.1, 0.27, 0.5), glass: rgb(0.24, 0.27, 0.29), iron: rgb(0.27, 0.28, 0.3), steel: rgb(0.62, 0.64, 0.66), dark: rgb(0.09, 0.08, 0.07), weed: rgb(0.58, 0.66, 0.31), dry: rgb(0.86, 0.79, 0.48), mowed: rgb(0.5, 0.52, 0.25), hay: rgb(0.7, 0.62, 0.34)
@@ -13,21 +13,21 @@ const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k]
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], len = a => Math.hypot(...a), unit = a => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 
 /** Накопичувач трикутників із пласкими нормалями. Випадок сталий: та сама модель щоразу */
-function maker(seed) {
+export function maker(seed) {
   const P = [], M = [], K = [], G = []; let s = seed;
   const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; }, tint = (c, k = 0.12) => { const m = 1 + (rnd() - 0.5) * 2 * k; return [c[0] * m, c[1] * m, c[2] * m]; };
   const tri = (a, b, c, col, glow = 0) => { const w = cross(sub(b, a), sub(c, a)); if (len(w) < 1e-9) return; const n = unit(w); for (const p of [a, b, c]) { P.push(...p); M.push(...n); K.push(...col); G.push(glow); } };
   const quad = (a, b, c, d, col, glow) => { tri(a, b, c, col, glow); tri(a, c, d, col, glow); };
-  /** Шестигранник: нижні чотири точки проти годинникової, якщо дивитися згори, і верхні над ними */
+  /** Шестигранник: нижні чотири точки за годинниковою, якщо дивитися згори, і верхні над ними – тоді грані дивляться назовні */
   const hexa = (b, t, col, end = col) => { quad(b[0], b[1], b[2], b[3], end); quad(t[3], t[2], t[1], t[0], end); for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; quad(b[i], t[i], t[j], b[j], col); } };
   /** Брус від p до q: w – поперек, h – уздовж up */
   const beam = (p, q, w, h, col, up = [0, 1, 0], end = col) => {
     const d = unit(sub(q, p)); let x = cross(d, up); if (len(x) < 0.05) x = cross(d, [1, 0, 0]); x = unit(x); const y = unit(cross(x, d)), f = o => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => add(add(o, x, i * w / 2), y, j * h / 2)); hexa(f(p), f(q), col, end);
   };
-  const box = (x, y, z, w, h, l, col, a = 0) => { const c = Math.cos(a), n = Math.sin(a), f = Y => [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([i, j]) => { const u = i * w / 2, v = j * l / 2; return [x + c * u + n * v, Y, z - n * u + c * v]; }); hexa(f(y), f(y + h), col); };
-  const stone = (x, y, z, w, h, l, a, col, j = 0.16) => { const c = Math.cos(a), n = Math.sin(a), f = Y => [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([i, k]) => { const u = i * w / 2 * (1 - rnd() * j), v = k * l / 2 * (1 - rnd() * j); return [x + c * u + n * v, Y - rnd() * h * j * 0.5, z - n * u + c * v]; }); hexa(f(y), f(y + h), tint(col)); };
+  const box = (x, y, z, w, h, l, col, a = 0) => { const c = Math.cos(a), n = Math.sin(a), f = Y => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => { const u = i * w / 2, v = j * l / 2; return [x + c * u + n * v, Y, z - n * u + c * v]; }); hexa(f(y), f(y + h), col); };
+  const stone = (x, y, z, w, h, l, a, col, j = 0.16) => { const c = Math.cos(a), n = Math.sin(a), f = Y => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, k]) => { const u = i * w / 2 * (1 - rnd() * j), v = k * l / 2 * (1 - rnd() * j); return [x + c * u + n * v, Y - rnd() * h * j * 0.5, z - n * u + c * v]; }); hexa(f(y), f(y + h), tint(col)); };
   /** Тіло обертання навколо осі від p до q: пари [частка довжини, радіус] */
-  const turn = (p, q, prof, n, col) => { const d = sub(q, p), u = unit(d); let x = cross(u, [0, 1, 0]); if (len(x) < 0.05) x = [1, 0, 0]; x = unit(x); const y = cross(x, u), at = (k, i) => { const a = i / n * Math.PI * 2; return add(add(add(p, d, k[0]), x, Math.cos(a) * k[1]), y, Math.sin(a) * k[1]); }; for (let k = 0; k + 1 < prof.length; k++) for (let i = 0; i < n; i++) quad(at(prof[k], i), at(prof[k], i + 1), at(prof[k + 1], i + 1), at(prof[k + 1], i), col); };
+  const turn = (p, q, prof, n, col) => { const d = sub(q, p), u = unit(d); let x = cross(u, [0, 1, 0]); if (len(x) < 0.05) x = [1, 0, 0]; x = unit(x); const y = cross(x, u), at = (k, i) => { const a = i / n * Math.PI * 2; return add(add(add(p, d, k[0]), x, Math.cos(a) * k[1]), y, Math.sin(a) * k[1]); }; for (let k = 0; k + 1 < prof.length; k++) for (let i = 0; i < n; i++) quad(at(prof[k], i), at(prof[k + 1], i), at(prof[k + 1], i + 1), at(prof[k], i + 1), col); };
   const done = () => { const g = new THREE.BufferGeometry(), f = (a, n) => new THREE.BufferAttribute(new Float32Array(a), n); g.setAttribute('position', f(P, 3)); g.setAttribute('normal', f(M, 3)); g.setAttribute('color', f(K, 3)); g.setAttribute('glow', f(G, 1)); g.computeBoundingBox(); g.computeBoundingSphere(); return g; };
   return { rnd, tint, tri, quad, hexa, beam, box, stone, turn, done };
 }
