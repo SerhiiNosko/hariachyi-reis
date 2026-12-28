@@ -25,10 +25,10 @@ class Part {
 export class Soup {
   /** L – довжина: z рахується від носа, у геометрії нуль посередині машини */
   constructor(L) { this.half = L / 2; this.paint = new Part(); this.rest = new Part(); this.glass = new Part(); }
-  /** Трикутники оболонки. st – стиль або функція(вершина) → стиль; у стилі paint: k – затінення, seam – відстань до зазору, dust – пил */
+  /** Трикутники оболонки. st – стиль або функція(вершина, бік: 1 – правий, −1 – лівий) → стиль; у стилі paint: k – затінення, seam – відстань до зазору, dust – пил; uv – точка атласу (лак із написом) */
   mesh(to, V, T, st, { mirror = true, flip = false, shift = null } = {}) {
     const P = this[to]; for (const m of mirror ? [1, -1] : [1]) {
-      const map = new Map(), at = i => { let j = map.get(i); if (j === undefined) { const v = V[i], s = typeof st === 'function' ? st(v) : st, f = flip ? -1 : 1, d = shift ? shift(v) : null; j = P.v(m * (v[0] + (d ? d[0] : 0)), v[1] + (d ? d[1] : 0), v[2] + (d ? d[2] : 0) - this.half, m * v[3] * f, v[4] * f, v[5] * f, s, m < 0); if (s.seam !== undefined) { P.surf[j * 2] = s.seam; P.surf[j * 2 + 1] = s.dust; } map.set(i, j); } return j; };
+      const map = new Map(), at = i => { let j = map.get(i); if (j === undefined) { const v = V[i], s = typeof st === 'function' ? st(v, m) : st, f = flip ? -1 : 1, d = shift ? shift(v) : null; j = P.v(m * (v[0] + (d ? d[0] : 0)), v[1] + (d ? d[1] : 0), v[2] + (d ? d[2] : 0) - this.half, m * v[3] * f, v[4] * f, v[5] * f, s, m < 0); if (s.seam !== undefined) { P.surf[j * 2] = s.seam; P.surf[j * 2 + 1] = s.dust; } if (s.uv) { P.uv[j * 2] = s.uv[0]; P.uv[j * 2 + 1] = s.uv[1]; P.mapped = true; } map.set(i, j); } return j; };
       for (const [a, b, c] of T) (m > 0) !== flip ? P.idx.push(at(a), at(b), at(c)) : P.idx.push(at(a), at(c), at(b));
     } return this;
   }
@@ -79,7 +79,7 @@ export class Soup {
   }
   geometry(to) {
     const P = this[to]; if (!P.idx.length) return null; const g = new THREE.BufferGeometry(), A = (n, a, k) => g.setAttribute(n, new THREE.Float32BufferAttribute(a, k)); A('position', P.pos, 3); A('normal', P.nor, 3); A('color', P.col, 4); A('lamp', P.lamp, 1);
-    if (to === 'paint') A('surf', P.surf, 2); else { A('rm', P.rm, 2); A('uv', P.uv, 2); } g.setIndex(P.n > 65535 ? new THREE.Uint32BufferAttribute(P.idx, 1) : new THREE.Uint16BufferAttribute(P.idx, 1)); return g;
+    if (to === 'paint') { A('surf', P.surf, 2); if (P.mapped) A('uv', P.uv, 2); } else { A('rm', P.rm, 2); A('uv', P.uv, 2); } g.setIndex(P.n > 65535 ? new THREE.Uint32BufferAttribute(P.idx, 1) : new THREE.Uint16BufferAttribute(P.idx, 1)); return g;
   }
   get tris() { return (this.paint.idx.length + this.rest.idx.length + this.glass.idx.length) / 3; }
 }

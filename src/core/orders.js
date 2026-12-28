@@ -2,7 +2,14 @@
 import { DIE_PARTS } from '../sim/dieforging.js';
 import { cleanBonus } from './handsfree.js';
 import { READY, OWN_SITE } from './growth.js';
+import { READY as TAUGHT } from './knowledge.js';
 const X = (uk, en, de) => ({ uk, en, de });
+/** Прокатний цех: з'являється у списку разом із курсом «Прокатка» */
+export const FRAMEBARS = { id: 'framebars', title: X('Штаби для рам сільгоспмашин', 'Flat bars for farm machinery frames', 'Flachstäbe für Landmaschinenrahmen'),
+  why: X('Гарячий сляб Ст3 прокатують на штабу 12 мм і ріжуть по метру.', 'A hot S235 slab is rolled into 12 mm flat bar and cut into metre lengths.', 'Eine heiße Bramme aus S235 wird zu 12 mm Flachstahl gewalzt und auf Meterlänge geschnitten.'),
+  material: 'st3', part: 'flat', ops: ['roll'], count: 500, unitKg: 18.8, pay: 90000,
+  from: 'dnipro_metal', via: 'dnipro_rolling', to: 'poltava_agro', needs: 1,
+  spec: { h0: 40, b0: 186, L0: 1070, h1: 12, b1: 200, L1: 1000, count: 500 } };
 /** Замовлення для власного преса 40 МН (kit). У списку з'являється, коли прес увімкнено в READY; узяти можна після купівлі. Плата – пропозиція, в погодженій таблиці її немає */
 export const FLANGE = { id: 'flange40x', title: X('Фланці з маточиною', 'Hub flanges', 'Nabenflansche'),
   why: X('Для приводу сівалок. Штампування на твоєму пресі 40 МН.', 'For seed drill drives. Forged on your own 40 MN press.', 'Für Sämaschinenantriebe. Geschmiedet auf deiner 40-MN-Presse.'),
@@ -35,6 +42,7 @@ export const ORDERS = [
     material: 's65g', part: 'point', ops: ['heat', 'hammer', 'quench', 'temper', 'inspect'], count: 40000, unitKg: 0.41, pay: 118000,
     from: 'dnipro_metal', via: 'kharkiv_forge', to: 'poltava_agro', needs: 2,
     spec: { finish: 'hammer', stock: { d: 32, h: 65 }, h: 15, tol: 1, section: 15, hrc: [38, 45] } },
+  ...(TAUGHT.includes('roll') ? [FRAMEBARS] : []),
   ...(READY.includes('press40') ? [FLANGE] : [])
 ];
 export const jobOf = o => ({ id: o.id, title: o.title, material: o.material, part: o.part, ops: o.ops, spec: o.spec });

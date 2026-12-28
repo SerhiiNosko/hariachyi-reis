@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { createOffers, turnAhead, OFFERS, TOOLS, TIPS, startHour, START_HOURS, shipHour, SHIP_HOURS, clockOf } from '../src/core/controls.js';
+import { createOffers, turnAhead, OFFERS, TOOLS, TIPS, startHour, START_HOURS, shipHour, SHIP_HOURS, clockOf, hourLength } from '../src/core/controls.js';
 const base = { kmh: 0, limit: 50, cruise: 0, cut: false, offroad: false, lost: false, gas: false };
 const run = (w, sec, st) => { let r = []; for (let i = 0; i < sec * 10; i++) r = [...w.step(0.1, { ...base, ...st })]; return r; };
 test('кнопки з’являються лише за потреби', () => {
@@ -16,6 +16,6 @@ test('поворотник: крутий поворот видно за 55 м, �
 });
 test('тексти кнопок і порад – трьома мовами, рейси починаються о різній порі', () => {
   for (const q of [...Object.values(OFFERS).map(o => o.name), ...Object.values(TOOLS).map(o => o.name), ...TIPS]) for (const l of ['uk', 'en', 'de']) assert.ok(q[l]?.length > 1 && q[l].length < 110, q.uk);
-  assert.equal(startHour(0), 9.5); for (let i = 0; i < 12; i++) assert.notEqual(startHour(i), startHour(i + 1)); assert.ok(START_HOURS.every(h => h >= 5 && h <= 19));
+  assert.equal(startHour(0), 7.2, 'перший рейс – зранку, коли сонце низько'); assert.ok(hourLength(7) > hourLength(13) && hourLength(18.5) > hourLength(16)); for (let i = 0; i < 12; i++) assert.notEqual(startHour(i), startHour(i + 1)); assert.ok(START_HOURS.every(h => h >= 5 && h <= 19));
   assert.equal(SHIP_HOURS.length, START_HOURS.length); assert.ok(SHIP_HOURS.every(h => h >= 5 && h <= 11), 'з партією виїжджаємо вранці'); assert.equal(shipHour(5), SHIP_HOURS[0]); assert.equal(clockOf(8.5), '8:30'); assert.equal(clockOf(10), '10:00');
 });

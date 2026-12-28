@@ -125,3 +125,7 @@ figure.pl-chart{margin:0}
 .pl-truth{width:100%;border-collapse:collapse;font-size:13px;line-height:1.2;text-align:center}.pl-truth th{font-weight:400;color:var(--ink2);padding:2px 0 4px}.pl-truth td{padding:2px 0;border-top:1px solid #33443f;color:var(--ink2)}.pl-truth td:last-child{font-weight:700;color:var(--ink)}.pl-truth .now td{background:#33443f;color:var(--ink)}.pl-truth .go td{color:var(--ok)}.pl-truth .go td:last-child{color:var(--ok)}.pl-truth .bad td{background:#5a231b;color:#fff!important}
 .pl-truth.long{font-size:12.5px;line-height:1.1}.pl-truth.long td{padding:1px 0}
 .pl-fixes button{flex-basis:100%;min-height:40px;text-align:left}.pl-fixes .pl-ask{flex-basis:100%}.pl-sheet{align-content:start}
+
+/* прокатний цех: таблиця проходів на пульті й у протоколі */
+.pl-passes td{padding:3px 2px 5px}.pl-passes td:first-child{color:var(--ink2)}.pl-passes td:last-child{font-weight:600}.pl-passes.paper th{color:var(--pen2)}.pl-passes.paper td,.pl-passes.paper td:first-child,.pl-passes.paper td:last-child{color:var(--pen);border-color:var(--pen)}
+@media (max-width:900px){.pl-panel .pl-passes tr:nth-last-child(n+4):not(:first-child){display:none}}

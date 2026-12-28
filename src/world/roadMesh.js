@@ -62,7 +62,7 @@ export function buildRoadGeometries(roads) {
   }
   // під'їзди й другорядні дороги із закругленнями
   for (const site of roads.branches) {
-    const st = new Strip(), FC = ASPHALT + FILLET, V = (u, b, lat, slope, kind) => { const w = site.world(u, b), g = Math.sign(u) * slope; return st.v(w.x, site.at(b) - drop(lat), w.z, site.U[0] * g, 1, site.U[1] * g, u, b, site.yard ? 2 : site.len, kind); };
+    const st = new Strip(), FC = ASPHALT + FILLET, city = roads.inStreet(site.s) ? 0.25 : 0, V = (u, b, lat, slope, kind) => { const w = site.world(u, b), g = Math.sign(u) * slope; return st.v(w.x, site.at(b) - drop(lat), w.z, site.U[0] * g, 1, site.U[1] * g, u, b, site.yard ? 2 : site.len, kind + city); };
     const a = V(-ASPHALT, ASPHALT, 0, 0, 2), b = V(ASPHALT, ASPHALT, 0, 0, 2), c = V(ASPHALT, FC, 0, 0, 2), d = V(-ASPHALT, FC, 0, 0, 2); st.tri(a, b, c); st.tri(a, c, d);
     let prev = null; const rows = Math.ceil((site.len - FC) / 6);
     for (let q = 0; q <= rows; q++) { const v = FC + (site.len - FC) * q / rows, row = LATS.map((l, j) => V(l, v, l, slopeAt[j], 2)); if (prev) for (let j = 0; j < 6; j++) { st.tri(prev[j], prev[j + 1], row[j]); st.tri(row[j], prev[j + 1], row[j + 1]); } prev = row; }
@@ -71,7 +71,7 @@ export function buildRoadGeometries(roads) {
       for (let q = 0; q <= 16; q++) {
         const t = Math.PI / 2 * q / 16, cs = Math.cos(t), sn = Math.sin(t), row = [0, SHOULDER - ASPHALT, TOE - ASPHALT].map((off, j) => {
           const r = FILLET - off, u = sg * (FC - cs * r), v = FC - sn * r, w = site.world(u, v), m = [0.02, 0.2, 0.405][j], nu = sg * cs * m, nb = sn * m;
-          return st.v(w.x, site.y - drop(ASPHALT + off), w.z, site.U[0] * nu + site.V[0] * nb, 1, site.U[1] * nu + site.V[1] * nb, sg * (ASPHALT + off), v, 2, 3);
+          return st.v(w.x, site.y - drop(ASPHALT + off), w.z, site.U[0] * nu + site.V[0] * nb, 1, site.U[1] * nu + site.V[1] * nb, sg * (ASPHALT + off), v, 2, 3 + city);
         });
         if (last) { st.tri(K, last[0], row[0]); for (let j = 0; j < 2; j++) { st.tri(last[j], last[j + 1], row[j]); st.tri(row[j], last[j + 1], row[j + 1]); } }
         last = row;

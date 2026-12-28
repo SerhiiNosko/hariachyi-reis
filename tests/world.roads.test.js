@@ -57,7 +57,7 @@ test('рельєф ніде не вище за полотно, немає схо
 test('surfaceAt: асфальт, узбіччя, трава', () => {
   const o = {}; for (let s = 5; s < R.L; s += 61) {
     if (R.branches.some(t => Math.abs(R.wrapD(s, t.s)) < 40)) continue;
-    const k = l => { R.at(s, l, o); return R.surfaceKind(o.x, o.z); }; assert.equal(k(2), 'asphalt'); assert.equal(k(-5.2), 'shoulder'); const w = R.at(s, SHOULDER + 3, {}); assert.equal(k(SHOULDER + 3), R.plazaAt(w.x, w.z) ? 'yard' : R.walkAt(s, SHOULDER + 3) ? 'shoulder' : 'grass');
+    const k = l => { R.at(s, l, o); return R.surfaceKind(o.x, o.z); }; assert.equal(k(2), 'asphalt'); assert.equal(k(-5.2), R.inStreet(s) ? 'asphalt' : 'shoulder', 'у місті асфальт до бордюру'); const w = R.at(s, SHOULDER + 3, {}); assert.equal(k(SHOULDER + 3), R.plazaAt(w.x, w.z) ? 'yard' : R.walkAt(s, SHOULDER + 3) ? 'shoulder' : 'grass');
   }
 });
 
@@ -119,4 +119,9 @@ test('коридор під 2 + 2 смуги: на М-03 поза містечк
   for (let i = 0; i < n; i++) { const q = lane(d[i * 8], d[i * 8 + 2]); if (q) assert.ok(q.dist > q.half, `дерево: s ${q.s.toFixed(0)}, ${q.lat.toFixed(1)} м`); }
   for (const [x, z] of all) { const q = lane(x, z); if (q && q.dist > 7.6) assert.ok(q.dist > q.half, `перешкода: s ${q.s.toFixed(0)}, ${q.lat.toFixed(1)} м`); }
   for (const w of R.wayside) assert.ok(!W.some(q => Math.abs(R.wrapD(q.s, w.s)) < q.len) || Math.abs(w.lat) > 17, `${w.id}: s ${w.s.toFixed(0)}`);
+});
+
+test('міська вулиця: асфальт до бордюру лише в містах, села лишаються з узбіччям', () => {
+  assert.ok(R.streets.length >= 3); for (const z of R.network.towns) assert.equal(R.inStreet(z.s), !z.village);
+  for (const z of R.network.towns) if (z.village) assert.ok(!R.inStreet(z.s + z.half) && !R.inStreet(z.s - z.half));
 });

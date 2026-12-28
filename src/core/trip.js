@@ -15,13 +15,15 @@ export function inDock(site, box, speed) {
   const lx = dx * c - dz * s, lz = dx * s + dz * c; // у систему дока: heading 0 → −Z
   return { inside: Math.abs(lx) <= d.w / 2 + 1 && Math.abs(lz) <= d.l / 2 + 3, stopped: Math.abs(speed) < 0.4 };
 }
+/** Сляби на партію штаб: скільки метрових штаб виходить з одного сляба (3 % на обрізь), стільки слябів і везуть */
+const slabMass = ({ spec: q, count }) => { const V = q.h0 * q.b0 * q.L0, n = Math.floor(V * 0.97 / (q.h1 * q.b1 * q.L1)); return Math.ceil(count / n) * V * 7.85e-6; };
 /** Перейти до наступного етапу; повертає вантаж для кузова або null */
 export function advance(trip, o) {
   const m = o.count * o.unitKg;
   switch (trip.stage) {
-    case 'toMetal': trip.stage = 'toForge'; return o.part === 'channel' ? { kind: 'coils', massKg: m * 1.04, count: 3 } : { kind: 'bars', massKg: m * 1.2, count: 60, d: o.spec.stock?.d ?? 60 };
+    case 'toMetal': trip.stage = 'toForge'; return o.part === 'channel' ? { kind: 'coils', massKg: m * 1.04, count: 3 } : o.part === 'flat' ? { kind: 'slabs', massKg: slabMass(o), count: 6 } : { kind: 'bars', massKg: m * 1.2, count: 60, d: o.spec.stock?.d ?? 60 };
     case 'toForge': trip.stage = 'forge'; return null;
-    case 'forge': trip.stage = 'toCustomer'; return { kind: { gear: 'gears', channel: 'profiles' }[o.part] ?? 'forgings', massKg: m, count: 60 };
+    case 'forge': trip.stage = 'toCustomer'; return { kind: { gear: 'gears', channel: 'profiles', flat: 'flats' }[o.part] ?? 'forgings', massKg: m, count: 60 };
     case 'toCustomer': case 'free': trip.stage = 'done'; return null;
     default: return null;
   }

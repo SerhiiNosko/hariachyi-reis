@@ -66,8 +66,9 @@ const LOD = {
 };
 export const countRows = R => { const o = [0]; let skip = 0; R.forEach((n, j) => { if (n === 0) { skip++; return; } for (let i = 1; i < n; i++) o.push(j + i / n); o.push(j + 1); }); return o; };
 
-export function buildCar(kind, detail) {
-  const c = CARS[kind], sh = shellOf(c, detail !== 'near'), f = sh.f, near = detail === 'near', lod = LOD[detail], s = new Soup(c.L); if (detail === 'lo') return lowCar(c, sh, s);
+/** kit – оформлення поверх того самого седана (police.js): skin – латки в лаку, flat – розгортка борту для lo, trim – навісне */
+export function buildCar(kind, detail, kit = null) {
+  const c = CARS[kind], sh = shellOf(c, detail !== 'near'), f = sh.f, near = detail === 'near', lod = LOD[detail], s = new Soup(c.L); if (detail === 'lo') return lowCar(c, sh, s, kit);
   const st = stations(sh.S, lod.nf, spread([c.t0, c.zf - c.Ra + 0.02, c.zf, near ? [c.cowl] : c.cowl, c.head, 2.4, 2.9, c.wagon && near ? [c.back] : c.back, near ? [c.deck] : c.deck, c.t1], lod.step), lod.nr), { V, T } = sh.grid(st, countRows(lod.rows)), ray = caster(V.map(v => [...v]), T), K = new Skin(V, T);
   const { fine, take, rest, on, back, side, pane, bars, strip } = features({ s, K, ray, f, L: c.L, near }), box = (z, y, zw) => Math.hypot(z - zw, y - c.yw);
 
@@ -114,10 +115,10 @@ export function buildCar(kind, detail) {
   { const y = c.sill[3][1] + 0.215, n = near ? 4 : 2; for (let i = 0; i < n; i++) { const a = 0.6 + 0.15 * i / n, b = 0.6 + 0.15 * (i + 1) / n; s.quad('rest', [[a, y, back(a, y, -0.009)], [b, y, back(b, y, -0.009)], [b, y + 0.032, back(b, y + 0.032, -0.009)], [a, y + 0.032, back(a, y + 0.032, -0.009)]], S('red')); } }
   // решта – лак: затінення знизу й біля арок, пил
   const shade = v => { const [x, y, z, nx, ny] = v, arch = Math.min(box(z, y, c.zf), box(z, y, c.zr)) - c.Ra; const k = (0.42 + 0.58 * smooth(0.16, 0.5, y + ny * 0.25)) * (0.8 + 0.2 * smooth(0, 0.06, arch + (y > 0.85 ? 1 : 0))), beh = Math.exp(-(((z - c.zf - 0.62) / 0.35) ** 2)) + Math.exp(-(((z - c.zr - 0.6) / 0.3) ** 2)); return { col: [1, 1, 1], k, seam: K.gap(v), dust: clamp(smooth(0.62, 0.2, y) * (0.4 + 0.6 * beh) + 0.05, 0, 1) }; };
-  K.finish(lod.tol, lod.ang, T => s.mesh('paint', V, T, shade), shade, near ? 0.05 : 0.14);
+  kit?.skin(K, { s, shade }); K.finish(kit && !near ? 0.0085 : lod.tol, lod.ang, T => s.mesh('paint', V, T, shade), shade, near ? 0.05 : 0.14);
 
   // ── навісне ──
-  for (const [z, y] of c.handles) { const p = side(z, y), x = p.p[0]; s.geo('rest', new THREE.SphereGeometry(1, near ? 9 : 5, 3, 0, Math.PI), S('gloss', { k: 1.6 }), { at: [x - 0.016, y - 0.004, z], scale: [0.082, 0.026, 0.02], rot: [0, Math.PI / 2, 0] }); s.box('paint', { col: [1, 1, 1], k: 0.95, seam: 0.3, dust: 0 }, 0.02, 0.026, 0.2, x + 0.018, y + 0.006, z + 0.012, { r: 0.009 }); }
+  for (const [z, y] of c.handles) { const p = side(z, y), x = p.p[0]; s.geo('rest', new THREE.SphereGeometry(1, near ? 9 : 5, 3, 0, Math.PI), S('gloss', { k: 1.6 }), { at: [x - 0.016, y - 0.004, z], scale: [0.082, 0.026, 0.02], rot: [0, Math.PI / 2, 0] }); s.box('paint', { col: [1, 1, 1], k: 0.95, seam: 0.3, dust: 0 }, 0.02, 0.026, 0.2, x + 0.018, y + 0.006, z + 0.012, { r: kit && !near ? 0 : 0.009 }); }
   { // дзеркало: корпус-крапля, чорна ніжка, повторювач повороту
     const z = c.dlo[0][0] + 0.1, y = c.dlo[0][1] + 0.05, p = side(z, y - 0.075), x = p.p[0] + 0.15; s.geo('paint', new THREE.SphereGeometry(1, near ? 12 : 6, near ? 7 : 4), (a, b) => ({ col: [1, 1, 1], k: a.y < y - 0.03 ? 0.5 : 1, seam: 0.3, dust: 0 }), { at: [x, y, z], scale: [0.105, 0.068, 0.062], rot: [0, -0.16, 0] });
     s.quad('rest', [[x - 0.09, y - 0.052, z + 0.052], [x + 0.085, y - 0.045, z + 0.06], [x + 0.085, y + 0.047, z + 0.06], [x - 0.09, y + 0.052, z + 0.052]], S('gloss')); s.box('rest', S('plastic'), 0.12, 0.022, 0.05, x - 0.1, y - 0.062, z + 0.005, { rot: [0, 0, 0.2] }); if (near) s.quad('rest', [[x + 0.1, y - 0.012, z - 0.038], [x + 0.02, y - 0.012, z - 0.066], [x + 0.02, y + 0.002, z - 0.066], [x + 0.1, y + 0.002, z - 0.038]], S('amber', { lamp: 4 }));
@@ -136,17 +137,17 @@ export function buildCar(kind, detail) {
   const y = 0.52 + (c.wagon ? 0.09 : 0), z = c.head + 0.42; for (const x of [-0.37, 0.37]) seat(s, x, z, y, near); if (near) { s.box('rest', S('seat'), 1.24, 0.14, 0.5, 0, y, z + 0.6, { mirror: false, r: 0.05 }); s.box('rest', S('seat'), 1.24, 0.56, 0.13, 0, y + 0.3, z + 0.86, { mirror: false, r: 0.05, rot: [-0.3, 0, 0] }); for (const x of [-0.36, 0.36]) s.box('rest', S('seat'), 0.24, 0.14, 0.09, x, y + 0.62, z + 0.93, { mirror: false, r: 0.03 }); }
   s.box('rest', S('dash'), 1.36, 0.2, 0.46, 0, f.belt(1.7) - 0.085, c.cowl + 0.52, { mirror: false, r: near ? 0.06 : 0 }); person(s, -0.37, y + 0.06, z - 0.02, near, { wheel: [-0.37, y + 0.36, z - 0.44] }); steering(s, -0.37, y + 0.37, z - 0.45, near);
   if (!c.wagon) s.box('rest', S('dash'), 1.3, 0.02, 0.45, 0, f.belt(3.7) - 0.03, c.back + 0.42, { mirror: false });
-  return s;
+  kit?.trim(s, detail); return s;
 }
 
 /** Тінь: той самий силует без вирізів і колеса-диски, бо сонце світить крізь отвори */
-export function carShadow(kind) {
+export function carShadow(kind, extra = null) {
   const c = CARS[kind], sh = shellOf(c), s = new Soup(c.L), { V, T } = sh.grid(stations(sh.S, 3, spread([c.t0, c.zf, c.cowl, c.head, 2.4, c.back, c.deck, c.t1], 0.4), 2), [0, 2, 3, 5, 7, 10, 13, 14.5, 16]); s.mesh('paint', V, T, { col: [1, 1, 1] }, { shift: v => [-0.03 * v[3], -0.02 * v[4], -0.03 * v[5]] });
-  for (const w of wheelsOf(c)) s.cyl('paint', { col: [1, 1, 1] }, c.R, 0.2, 'x', w.x, w.y, w.z + c.L / 2, { mirror: false, seg: 12 }); return s.geometry('paint');
+  for (const w of wheelsOf(c)) s.cyl('paint', { col: [1, 1, 1] }, c.R, 0.2, 'x', w.x, w.y, w.z + c.L / 2, { mirror: false, seg: 12 }); extra?.(s); return s.geometry('paint');
 }
 
 /** Рівень low: та сама поверхня й ті самі вирізи арок і шибок, далі сильно спрощено; лампи – плоскі латки на поверхні */
-function lowCar(c, sh, s) {
+function lowCar(c, sh, s, kit) {
   const f = sh.f, st = stations(sh.S, 4, spread([c.t0, c.zf, c.cowl, c.head, 2.45, c.back, (c.back + c.deck) / 2, c.deck, c.t1], 0.3), 3), { V, T } = sh.grid(st, [0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], true), ray = caster(V.map(v => [...v]), T), K = new Skin(V, T), { on, back, rest, lamps, dark } = features({ s, K, ray, f, L: c.L, near: false }), box = (z, y, zw) => Math.hypot(z - zw, y - c.yw);
   for (const zw of [c.zf, c.zr]) { K.take(v => (v[6] > 9.5 ? 1 : Math.max(box(v[2], v[1], zw) - c.Ra, 0.58 - v[0])), null, { snap: 0.3 }); }
   dark(0.6, 0.17, [[0.4, 0.5], [c.zf - 0.1, c.yw + c.Ra + 0.02], [c.zr + 0.15, c.yw + c.Ra + 0.04], [c.L - 0.35, 0.5]]);
@@ -155,8 +156,8 @@ function lowCar(c, sh, s) {
   const hl = poly(c.headlamp, 0, 0), tl = poly(c.tail, 0, 0);
   lamps(v => (v[2] > 0.8 ? 1 : Math.max(hl(v[0], v[1]), v[2] - c.headTail[0] + (0.8 - v[1]) * c.headTail[1])), v => v[0] - 0.74, S('lens', { lamp: 1 }), S('amber', { lamp: 4 }));
   lamps(v => (v[2] < c.L - 1 ? 1 : Math.max(tl(v[0], v[1]), c.tailEnd + (v[1] - 0.85) * -0.25 - v[2])), v => v[0] - 0.71, S('red', { lamp: 2 }), S('amber', { lamp: 4 }));
-  K.finish(0.035, 0.6, T => s.mesh('paint', V, T, v => ({ col: [1, 1, 1], k: 0.55 + 0.45 * smooth(0.16, 0.5, v[1]), seam: 0.3, dust: smooth(0.6, 0.2, v[1]) * 0.5 })));
+  K.finish(0.035, 0.6, T => s.mesh('paint', V, T, (v, m) => ({ col: [1, 1, 1], k: 0.55 + 0.45 * smooth(0.16, 0.5, v[1]), seam: 0.3, dust: smooth(0.6, 0.2, v[1]) * 0.5, ...kit?.flat(v, m) })));
   const flat = (w, y0, y1, dir, m, o = 0.03) => { const z = y => (dir < 0 ? on(0, y, -o) : back(0, y, -o)), q = [[-w, y0, z(y0)], [w, y0, z(y0)], [w, y1, z(y1)], [-w, y1, z(y1)]]; return [dir < 0 ? [q[1], q[0], q[3], q[2]] : q, m]; };
   for (const [q, m] of [flat(c.grille[2][0], c.grille[0][1] + 0.01, c.grille[4][1] - 0.01, -1, 'well', 0.02), flat(0.45, c.intake[0][1], c.intake[2][1] - 0.02, -1, 'well', 0.02), flat(0.6, 0.2, c.sill[3][1] + 0.15, 1, 'plastic')]) s.quad('rest', q, S(m), { mirror: false }); plate(s, c.plateF, on(0, c.plateF, -0.03), -1, false); plate(s, c.plateR, back(0, c.plateR, -0.004), 1, false, { tilt: Math.atan2(back(0, c.plateR + 0.05, 0) - back(0, c.plateR - 0.05, 0), 0.1) });
-{ const y = c.dlo[0][1] + 0.06, z = c.dlo[0][0] + 0.1, q = (d, o) => [[0.87, y - 0.06, z + o], [1.05, y - 0.05, z + 0.11 + o], [1.05, y + 0.06, z + 0.11 + o], [0.87, y + 0.07, z + o]].slice()[d > 0 ? 'slice' : 'reverse'](); s.quad('paint', q(-1, 0), { col: [1, 1, 1], k: 0.8, seam: 0.3, dust: 0 }); s.quad('rest', q(1, 0.01), S('plastic')); } return s;
+{ const y = c.dlo[0][1] + 0.06, z = c.dlo[0][0] + 0.1, q = (d, o) => [[0.87, y - 0.06, z + o], [1.05, y - 0.05, z + 0.11 + o], [1.05, y + 0.06, z + 0.11 + o], [0.87, y + 0.07, z + o]].slice()[d > 0 ? 'slice' : 'reverse'](); s.quad('paint', q(-1, 0), { col: [1, 1, 1], k: 0.8, seam: 0.3, dust: 0 }); s.quad('rest', q(1, 0.01), S('plastic')); } kit?.trim(s, 'lo'); return s;
 }

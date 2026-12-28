@@ -5,15 +5,16 @@ const X = (uk, en, de) => ({ uk, en, de });
 export const NAMES = {
   dnipro: X('Дніпро', 'Dnipro', 'Dnipro'), kharkiv: X('Харків', 'Kharkiv', 'Charkiw'), poltava: X('Полтава', 'Poltava', 'Poltawa'), kyiv: X('Київ', 'Kyiv', 'Kyjiw'), lviv: X('Львів', 'Lviv', 'Lwiw'), odesa: X('Одеса', 'Odesa', 'Odessa'),
   simferopol: X('Сімферополь', 'Simferopol', 'Simferopol'), sevastopol: X('Севастополь', 'Sevastopol', 'Sewastopol'), donetsk: X('Донецьк', 'Donetsk', 'Donezk'), luhansk: X('Луганськ', 'Luhansk', 'Luhansk'),
-  zaporizhzhia: X('Запоріжжя', 'Zaporizhzhia', 'Saporischschja'), frankivsk: X('Івано-Франківськ', 'Ivano-Frankivsk', 'Iwano-Frankiwsk'), yaremche: X('Яремче', 'Yaremche', 'Jaremtsche')
+  zaporizhzhia: X('Запоріжжя', 'Zaporizhzhia', 'Saporischschja'), frankivsk: X('Івано-Франківськ', 'Ivano-Frankivsk', 'Iwano-Frankiwsk'), yaremche: X('Яремче', 'Yaremche', 'Jaremtsche'),
+  kremenchuk: X('Кременчук', 'Kremenchuk', 'Krementschuk'), svitlovodsk: X('Світловодськ', 'Svitlovodsk', 'Switlowodsk')
 };
 /** Міста, яких немає в наборі ukraine.js: довгота, широта */
-export const MORE = { zaporizhzhia: [35.14, 47.84], frankivsk: [24.71, 48.92], yaremche: [24.55, 48.46] };
+export const MORE = { zaporizhzhia: [35.14, 47.84], frankivsk: [24.71, 48.92], yaremche: [24.55, 48.46], kremenchuk: [33.42, 49.07], svitlovodsk: [33.05, 49.02] };   // Світловодськ посунуто приблизно на 14 км на захід, бо кружечки злилися б
 const GEO = { ...CITIES, ...MORE };
 export const SITE_CITY = Object.fromEntries(OBJECTS.map(o => [o.id, o.city]));
 export const pt = id => { const [lon, lat] = GEO[id]; return [Math.round((lon - 22) * 66.262), Math.round((52.5 - lat) * 100)]; };
 /** Куди ставити підпис: l – ліворуч, r – праворуч, t – над точкою, b – під нею */
-const SIDE = { poltava: 'l', sevastopol: 'l', luhansk: 'l', simferopol: 'l', kharkiv: 't', kyiv: 't', odesa: 'b', yaremche: 'b', lviv: 't' };
+const SIDE = { svitlovodsk: 'l', poltava: 't', sevastopol: 'l', luhansk: 'l', simferopol: 'l', kharkiv: 't', kyiv: 't', odesa: 'b', yaremche: 'b', lviv: 't' };
 /** Значки 24 × 24: прутки, молот, валки, шапка випускника, ящик, екран */
 const ICON = {
   metalbase: 'M4 17h16M6 12.5h12M8 8h8', forge: 'M5 6h9v5H5zM14 8.5h5M9.5 11v8M6 19h7', plant: 'M4 19V9l5 3V9l5 3V5h5v14z',

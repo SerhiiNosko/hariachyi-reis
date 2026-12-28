@@ -2,6 +2,7 @@
 import { NOTES, noteScheme } from '../plant/notes.js';
 const X = (uk, en, de) => ({ uk, en, de });
 const OPS = { heat: X('Нагрів', 'Heating', 'Erwärmen'), hammer: X('Кування', 'Hammer forging', 'Freiformschmieden'), die: X('Штампування', 'Die forging', 'Gesenkschmieden'), quench: X('Гартування', 'Quenching', 'Abschrecken'), temper: X('Відпуск', 'Tempering', 'Anlassen'), inspect: X('Контроль', 'Inspection', 'Prüfung'),
+  bite: X('Захоплення', 'Bite', 'Greifen'), passes: X('Проходи', 'Passes', 'Stiche'), shear: X('Різання', 'Shearing', 'Schneiden'), lot: X('Прокатана партія', 'Rolled batch', 'Walzlos'),
   strip: X('Штаба', 'Strip', 'Band'), stands: X('Кліті', 'Stands', 'Gerüste'), thread: X('Заправлення', 'Threading', 'Einfädeln'), trial: X('Проба', 'Trial', 'Probe'), batch: X('Партія', 'Batch', 'Serie'),
   sense: X('Датчики', 'Sensors', 'Sensoren'), rule: X('Умова ходу', 'Stroke condition', 'Hubbedingung'), loop: X('Регулятор', 'Controller', 'Regler'), stroke: X('Рух повзуна', 'Slide motion', 'Stößelbewegung'), start: X('Пуск лінії', 'Line start', 'Start der Linie') };
 export const known = seen => NOTES.filter(n => seen.includes(n.id));

@@ -7,13 +7,14 @@ export const KINDS = {
 };
 export const REGIONS = {
   east: X('Слобожанщина й Подніпров\'я', 'Sloboda Ukraine and the Dnipro', 'Sloboda-Ukraine und Dniproland'),
+  kremenchuk: X('Кременчук і Світловодськ', 'Kremenchuk and Svitlovodsk', 'Krementschuk und Switlowodsk'),
   kyiv: X('Київ', 'Kyiv', 'Kyjiw'),
   west: X('Галичина й Карпати', 'Galicia and the Carpathians', 'Galizien und Karpaten'),
   south: X('Одеса й море', 'Odesa and the sea', 'Odessa und das Meer')
 };
 /** Дороги регіону: кільце міст; links – переїзди між регіонами */
-export const RINGS = { east: ['dnipro', 'kharkiv', 'poltava'], kyiv: ['kyiv'], west: ['lviv', 'frankivsk', 'yaremche'], south: ['odesa'] };
-export const LINKS = [['poltava', 'kyiv'], ['kyiv', 'lviv'], ['kyiv', 'odesa']];
+export const RINGS = { east: ['dnipro', 'kharkiv', 'poltava'], kremenchuk: ['kremenchuk', 'svitlovodsk'], kyiv: ['kyiv'], west: ['lviv', 'frankivsk', 'yaremche'], south: ['odesa'] };
+export const LINKS = [['poltava', 'kremenchuk'], ['poltava', 'kyiv'], ['kyiv', 'lviv'], ['kyiv', 'odesa']];
 /** course – без цього курсу виробництво закрите; about – одне-два речення для картки на карті */
 export const OBJECTS = [
   { id: 'dnipro_metal', city: 'dnipro', region: 'east', kind: 'metalbase', name: X('Металобаза', 'Metal depot', 'Stahllager'),
@@ -32,6 +33,10 @@ export const OBJECTS = [
     about: X('Замовник поковок для сільгосптехніки. Тут здаєш партію, проходиш приймання й отримуєш оплату.', 'The customer for farm machinery forgings. Hand over the batch here, pass inspection and get paid.', 'Der Kunde für Landmaschinen-Schmiedeteile. Hier übergibst du das Los, es wird geprüft und bezahlt.') },
   { id: 'poltava_profile', city: 'poltava', region: 'east', kind: 'plant', op: 'profile', course: 'profile', name: X('Цех гнутих профілів', 'Roll-forming shop', 'Profilierwerk'),
     about: X('Валки кліть за кліттю згинають холодну штабу. Виходять стояки, напрямні й дорожні відбійники.', 'Stand after stand, rolls bend cold strip into posts, channels and road guardrails.', 'Gerüst für Gerüst biegen Rollen kaltes Band zu Pfosten, Schienen und Leitplanken.') },
+  { id: 'kremenchuk_mecha', city: 'kremenchuk', region: 'kremenchuk', kind: 'plant', op: 'line', name: X('Цех мехатроніки', 'Mechatronics shop', 'Mechatronik-Werkstatt'),
+    about: X('Гаряча лінія, що працює сама: індуктор гріє заготовку, робот переносить її під прес, конвеєр забирає готову.', 'A hot line that runs itself: an inductor heats the blank, a robot moves it under the press, a conveyor takes the forging away.', 'Eine Warmlinie, die von selbst läuft: Der Induktor erwärmt den Rohling, ein Roboter legt ihn unter die Presse, das Förderband holt ihn ab.') },
+  { id: 'svitlovodsk_boats', city: 'svitlovodsk', region: 'kremenchuk', kind: 'customer', name: X('Човнова майстерня', 'Boat workshop', 'Bootswerkstatt'),
+    about: X('Дерев\'яні човни й шлюпки для прогулянок «морем». Сюди возитимеш швелери для пірса й деталі лебідок.', 'Wooden boats for trips on the "sea". You will bring channels for the pier and winch parts.', 'Holzboote für Fahrten auf dem „Meer“. Hierher bringst du U-Profile für den Steg und Windenteile.') },
   { id: 'kyiv_alu', city: 'kyiv', region: 'kyiv', kind: 'plant', op: 'extrude', course: 'extrude', name: X('Цех алюмінієвих профілів', 'Aluminium extrusion shop', 'Aluminium-Strangpresswerk'),
     about: X('Нагріту алюмінієву заготовку продавлюють крізь матрицю. Виходить довгий профіль складного перерізу.', 'A hot aluminium billet is pushed through a die and comes out as a long profile of complex section.', 'Ein heißer Aluminiumbolzen wird durch eine Matrize gepresst. Heraus kommt ein langes Profil mit komplexem Querschnitt.') },
   { id: 'kyiv_bridge', city: 'kyiv', region: 'kyiv', kind: 'customer', name: X('Мостова майстерня', 'Bridge workshop', 'Brückenbauwerkstatt'),

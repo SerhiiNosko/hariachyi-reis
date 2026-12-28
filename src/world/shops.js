@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { hash2, rng } from './noise.js';
 import { T } from './surfaces.js';
+import { gable } from './settlement.js';
 
 const conc = { tex: T.concrete, rough: 0.95, scale: 3 }, zinc = { rough: 0.42, metal: 0.7 }, steel = { tex: T.steel, rough: 0.6, metal: 0.3, scale: 2 }, paint = { rough: 0.5, metal: 0.15 }, rib = { tex: T.ribbed, scale: 4, rough: 0.5, metal: 0.25 }, glass = { tex: T.glassgrid, rough: 0.5 }, bright = { rough: 0.28, metal: 0.8 }, wood = { tex: T.wood, scale: 1.2 };
 const YEL = '#e0b02a', DARK = '#3a3d40', GALV = '#b3bcc0';
@@ -134,4 +135,73 @@ function rolling({ b, h }) {
   b.pop(); solid(-62.7, 32, 0.9, 6, 0, 'barrier'); solid(-62.7, 19.6, 0.5, 6.4, 0, 'barrier');
 }
 
-export const SHOPS = { profile, draw, roll: rolling };
+/** Стальна тара з дверцятами: 1,2 × 0,8 м; fill(x, y, z) – що лежить зверху */
+const cage = (b, x, y, z, fill) => { for (const e of [-1, 1]) for (const f of [-1, 1]) b.box(x + e * 0.57, y, z + f * 0.37, 0.06, 0.92, 0.06, '#4d5a5e', paint); b.box(x, y + 0.1, z, 1.14, 0.05, 0.74, '#4d5a5e', paint).box(x, y + 0.15, z, 1.12, 0.55, 0.72, '#6d777c', { ...steel, skip: 'b' }); for (const q of [0.3, 0.86]) for (const f of [-1, 1]) b.box(x, y + q, z + f * 0.375, 1.14, 0.04, 0.03, '#4d5a5e', paint); fill?.(x, y + 0.7, z); };
+/** Шестерня, вісь уздовж z: n зубців, ділильний радіус r, товщина w */
+const gear = (b, x, y, r, n, w, col, turn = 0) => { const m = 2 * r / n; b.rod([x, y, -w / 2], [x, y, w / 2], r - 1.1 * m, 36, col, { ...bright, caps: 1 }).rod([x, y, -w * 0.62], [x, y, w * 0.62], r * 0.34, 20, '#8f979c', { ...bright, caps: 1 }).rod([x, y, -w * 0.64], [x, y, w * 0.64], r * 0.17, 16, '#17181a', { caps: 1 }); for (let i = 0; i < n; i++) { const a = turn + 2 * Math.PI * i / n, p = q => [x + Math.cos(a) * q, y + Math.sin(a) * q, 0]; b.beam(p(r - 1.25 * m), p(r), w, m * 1.62, col, bright).beam(p(r), p(r + 0.92 * m), w, m * 1.02, col, bright); } };
+
+/** Кременчук, цех мехатроніки: прохідний індуктор → робот → сервопрес → конвеєр */
+function line({ b, h }) {
+  const { fx0, fx1, fz, back, cx, W, solid, label, door, gate } = h, H = 10, blue = '#2d4c9a', body = '#4a7696', col = '#e3e6e4', G = { u: -45, w: 13, h: 6.2 }, dark = { rough: 0.7, metal: 0.35 }, white = '#eceae2', hot = e => ({ emit: e, rough: 1, skip: '' });
+  hallWithRoom(b, h, H, col, rib, G, { col: '#8a9290', tex: T.seam, scale: 3 }); plinth(b, h, G);
+  b.box(cx, H - 1.2, fz + 0.06, W + 0.24, 1.2, 0.14, blue, { ...paint, skip: 'n' }).box(cx, H, (fz + back) / 2, W + 0.3, 0.3, fz - back + 0.3, '#5d686c', { ...paint, skip: 'b' }); h.wall(b, [-20, fz + 0.05], [fx1 - 1, fz + 0.05], 6.9, 8.4, '#ffffff', glass, 11, 0.7); h.wall(b, [-20, fz + 0.05], [-3, fz + 0.05], 1.2, 4.6, '#ffffff', glass, 5, 1.2);
+  for (let i = 0; i < 5; i++) b.box(fx0 + 9 + i * 15, H + 0.3, (fz + back) / 2, 3.2, 1.3, 2.2, '#c3cacb', { ...rib, top: { col: '#6b7579' } });      // припливні установки на даху
+  door(blue); gate(4, 6, 5.2); label('ЦЕХ МЕХАТРОНІКИ', '#22397a', '#ffffff', -11.5, 5.75, 53.7, 11);
+  // ── лінія за воротами ──
+  const zl = fz - 5.6, y = 1.12, xp = -44;
+  b.box(-53.6, 0, zl, 4, 0.92, 1.1, blue, paint).box(-53.6, 0.92, zl, 4.1, 0.05, 1.2, '#c9cfd1', paint); for (let i = 0; i < 20; i++) b.rod([-55.2 + i * 0.17, y + 0.12, zl], [-55.12 + i * 0.17, y + 0.12, zl], 0.17, 14, '#b4623a', { ...bright, caps: 1 }); for (const x of [-55.4, -51.75]) b.box(x, 0.97, zl, 0.07, 0.56, 0.62, '#e2c39c', wood); b.rod([-51.7, y + 0.12, zl], [-51.3, y + 0.12, zl], 0.05, 12, '#ffb765', { ...hot(5), caps: 1 }).box(-51.4, 0, zl, 0.5, 1.14, 0.34, DARK, dark).box(-55.2, 0, zl - 3.4, 3.2, 2.1, 0.8, white, paint);
+  // робот: основа, плече, лікоть, захват із заготовкою
+  { const x = -48.6; b.box(x, 0, zl, 1.4, 0.06, 1.4, DARK, dark).cyl(x, 0.06, zl, 0.42, 0.5, 18, DARK, dark).cyl(x, 0.56, zl, 0.4, 0.42, 18, white, paint).box(x, 0.98, zl, 0.62, 0.55, 0.5, white, paint).rod([x, 1.42, zl - 0.36], [x, 1.42, zl + 0.36], 0.26, 16, '#d9731f', { ...paint, caps: 1 }).beam([x, 1.42, zl], [x - 0.5, 2.72, zl], 0.34, 0.3, white, paint).rod([x - 0.5, 2.72, zl - 0.3], [x - 0.5, 2.72, zl + 0.3], 0.22, 16, DARK, { ...dark, caps: 1 }).beam([x - 0.62, 2.76, zl], [x + 1.05, 2.42, zl], 0.26, 0.24, white, paint).rod([x + 1.05, 2.42, zl], [x + 1.4, 2.1, zl], 0.09, 12, DARK, dark); for (const e of [-0.07, 0.07]) b.beam([x + 1.4, 2.1, zl + e], [x + 1.62, 1.86, zl + e], 0.04, 0.03, '#8f979c', bright); b.cyl(x + 1.64, 1.78, zl, 0.05, 0.13, 12, '#ffb765', hot(5)); }
+  // сервопрес
+  b.box(xp, 0, zl, 3.4, 0.95, 2.6, body, paint).box(xp, 0.95, zl, 2, 0.14, 1.5, DARK, steel).box(xp, 4.35, zl, 3.5, 1.35, 2.5, body, paint).box(xp, 2.55, zl, 1.9, 1, 1.5, '#5c89a8', paint).box(xp, 2.44, zl, 2.02, 0.12, 1.62, DARK, steel); for (const e of [-1, 1]) { b.box(xp + e * 1.36, 0.95, zl, 0.68, 3.4, 2.2, body, paint).rod([xp + e * 0.5, 3.55, zl], [xp + e * 0.5, 4.35, zl], 0.17, 16, '#c2c8cb', bright).rod([xp + e * 0.85, 5.15, zl + 1.2], [xp + e * 0.85, 5.15, zl + 1.75], 0.36, 18, '#39444c', { ...paint, caps: 1 }).rod([xp + e * 0.6, 1.09, zl - 0.5], [xp + e * 0.6, 1.75, zl - 0.5], 0.08, 12, '#c2c8cb', bright); } for (let i = 0; i < 9; i++) b.box(xp - 0.88 + i * 0.22, 2.62, zl + 0.76, 0.12, 0.2, 0.03, i % 2 ? '#1d1f21' : YEL, { ...paint, skip: '' });
+  b.cyl(xp, 1.09, zl, 0.28, 0.16, 20, '#6e767b', steel).cyl(xp, 1.25, zl, 0.07, 0.05, 14, '#ff9a48', hot(3)).box(xp + 1.9, 1.7, zl + 1, 0.16, 0.42, 0.16, '#c62f2a', { rough: 0.4 }).box(xp + 1.9, 2.12, zl + 1, 0.16, 0.42, 0.16, '#3fbf62', { emit: 1.2, skip: '' });
+  // конвеєр із готовими заготовками, огорожа
+  b.box(-38.9, 0.78, zl, 5.6, 0.18, 0.9, blue, { ...paint, skip: '' }).box(-38.9, 0.96, zl, 5.5, 0.03, 0.72, '#2a2c2e', { rough: 0.9 }); for (const x of [-41.2, -38.9, -36.6]) for (const e of [-1, 1]) b.box(x, 0, zl + e * 0.36, 0.09, 0.78, 0.09, DARK, dark); for (let i = 0; i < 9; i++) b.cyl(-41.2 + i * 0.58, 0.99, zl, 0.075, 0.05, 14, ['#e8622c', '#c2502a', '#8d4432', '#6b4a40'][Math.min(3, i >> 1)], i < 5 ? hot(1.6 - i * 0.3) : steel);
+  for (const yy of [0.55, 1.1]) b.box(G.u, yy, zl + 2.9, 12.6, 0.04, 0.04, '#2a2c2e', { ...paint, skip: '' }); for (let i = 0; i < 7; i++) b.box(G.u - 6.3 + i * 2.1, 0, zl + 2.9, 0.09, 1.3, 0.09, YEL, paint);
+  // ── склад: прутки, тара з мірними заготовками й готовими поковками ──
+  for (const v of [14.2, 15.7, 17.2]) for (const x of [12.4, 18.7]) { for (const e of [-2, 0, 2]) b.box(x + e, 0, -v, 0.14, 0.14, 1.1, '#7a5a3a', wood); for (let l = 0; l < 5; l++) for (let i = 0; i < 9 - l; i++) { const z = -v + (i - (8 - l) / 2) * 0.1, d = (hash2(i, l, x + v) - 0.5) * 0.16; b.rod([x - 2.9 + d, 0.19 + l * 0.087, z], [x + 2.9 + d, 0.19 + l * 0.087, z], 0.049, 6, ['#6d6764', '#7a706a', '#5f5b5a'][(i + l) % 3], { ...steel, caps: 1 }); } for (const e of [-1.7, 1.7]) b.box(x + e, 0.13, -v, 0.03, 0.42, 0.92, '#2a2c2e', { rough: 0.6, skip: 'ew' }); } solid(15.5, 15.7, 6.3, 2.2);
+  const blanks = (x, y0, z) => { for (let i = 0; i < 12; i++) b.cyl(x - 0.42 + (i % 4) * 0.28, y0 + hash2(i, x, z) * 0.05, z - 0.24 + (i >> 2) * 0.24, 0.05, 0.12, 8, '#77706c', steel); }, forged = (x, y0, z) => { for (let i = 0; i < 8; i++) b.cyl(x - 0.4 + (i % 4) * 0.26, y0 + hash2(i, z, x) * 0.04, z - 0.15 + (i >> 2) * 0.3, 0.115, 0.06, 12, i % 3 ? '#565a60' : '#646a70', steel); };
+  for (const [v, fill] of [[21.6, blanks], [22.9, blanks], [27.2, forged], [28.5, forged], [32.8, forged], [34.1, forged]]) for (let i = 0; i < 6; i++) { const n = 1 + (hash2(i, v, 3) > 0.35); for (let l = 0; l < n; l++) cage(b, 11 + i * 1.8, l * 0.96, -v, l === n - 1 ? fill : null); } for (const v of [22.25, 27.85, 33.45]) solid(15.5, v, 5.4, 1.3);
+  forklift(b, 11.5, -43.4, -0.9); solid(11.5, 43.4, 1.2, 1.2);
+  // ── біля лівої огорожі: пара шестерень у зачепленні ──
+  b.push(-62.6, 0, -26, Math.PI / 2); b.box(0, 0, 0, 7.6, 0.5, 1.3, '#b4b0a7', conc); gear(b, -1.1, 2.15, 1.4, 28, 0.36, '#8c969c'); gear(b, 1, 2.15, 0.7, 14, 0.36, '#c98a3a', Math.PI / 14); b.box(-1.1, 0.5, -0.42, 0.5, 1.85, 0.2, blue, paint).box(1, 0.5, -0.42, 0.36, 1.8, 0.2, blue, paint); b.pop(); solid(-62.7, 26, 0.8, 3.9, 0, 'barrier');
+}
+
+// ── човнова майстерня: двір замовника біля води ──
+const enamel = { rough: 0.45, metal: 0.05 }, planks = { tex: T.wood, scale: 3, rough: 0.8 }, seam = { tex: T.seam, scale: 3 };
+/** Обвід човна в перерізі t (0 – корма, 1 – ніс): півширина борту, півширина днища, висота днища й борту */
+const frame = (t, B, H) => { const w = B / 2 * (t < 0.45 ? 0.82 + 0.4 * t : Math.sqrt(Math.max(0, 1 - ((t - 0.45) / 0.55) ** 2.4))), rise = H * 0.55 * Math.max(0, (t - 0.55) / 0.45) ** 2; return [[w, H * (1 + 0.22 * t * t)], [w * 0.9, H * 0.5 + rise * 0.4], [w * 0.45, H * 0.12 + rise], [0, rise]]; };
+/** Корпус завдовжки L уздовж x, ніс у бік +x; col – борт, low – днище, deck – палуба або нутро */
+function hull(b, L, B, H, col, low, deck, open = false) {
+  const n = 10, P = (i, k, e) => { const q = frame(i / n, B, H)[k]; return [L * (i / n - 0.5) + (k === 0 ? L * 0.03 * (i / n) ** 3 : 0), q[1], e * q[0]]; };
+  for (let i = 0; i < n; i++) for (const e of [1, -1]) for (let k = 0; k < 3; k++) { const a = P(i, k, e), c = P(i + 1, k, e), d = P(i + 1, k + 1, e), f = P(i, k + 1, e), o = { ...enamel }; e > 0 ? b.quad(f, d, c, a, k ? low : col, o) : b.quad(a, c, d, f, k ? low : col, o); if (open) e > 0 ? b.quad(a, c, d, f, deck, wood) : b.quad(f, d, c, a, deck, wood); }
+  for (const [k, c] of [[0, col], [1, low], [2, low]]) b.quad(P(0, k, -1), P(0, k + 1, -1), P(0, k + 1, 1), P(0, k, 1), c, enamel);
+  for (let i = 0; i < n; i++) { const a = P(i, 0, 1), c = P(i + 1, 0, 1), d = P(i + 1, 0, -1), f = P(i, 0, -1); if (!open) b.quad(a, c, d, f, deck, { ...wood, scale: 2 }); for (const e of [1, -1]) b.beam(P(i, 0, e), P(i + 1, 0, e), 0.05, 0.05, '#8a5a34', wood); }
+  if (open) for (const t of [0.25, 0.55]) { const w = frame(t, B, H)[0][0]; b.box(L * (t - 0.5), H * 0.72, 0, 0.24, 0.04, w * 1.85, '#a9713f', wood); }
+}
+/** Вітрило: трикутник із легким пузом, видно з обох боків */
+const sail = (b, x0, y0, len, h, col) => { const n = 5, p = (i, k) => { const s = i / n, w = len * (1 - s); return [x0 - w * k, y0 + h * s, 0.22 * w * Math.sin(Math.PI * k) * 0.5]; }; for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) { const a = p(i, k / 4), c = p(i, (k + 1) / 4), d = p(i + 1, (k + 1) / 4), f = p(i + 1, k / 4), o = { rough: 0.9 }; b.quad(a, f, d, c, col, o); b.quad(c, d, f, a, col, o); } };
+
+function boats({ b, h }) {
+  const { fx0, fx1, fz, back, solid, label, door, gate } = h, zc = (fz + back) / 2, D = fz - back, blue = '#2f6f9e', white = '#eef0ec', G = -49;
+  // еліінг: відчинені ворота, усередині човен на стапелі
+  { const w = 30, x = fx0 + w / 2, g = 6, gh = 5.6, y = 7; for (const [a, e, y0, y1] of [[fx0, G - g, 0, y], [G + g, fx0 + w, 0, y], [G - g, G + g, gh, y]]) b.quad([a, y0, fz], [e, y0, fz], [e, y1, fz], [a, y1, fz], white, planks); b.box(x, 0, zc, w, y, D, white, { ...planks, skip: 'bst' });
+    b.push(x, 0, zc); b.quad([-w / 2, y, D / 2], [w / 2, y, D / 2], [w / 2 + 0.8, y + 3.6, 0], [-w / 2 - 0.8, y + 3.6, 0], blue, seam).quad([w / 2, y, -D / 2], [-w / 2, y, -D / 2], [-w / 2 - 0.8, y + 3.6, 0], [w / 2 + 0.8, y + 3.6, 0], blue, seam); for (const e of [-1, 1]) b.tri([e * w / 2, y, e * D / 2], [e * w / 2, y, -e * D / 2], [e * w / 2, y + 3.6, 0], white, planks); b.box(0, y - 0.1, D / 2 + 0.05, w + 0.6, 0.3, 0.14, '#ffffff', enamel); b.pop();
+    const lit = { rough: 0.9, emit: 0.16 }, zi = fz - 13; b.quad([fx0 + 1, 0, zi], [fx0 + w - 1, 0, zi], [fx0 + w - 1, y, zi], [fx0 + 1, y, zi], '#d9cdb8', { ...lit, tex: T.wood, scale: 3 }).quad([fx0 + 1, 0, fz - 0.05], [fx0 + 1, 0, zi], [fx0 + 1, y, zi], [fx0 + 1, y, fz - 0.05], '#cbbfa9', lit).quad([fx0 + w - 1, 0, zi], [fx0 + w - 1, 0, fz - 0.05], [fx0 + w - 1, y, fz - 0.05], [fx0 + w - 1, y, zi], '#cbbfa9', lit).quad([fx0 + 1, y, zi], [fx0 + w - 1, y, zi], [fx0 + w - 1, y, fz - 0.05], [fx0 + 1, y, fz - 0.05], '#9c9282', { rough: 1, emit: 0.1 }).quad([fx0 + 1, 0.03, fz], [fx0 + w - 1, 0.03, fz], [fx0 + w - 1, 0.03, zi], [fx0 + 1, 0.03, zi], '#8d9291', { ...conc, emit: 0.08 });
+    for (const z of [-3.2, -8.6]) b.box(G, y - 0.3, fz + z, 18, 0.08, 0.28, '#fff6e6', { emit: 4, skip: '' }); for (const e of [-1, 1]) b.box(G + e * (g + 0.1), 0, fz + 0.08, 0.2, gh + 0.2, 0.24, blue, enamel).box(G + e * (g + 0.55), 0, fz + 0.6, 0.26, 1.05, 0.26, '#e0b02a', enamel); for (const e of [-1, 1]) solid(G + e * (g + 0.55), -fz - 0.6, 0.14, 0.14, 0, 'barrier'); b.box(G, gh, fz + 0.08, 2 * g + 0.4, 0.2, 0.24, blue, enamel);
+    b.push(G, 0.95, fz - 6.2); hull(b, 9.4, 3, 1.7, white, '#8c3b30', '#b58452'); b.pop(); for (const u of [-3, 0, 2.6]) { b.box(G + u, 0, fz - 6.2, 0.3, 0.98, 1, '#7a5a3a', wood); for (const e of [-1, 1]) b.beam([G + u, 0.05, fz - 6.2 + e * 1.7], [G + u, 1.7, fz - 6.2 + e * 1.28], 0.12, 0.12, '#7a5a3a', wood); } b.box(G - 1, 0, fz - 3.6, 3.4, 0.9, 0.7, '#a9713f', wood); }
+  // майстерня з дверима навпроти дока
+  { const x0 = fx0 + 30, x1 = -8, w = x1 - x0, x = (x0 + x1) / 2; b.push(x, 0, zc); b.box(0, 0, 0, w, 5.4, D, '#cfe0ea', { ...planks, skip: 'bt' }).box(0, 0, D / 2 + 0.03, w, 0.7, 0.06, '#8f9490', { ...conc, skip: 'bn' }); gable(b, w, D, 5.4, 3, 0.5, '#8a4436', seam, '#cfe0ea', planks); b.pop(); for (const u of [-31.4, -28.2, -19.4, -15.4, -11.4]) b.box(u, 1.5, fz + 0.05, 1.9, 1.9, 0.08, '#ffffff', enamel).box(u, 1.62, fz + 0.09, 1.66, 1.66, 0.05, '#26323a', { rough: 0.08, skip: '' }).box(u, 1.62, fz + 0.12, 0.07, 1.66, 0.03, '#ffffff', enamel); door(blue); label('ЧОВНОВА МАЙСТЕРНЯ', '#1f5880', '#ffffff', -22, 4.6, 53.72, 9.5); }
+  // навіс для дощок: стовпи, дах, штабелі
+  { const x0 = -8, x1 = fx1, w = x1 - x0, x = (x0 + x1) / 2; b.box(x, 0, back + 0.3, w, 4.6, 0.2, '#b7a88c', { ...planks, skip: 'b' }); for (let i = 0; i <= 4; i++) b.box(x0 + 0.3 + i * (w - 0.6) / 4, 0, fz - 0.3, 0.26, 4.9, 0.26, '#7a5a3a', wood); b.quad([x0 - 0.3, 4.9, fz + 0.7], [x1 + 0.5, 4.9, fz + 0.7], [x1 + 0.5, 4.5, back - 0.4], [x0 - 0.3, 4.5, back - 0.4], blue, seam).quad([x0 - 0.3, 4.4, back - 0.4], [x1 + 0.5, 4.4, back - 0.4], [x1 + 0.5, 4.8, fz + 0.7], [x0 - 0.3, 4.8, fz + 0.7], '#6f5c46', wood); b.box(x, 0.02, zc, w, 0.04, D, '#8d9291', { ...conc, skip: 'b' });
+    for (let k = 0; k < 3; k++) for (let l = 0; l < 8 - k * 2; l++) for (let i = 0; i < 5; i++) b.box(-3 + k * 7, 0.16 + l * 0.17, fz - 3 - i * 0.62 + (hash2(i, l, k) - 0.5) * 0.06, 6, 0.06, 0.55, ['#c79a62', '#b98a55', '#d2a872'][(i + l + k) % 3], { ...wood, skip: '' }); for (let k = 0; k < 3; k++) for (const e of [-2, 2]) b.box(-3 + k * 7 + e, 0, fz - 4.2, 0.16, 0.16, 3.2, '#7a5a3a', wood); }
+  // праворуч: шлюпки, щогли на козлах, буї
+  const cols = ['#d9482f', '#e8b32c', '#2f7fb0', '#3f8f5f'];
+  for (let i = 0; i < 4; i++) { const v = 13.5 + i * 5.2; b.push(15.6, 0.62, -v, 0.12 * (hash2(i, 3, 1) - 0.5)); hull(b, 4.2, 1.6, 0.62, cols[i], '#f1efe8', '#c79a62', true); if (i % 2) b.rod([0.5, 0.2, 0], [0.5, 5.4, 0], 0.045, 8, '#b98a55', { ...wood, caps: 1 }).rod([0.5, 1.15, 0], [-1.7, 1.15, 0], 0.03, 6, '#b98a55', wood), sail(b, 0.44, 1.25, 2, 3.9, '#fbfaf4'); b.pop(); for (const e of [-1.2, 1.1]) b.box(15.6 + e, 0, -v, 0.14, 0.66, 1.3, '#7a5a3a', wood); } solid(15.6, 21.3, 2.6, 8.9);
+  for (const u of [11.5, 15.5, 19.5]) for (const e of [-0.5, 0.5]) b.beam([u, 0, -37 + e], [u, 0.95, -37], 0.09, 0.09, '#7a5a3a', wood); for (let i = 0; i < 3; i++) b.rod([10.6, 1.02 + (i === 1 ? 0.14 : 0), -36.9 - i * 0.09], [20.4, 1 + (i === 1 ? 0.14 : 0), -36.9 - i * 0.09], 0.07, 8, '#c79a62', { ...wood, caps: 1 }); solid(15.5, 37, 5.2, 0.8);
+  for (let i = 0; i < 5; i++) b.lathe(12 + i * 1.5, 0, -42.4 - (i % 2) * 0.7, [[0, 0], [0.42, 0.1], [0.5, 0.42], [0.36, 0.78], [0.1, 0.95], [0.08, 1.3], [0, 1.3]], 14, i % 2 ? '#e8e6df' : '#d9482f', enamel); solid(15, 42.7, 3.8, 0.9);
+  // ліворуч – лише якір на плиті: через цю огорожу видно пірс
+  b.push(-60.5, 0, -12, 0.5); b.box(0, 0, 0, 2.6, 0.35, 1.6, '#b4b0a7', conc).rod([0, 0.6, 0], [0, 3, 0], 0.09, 10, '#2f3538', { ...steel, caps: 1 }).rod([-0.62, 2.55, 0], [0.62, 2.55, 0], 0.06, 8, '#2f3538', { ...steel, caps: 1 }); for (const e of [-1, 1]) b.beam([0, 0.55, 0], [e * 0.62, 0.72, 0], 0.16, 0.14, '#2f3538', steel).beam([e * 0.62, 0.72, 0], [e * 0.98, 1.24, 0], 0.15, 0.14, '#2f3538', steel); b.pop(); solid(-60.5, 12, 1.4, 1, 0.5, 'barrier');
+}
+
+export const SHOPS = { profile, draw, roll: rolling, line, boats };

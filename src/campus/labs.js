@@ -1,7 +1,7 @@
 // Досліди кафедри: один параметр, три можливі наслідки (low – замало, ok – саме те, high – забагато). Чистий модуль без DOM.
 // УСІ числа рахують наявні моделі гри; тут лише умови досліду й читання їхнього висновку.
 import { simulateDieForging, DIE_PARTS, DIE_PRESSES } from '../sim/dieforging.js';
-import { simulateRolling, biteMax, STANDS } from '../ported/sim/rolling.js';
+import { simulateRolling, biteMax, frictionAt, STANDS } from '../ported/sim/rolling.js';
 import { simulateDrawing } from '../ported/sim/drawing.js';
 import { simulateExtrusion, EX, PRESS as EXPRESS } from '../ported/sim/extrusion.js';
 import { simulateDeepDrawing, blankDiameter } from '../ported/sim/deepdrawing.js';
@@ -41,19 +41,19 @@ export const LABS = {
   },
 
   rolling: {
-    label: T('Обтиснення за прохід', 'Reduction per pass', 'Stichabnahme'), sym: 'Δh', unit: MM, min: 1, max: 24, step: 1, start: 3, digits: 0,
-    setup: { material: 'st3', h0: 40, b: 120, T0: 1100, stand: 'duo', D: 250, lube: 'dry', v: 0.5 },
-    given: s => [T(`Штаба ${s.h0} × ${s.b} мм, сталь Ст3, ${s.T0} °C`, `Strip ${s.h0} × ${s.b} mm, steel St3 (S235), ${s.T0} °C`, `Band ${s.h0} × ${s.b} mm, Stahl S235, ${s.T0} °C`), T(`Лабораторна кліть дуо, валки ⌀${s.D} мм, без мастила`, `Two-high laboratory mill, ⌀${s.D} mm rolls, no lubricant`, `Duo-Laborgerüst, Walzen ⌀${s.D} mm, ohne Schmierstoff`)],
+    label: T('Обтиснення за прохід', 'Reduction per pass', 'Stichabnahme'), sym: 'Δh', unit: MM, min: 0.5, max: 4, step: 0.5, start: 0.5, digits: 1,
+    setup: { material: 'al', h0: 10, b: 60, T0: 20, stand: 'duo', D: 200, lube: 'dry', v: 0.3 },
+    given: s => [T(`Штаба ${s.h0} × ${s.b} мм, алюмінієвий сплав АД31, холодна`, `Strip ${s.h0} × ${s.b} mm, aluminium 6063, cold`, `Band ${s.h0} × ${s.b} mm, Aluminium EN AW-6063, kalt`), T(`Лабораторний стан дуо, валки ⌀${s.D} мм, без мастила`, `Two-high laboratory mill, ⌀${s.D} mm rolls, no lubricant`, `Duo-Laborgerüst, Walzen ⌀${s.D} mm, ohne Schmierstoff`)],
     table: T('Завдання: зняти якнайбільше за один прохід.', 'Task: take off as much as possible in one pass.', 'Aufgabe: so viel wie möglich in einem Stich abnehmen.'),
     guess: { low: T('Захоплять легко, але запас ще великий', 'They bite easily, with plenty in reserve', 'Sie greifen leicht, viel Reserve bleibt'), ok: T('Захоплять, і це вже близько до межі', 'They bite, close to the limit', 'Sie greifen, knapp an der Grenze'), high: T('Ковзнуть і не захоплять штабу', 'They slip and do not bite', 'Sie rutschen und greifen nicht') },
     why: { low: T('Валки захопили штабу, але до межі ({lim} мм) ще далеко: проходів знадобиться більше.', 'The rolls bit the strip, but the limit ({lim} mm) is far off: you will need more passes.', 'Die Walzen haben gegriffen, doch die Grenze ({lim} mm) ist weit: Es braucht mehr Stiche.'), ok: T('Захопили: кут захоплення {a}° менший за кут тертя {b}°. Запас невеликий, понад {lim} мм за прохід уже не взяти.', 'They bit: the bite angle of {a}° is below the friction angle of {b}°. The margin is small, more than {lim} mm per pass will not go.', 'Gegriffen: Der Greifwinkel {a}° liegt unter dem Reibungswinkel {b}°. Die Reserve ist klein, mehr als {lim} mm je Stich gehen nicht.'), high: T('Кут захоплення {a}° більший за кут тертя {b}°. Тертя не втягує штабу, валки ковзають.', 'The bite angle of {a}° exceeds the friction angle of {b}°. Friction cannot pull the strip in, so the rolls slip.', 'Der Greifwinkel {a}° ist größer als der Reibungswinkel {b}°. Die Reibung zieht das Band nicht ein, die Walzen rutschen.') },
-    hint: () => T('Межа захоплення: Δh ≈ μ²·R, для гарячої сталі μ ≈ 0,38', 'Bite limit: Δh ≈ μ²·R, hot steel has μ ≈ 0.38', 'Greifgrenze: Δh ≈ μ²·R, für warmen Stahl μ ≈ 0,38'),
-    cols: [T('Кут, °', 'Angle, °', 'Winkel, °'), T('Сила, МН', 'Force, MN', 'Kraft, MN')],
+    hint: s => { const mu = Math.round(frictionAt(s.lube, MATERIALS[s.material], s.T0, s.v) * 100) / 100; return T(`Межа захоплення: Δh ≈ μ²·R, тут μ ≈ ${dec(mu)}, R = ${s.D / 2} мм`, `Bite limit: Δh ≈ μ²·R, here μ ≈ ${mu}, R = ${s.D / 2} mm`, `Greifgrenze: Δh ≈ μ²·R, hier μ ≈ ${dec(mu)}, R = ${s.D / 2} mm`); },
+    cols: [T('Кут, °', 'Angle, °', 'Winkel, °'), T('Сила, кН', 'Force, kN', 'Kraft, kN')],
     run(v, s) {
-      const res = simulateRolling({ ...s, h1: s.h0 - v, passes: 1, sched: 'eps', annealEvery: 0 }), p = res.passes[0], lim = biteMax(s.D, p.mu), F = Math.round(res.Fpeak / 1e4) / 100, a = r1(p.alphaDeg), b = r1(Math.atan(p.mu) * 180 / Math.PI);
-      return { outcome: has(res, 'rlNoBite') ? 'high' : v < 0.65 * lim ? 'low' : 'ok', vars: { v, F, a, b, lim: Math.floor(lim) }, row: [a, has(res, 'rlNoBite') ? '–' : F], res };
+      const res = simulateRolling({ ...s, h1: s.h0 - v, passes: 1, sched: 'eps', annealEvery: 0 }), p = res.passes[0], lim = biteMax(s.D, p.mu), F = Math.round(res.Fpeak / 1e4) * 10, a = r1(p.alphaDeg), b = r1(Math.atan(p.mu) * 180 / Math.PI);
+      return { outcome: has(res, 'rlNoBite') ? 'high' : v < 0.65 * lim ? 'low' : 'ok', vars: { v, F, a, b, lim: Math.floor(lim * 10) / 10 }, row: [a, has(res, 'rlNoBite') ? '–' : F], res };
     },
-    chart: (q, s) => { const d = []; for (let i = 0; i <= 24; i++) { d.push({ x: i, y: Math.acos(1 - i / s.D) * 180 / Math.PI }); } return { x: [0, 24], y: [0, 30], data: d, upto: q.vars.v, ref: { y: q.vars.b, label: T('кут тертя', 'friction angle', 'Reibungswinkel') }, xLabel: T('обтиснення, мм', 'reduction, mm', 'Abnahme, mm'), yLabel: T('Кут захоплення, °', 'Bite angle, °', 'Greifwinkel, °') }; }
+    chart: (q, s) => { const d = [], { max } = LABS.rolling; for (let i = 0; i <= 40; i++) { const x = max * i / 40; d.push({ x, y: Math.acos(1 - x / s.D) * 180 / Math.PI }); } return { x: [0, max], y: [0, 12], data: d, upto: q.vars.v, ref: { y: q.vars.b, label: T('кут тертя', 'friction angle', 'Reibungswinkel') }, xLabel: T('обтиснення, мм', 'reduction, mm', 'Abnahme, mm'), yLabel: T('Кут захоплення, °', 'Bite angle, °', 'Greifwinkel, °') }; }
   },
 
   drawing: {

@@ -1,6 +1,6 @@
 // Вибір реплік сюжету: чиста логіка, без DOM і THREE. Тексти – script.js, правила – docs/review/story/script.md.
 // save.story = { seen: [id сказаних реплік], bag: [id ще не сказаних побутових], last, day: зерно рейсу, у якому побутова вже була, no: скільки разів партію не прийнято,
-// rides: скільки було поїздок, trip: зерно останньої, road: { id дорожньої репліки: номер поїздки, коли вона звучала }, live: зерно поїздки, у якій уже була репліка про мить на дорозі }
+// rides: скільки було поїздок, trip: зерно останньої, road: { id дорожньої репліки: номер поїздки, коли вона звучала }, live: зерно поїздки, у якій уже була репліка про розворот чи яму, herd: те саме про череду }
 import { ROAD, STOPS, HOOKS, DAILY, REJECTED, STORY, SECOND, DRAWING, TOUR, TOWNS, LIVE } from './script.js';
 import east from '../world/regions/east.js';
 import { ORDERS } from '../core/orders.js';
@@ -8,7 +8,7 @@ import { missing } from '../core/knowledge.js';
 import { holeGroups } from '../world/holes.js';
 
 export const GAP = 75, MAX_STAGE = 5, HILL = { x: -1546, z: -2469 };   // с між репліками; станів вітряка; пагорб на М-03 (пікет 12669, 87 м ліворуч)
-export const newStory = () => ({ seen: [], bag: [], last: null, day: null, no: 0, rides: 0, trip: null, road: {}, live: null });
+export const newStory = () => ({ seen: [], bag: [], last: null, day: null, no: 0, rides: 0, trip: null, road: {}, live: null, herd: null });
 /** Стан сюжету в збереженні: старе збереження його не має. Об'єкт завжди той самий: рація тримає на нього посилання й пише прямо в збереження */
 export const storyOf = save => { const s = (save.story ??= {}); for (const [k, v] of Object.entries(newStory())) s[k] ??= v; return s; };
 const doneCount = done => STORY.filter(id => done.includes(id)).length;
@@ -91,7 +91,7 @@ export function createAround() {
   };
 }
 /** Миті на дорозі: череда перейняла шлях, щойно розвернулися, попереду ями, колесо в ямі. Лічильники йдуть завжди, а pick() каже, чи є що сказати просто зараз */
-export const WAIT = 3, NEAR = 60, HIT = 0.5;
+export const WAIT = 3, NEAR = 60, CALM = 20;   // CALM – с тиші перед реплікою про череду: вона рідкісна, тож довгої паузи не чекає
 function createMoments(st, save) {
   let stood = 0, turn = Infinity, hit = Infinity, seed = null;
   const NOW = { herd: () => stood >= WAIT, turn: () => turn >= 3 && turn < 12, holes: c => c.holes >= 200 && c.holes <= 350 && c.speed > 14, hit: () => hit >= 2 && hit < 8 };
@@ -99,17 +99,18 @@ function createMoments(st, save) {
     step(dt, c) {
       if (c.seed !== seed) { seed = c.seed; turn = hit = Infinity; }   // нова поїздка: колишній розворот уже ні до чого
       stood = Number.isFinite(c.herd) && c.herd < NEAR && Math.abs(c.speed) < 1 ? stood + dt : 0;
-      turn = c.turned ? 0 : turn + dt; hit = c.hole >= HIT ? 0 : hit + dt;
+      turn = c.turned ? 0 : turn + dt; hit = c.hole > 0 ? 0 : hit + dt;   // у гурті ям відлік починається з останньої
     },
-    pick(c) {
-      if (st.live === c.seed || (c.ep && c.ep < 3)) return null; const nina = knowsNina(st, save);
-      return LIVE.filter(l => NOW[l.when](c) && fresh(st, l.id) && (l.who !== 'nina' || nina)).sort((a, b) => (st.road[a.id] ?? 0) - (st.road[b.id] ?? 0))[0] ?? null;
+    /** herd – лише про череду або лише про решту: лічать їх окремо, бо ями трапляються майже щоразу й забирали б у череди місце */
+    pick(c, herd) {
+      if (st[herd ? 'herd' : 'live'] === c.seed || (c.ep && c.ep < 3)) return null; const nina = knowsNina(st, save);
+      return LIVE.filter(l => (l.when === 'herd') === herd && NOW[l.when](c) && fresh(st, l.id) && (l.who !== 'nina' || nina)).sort((a, b) => (st.road[a.id] ?? 0) - (st.road[b.id] ?? 0))[0] ?? null;
     }
   };
 }
 /**
  * Рація. step(dt, c) → { line, side } або null; c: { leg, ep, order, to, ok, seed, left, speed, x, z, heading, quiet }.
- * Необов'язкові: home – false, якщо це не карта з вітряком; ahead(місто) – див. atTown; sea – з якого боку вода; herd – метрів до череди, що переходить; turned – щойно розвернулися; hole – сила удару 0…1; holes – метрів до групи ям
+ * Необов'язкові: home – false, якщо це не карта з вітряком; ahead(місто) – див. atTown; sea – з якого боку вода; herd – метрів до череди, що переходить; turned – щойно розвернулися; hole – сила щойно пропущеного удару або 0; holes – метрів до групи ям
  */
 export function createRadio(save, { hill = HILL, rnd = Math.random } = {}) {
   const st = storyOf(save); let key = '', total = 0, since = GAP, past = null, plan = [], daily = false, side = 'left', odo = 0, spoke = -Infinity; const live = createMoments(st, save);
@@ -125,6 +126,7 @@ export function createRadio(save, { hill = HILL, rnd = Math.random } = {}) {
     if (slot === 'past') return past !== null && past < 1800 && (!line.after || st.seen.includes(line.after)); const [a, b] = slot === 'early' ? [450, 0.32 * total] : [0.52 * total, 0.76 * total]; return m > a - CLEAR && m < b;
   });
   let now = null, dist = Infinity, back = null;
+  const moment = (line, slot, c) => { back = { st: { road: st.road, [slot]: st[slot] }, since, daily, spoke }; st.road = { ...st.road, [line.id]: st.rides }; st[slot] = c.seed; since = 0; spoke = odo; return { line, side }; };
   return {
     /** Репліку перебив інший напис: вважати не сказаною, прозвучить пізніше, якщо ще доречна */
     undo() { if (!back) return; Object.assign(st, back.st); since = back.since; daily = back.daily; spoke = back.spoke; back = null; },
@@ -134,15 +136,15 @@ export function createRadio(save, { hill = HILL, rnd = Math.random } = {}) {
       if (!Number.isFinite(c.left)) return null; total = Math.max(total, c.left);
       const dx = hill.x - c.x, dz = hill.z - c.z, fx = -Math.sin(c.heading), fz = -Math.cos(c.heading); dist = c.home === false ? Infinity : Math.hypot(dx, dz);
       if (c.home === false) past = null; else if (dx * fx + dz * fz > 0) { past = null; side = dz * fx - dx * fz > 0 ? 'right' : 'left'; } else if (past !== null) past += Math.abs(c.speed) * dt; else if (dist < 300) past = 0;
-      if (c.quiet || since < GAP) return null;
+      if (c.quiet) return null; const cows = since >= CALM && !soon() && live.pick(c, true); if (cows) return moment(cows, 'herd', c);
+      if (since < GAP) return null;
       for (const p of plan) {
         if (st.seen.includes(p.line.id) || !inSlot(p.slot) || (p.line.after && !st.seen.includes(p.line.after))) continue;
         back = { st: { seen: [...st.seen] }, since, daily, spoke }; st.seen.push(p.line.id); since = 0; spoke = odo; return { line: p.line, side: p.slot === 'shore' ? c.sea : side };
       }
       if (daily && (inSlot('early') || inSlot('late'))) { back = { st: { bag: [...st.bag], last: st.last, day: st.day }, since, daily, spoke }; daily = false; st.day = c.seed; since = 0; spoke = odo; return { line: draw(st, doneCount(save.done), rnd), side }; }
       if (c.ep && c.ep < 3) return null;   // у перших двох рейсах і так багато нового: таблички місць, події, знайомство
-      if (soon()) return null; const moment = live.pick(c);
-      if (moment) { back = { st: { road: st.road, live: st.live }, since, daily, spoke }; st.road = { ...st.road, [moment.id]: st.rides }; st.live = c.seed; since = 0; spoke = odo; return { line: moment, side }; }
+      if (soon()) return null; const other = live.pick(c, false); if (other) return moment(other, 'live', c);
       const town = odo - spoke >= REST && !daily && c.home !== false && townAhead(st, save, c); if (!town) return null;
       back = { st: { road: st.road }, since, daily, spoke }; st.road = { ...st.road, [town.id]: st.rides }; since = 0; spoke = odo; return { line: town, side };
     }
@@ -154,16 +156,17 @@ const MOMENT = {
 };
 /** Рація у вільній їзді: рідко й лише про те, що видно. step(c) → { line } або null; c: { dt, seed, m – метрів від початку, hours, snow, wet, town, quiet, x, z, heading } і ті самі необов'язкові поля, що в рації */
 export function createTour(save) {
-  const st = storyOf(save), live = createMoments(st, save); let key = null, last = -Infinity, back = null;
+  const st = storyOf(save), live = createMoments(st, save); let key = null, last = -Infinity, since = CALM, back = null;
   return {
-    undo() { if (!back) return; Object.assign(st, back.st); last = back.last; back = null; },
+    undo() { if (!back) return; Object.assign(st, back.st); last = back.last; since = CALM; back = null; },
     step(c) {
       if (c.seed !== key) { key = c.seed; newRide(st, c.seed); last = c.m > 500 ? c.m : -Infinity; back = null; }   // поїздку продовжено після перезапуску: спершу тиша
-      live.step(c.dt ?? 0, c); if (c.quiet || c.m - last < SOON) return null;
-      const moment = live.pick(c); if (moment) { back = { st: { road: st.road, live: st.live }, last }; st.road = { ...st.road, [moment.id]: st.rides }; st.live = c.seed; last = c.m; return { line: moment }; }
+      live.step(c.dt ?? 0, c); since += c.dt ?? 0; if (c.quiet) return null;
+      const cows = since >= CALM && live.pick(c, true), moment = cows || (c.m - last >= SOON && live.pick(c, false)), slot = cows ? 'herd' : 'live';
+      if (moment) { back = { st: { road: st.road, [slot]: st[slot] }, last }; st.road = { ...st.road, [moment.id]: st.rides }; st[slot] = c.seed; last = c.m; since = 0; return { line: moment }; }
       if (c.m - last < REST) return null; const now = { ...c, nina: knowsNina(st, save) };
       const line = (Number.isFinite(c.x) && c.home !== false && townAhead(st, save, c)) || TOUR.filter(l => MOMENT[l.when](now) && fresh(st, l.id)).sort((a, b) => (st.road[a.id] ?? 0) - (st.road[b.id] ?? 0))[0]; if (!line) return null;
-      back = { st: { road: st.road }, last }; st.road = { ...st.road, [line.id]: st.rides }; last = c.m; return { line };
+      back = { st: { road: st.road }, last }; st.road = { ...st.road, [line.id]: st.rides }; last = c.m; since = 0; return { line };
     }
   };
 }

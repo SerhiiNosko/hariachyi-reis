@@ -37,17 +37,19 @@ import { Decals, Wires, glowMesh, lampMap, lightHeads, markerMesh, rainMesh, smo
 
 /** Стоп-лінії світлофорів і переходи: [пікет у мітках полотна, напрямок]. Перед ними на асфальті сліди гальмування */
 const brakeLines = ({ controls, L }) => { const m = Math.round(L / 12) * 12 / L; return controls.filter(c => c.kind !== 'junction').flatMap(c => [1, -1].map(d => [(c.s - d * (c.half + 0.4)) * m, d])); };
+/** Серпанок ясного дня: далекі плани світліші й холодніші. На low далина й так близько */
+const HAZE = { low: 0.6, medium: 0.8, high: 1.05 };
 export function createWorld({ scene, renderer, quality, region = 'east' }) {
   const { roads, terrain, land } = createLayout(region), colliders = createColliders(), { root, sun } = createStage(scene, quality);
   const noise = makeNoise(renderer), stones = quality.id === 'low' ? null : makeStones(renderer), spots = roads.sites.flatMap(t => [[-52, 100], [8, 100], [-52, 156], [8, 156]].map(([u, b]) => { const w = t.world(u, b); return new THREE.Vector3(w.x, t.y, w.z); }));
   const sl = roads.map.slabs, sc = sl ? roads.nearestRing(...sl.near).s : 0, slabs = sl ? [sc - sl.half, sc + sl.half] : [0, 0];
-  const mat = { ground: terrainMaterial(roads), road: roadMaterial(slabs, brakeLines(roads), quality.id !== 'low', roads.network.holes.map(h => { const p = roads.at(h.s, h.lat, {}); return { at: new THREE.Vector4(p.x, p.z, h.r, h.depth), on: new THREE.Vector2(h.s * Math.round(roads.L / 12) * 12 / roads.L, h.lat) }; })), yard: yardMaterial(spots) };
+  const mat = { ground: terrainMaterial(roads), road: roadMaterial(slabs, brakeLines(roads), quality.id !== 'low', roads.network.holes.map(h => { const p = roads.at(h.s, h.lat, {}); return { at: new THREE.Vector4(p.x, p.z, h.r, h.depth), on: new THREE.Vector2(h.s * Math.round(roads.L / 12) * 12 / roads.L, h.lat) }; }), roads.streets.flatMap(z => [0, -roads.L, roads.L].map(o => [z.s - z.half + o, z.s + z.half + o]).filter(([a, b]) => b > 0 && a < roads.L).map(q => q.map(s => s * Math.round(roads.L / 12) * 12 / roads.L)))), yard: yardMaterial(spots) };
   const still = m => { m.matrixAutoUpdate = false; m.updateMatrix(); return m; };
   const chunks = buildTerrainChunks(terrain, land.pack).map(g => { const m = still(new THREE.Mesh(g, mat.ground)); m.receiveShadow = true; root.add(m); return m; });
   for (const g of buildRoadGeometries(roads)) { const m = still(new THREE.Mesh(g, mat.road)); m.receiveShadow = true; root.add(m); }
   for (const s of roads.sites) { const m = still(new THREE.Mesh(buildYardGeometry(s), mat.yard)); m.receiveShadow = true; root.add(m); }
   // ── збудоване людиною: дорожня обстановка, села й міста, двори сайтів ──
-  const ctx = { roads, terrain, land, colliders, props: new Props(), decals: new Decals(), wires: new Wires(), signs: new SignMesh(), atlas: createSignAtlas(), lamps: [], pools: [], heads: [], smoke: [], fires: [], knock: createKnock(terrain), instance: (id, i) => ({ set: (k, t) => tilt(id, i, t), reset: () => wayside.set(id, i, stood.get(id + i)) }) };
+  const ctx = { low: quality.id === 'low', roads, terrain, land, colliders, props: new Props(), decals: new Decals(), wires: new Wires(), signs: new SignMesh(), atlas: createSignAtlas(), lamps: [], pools: [], heads: [], smoke: [], fires: [], knock: createKnock(terrain), instance: (id, i) => ({ set: (k, t) => tilt(id, i, t), reset: () => wayside.set(id, i, stood.get(id + i)) }) };
   /** Екземпляр реквізиту, що падає: та сама поза, що й у вершин */
   const stood = new Map(), M4 = new THREE.Matrix4(), M5 = new THREE.Matrix4();
   function tilt(id, i, t) { const key = id + i; if (!stood.has(key)) stood.set(key, wayside.get(id, i)); wayside.set(id, i, fallPose(t, M5.fromArray(stood.get(key)), M4).elements); }
@@ -57,6 +59,7 @@ export function createWorld({ scene, renderer, quality, region = 'east' }) {
   const painted = paintedMaterial(), labels = createLabels(), landmarks = createLandmarks({ places: roads.map.places, terrain, root, colliders, quality, material: painted, facade, labels }), wayside = createWayside({ at: placeWayside(ctx, towns.taken, towns.garden), material: painted, root, quality });
   root.add(flagsMesh(flags, quality.id === 'low')); const story = createStory({ roads, terrain, colliders, material: painted, root, quality });
   const built = propsMaterial(quality), signMat = ctx.atlas.material(), props = ctx.props.meshes(built, root), lampTex = lampMap(ctx.lamps, roads.map.half, quality.id === 'low' ? 1024 : 2048);
+  if (ctx.centre) { for (const p of ctx.centre.plates) labels.add(p.l, p.x, p.y, p.z, p.h); if (ctx.centre.iron) root.add(ctx.centre.iron()); }
   const texts = labels.mesh(); if (texts) root.add(texts);
   root.add(ctx.signs.mesh(signMat), ctx.decals.mesh(), ctx.wires.mesh()); const heads = lightHeads(ctx.heads), glow = glowMesh(ctx.lamps), marker = markerMesh(), rainM = rainMesh(quality); root.add(heads.mesh, heads.glow, glow, smokeMesh(ctx.smoke, quality), marker, rainM);
   const busy = new Map(); for (const t of towns.taken) { const k = (t.x >> 6) * 4096 + (t.z >> 6); for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) { const q = k + a * 4096 + b; busy.has(q) ? busy.get(q).push(t) : busy.set(q, [t]); } }
@@ -110,7 +113,7 @@ export function createWorld({ scene, renderer, quality, region = 'east' }) {
     update(dt, focus, box, trailer) {
       time += dt; U.uTime.value = time; U.uFocus.value.copy(focus); weather.step(dt); const { rain, snow, fall, gloom } = weather; U.uWet.value = weather.wet; U.uRain.value = rain; U.uSnow.value = snow; U.uFall.value = fall; field.visible = snow === 0; rainM.userData.follow(dt, focus, box);
       skyT -= dt; if (dirty && (skyT <= 0 || !started)) { labels.slot('temperature', temperature(weather.kind, hours)); sky.set(hours, gloom, !started); gloomSky = gloom; dirty = false; started = true; skyT = 0.1; } else if (Math.abs(gloom - gloomSky) > 0.04 || (weather.settled() && gloomSky !== gloom)) dirty = true;
-      sky.update(dt); placeSun(focus, box); bulbsAt(focus, dt); landmarks.update(focus); story.update(focus); ctx.knock.update(dt, box, trailer); wayside.update(focus); trees.update(focus); grass.update(focus); crops.update(focus, box, trailer); winter.update(snow); U.uMist.value = 5.5 * Math.max(0, 1 - Math.abs(hours - 6.4) / 2.4) + rain * 0.55 + fall * 0.37; U.uFogDens.value = (0.6 + rain + fall * 0.9) / quality.viewDist;
+      sky.update(dt); placeSun(focus, box); bulbsAt(focus, dt); landmarks.update(focus); story.update(focus); ctx.knock.update(dt, box, trailer); wayside.update(focus); trees.update(focus); grass.update(focus); crops.update(focus, box, trailer); winter.update(snow); U.uMist.value = 0.3 + 5.5 * Math.max(0, 1 - Math.abs(hours - 6.4) / 2.4) + 2.4 * Math.max(0, 1 - Math.abs(hours - 19) / 1.4) + rain * 0.55 + fall * 0.37; U.uFogDens.value = (HAZE[quality.id] + rain + fall * 0.9) / quality.viewDist;
       for (let i = 0; i < chunks.length; i++) { const m = chunks[i], c = m.geometry.userData.center, d = Math.max(Math.abs(c[0] - focus.x), Math.abs(c[1] - focus.z)) - 160, far = quality.viewDist * 1.9; m.visible = d < far; const ix = LOD[d < 420 ? 0 : d < 1000 ? 1 : 2]; if (m.geometry.index !== ix) m.geometry.setIndex(ix); }
       ctx.props.cull(focus, quality.viewDist); city.cull(focus, quality.viewDist * 1.6);
     },

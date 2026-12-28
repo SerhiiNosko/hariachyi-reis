@@ -1,9 +1,9 @@
 // Берег у Світловодську: пірс зі швелерів, які привіз гравець, і Олин човен «Порожняк». Усе кодом, кольори у вершинах, атрибути ті самі, що в mill.js: position, normal, color, glow.
-// Система координат: 0 – край берега на осі пірса, y = 0 – земля й настил, пірс іде у воду в бік −Z, вода на висоті WATER. Човен стоїть праворуч від пірса (+X), кормою до берега.
+// Система координат: 0 – край води на осі пірса, y = 0 – настил, вода на висоті WATER. Пірс іде у воду в бік −Z на len, а сушею в бік +Z – на back, доки пологий берег не підніметься до настилу. Човен стоїть праворуч (+X), кормою до берега.
 // Стани, як у logic.js shoreOf: 0 – нічого; 1 – пірс, човен під брезентом; 2 – човен синій, щогли ще немає; 3 – щогла, вітрило, напис на кормі, стіл із чашками.
 import * as THREE from 'three';
 import { maker, lin } from './mill.js';
-export const STAGES = 4, WATER = -0.9, PIER = { len: 15, w: 2.6 }, MOOR = { x: 2.75, z: -8.6 };   // MOOR – середина човна
+export const STAGES = 4, WATER = -0.9, PIER = { len: 17, back: 10, w: 2.6 }, MOOR = { x: 2.75, z: -10.6 };   // MOOR – середина човна
 const rgb = (r, g, b) => [lin(r), lin(g), lin(b)], C = {
   wood: rgb(0.7, 0.6, 0.46), teak: rgb(0.66, 0.49, 0.32), steel: rgb(0.36, 0.45, 0.52), dark: rgb(0.16, 0.17, 0.19), blue: rgb(0.13, 0.35, 0.63), old: rgb(0.55, 0.58, 0.57), white: rgb(0.93, 0.93, 0.9), sail: rgb(0.96, 0.95, 0.9), seam: rgb(0.8, 0.8, 0.77),
   tarp: rgb(0.43, 0.47, 0.36), rope: rgb(0.78, 0.7, 0.53), alu: rgb(0.76, 0.78, 0.8), red: rgb(0.62, 0.17, 0.13), glass: rgb(0.2, 0.26, 0.3), cup: rgb(0.88, 0.89, 0.86), coffee: rgb(0.2, 0.12, 0.07)
@@ -13,17 +13,17 @@ const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t), both = (m, a, b, c
 /** Швелер від p до q уздовж Z: стінка й дві полиці */
 const channel = (m, x, y, z0, z1, dir) => { m.box(x, y - 0.16, (z0 + z1) / 2, 0.014, 0.16, Math.abs(z1 - z0), C.steel); for (const h of [-0.16, -0.014]) m.box(x + dir * 0.035, y + h, (z0 + z1) / 2, 0.07, 0.014, Math.abs(z1 - z0), C.steel); };
 export function buildPier(stage, detail = 'hi') {
-  const lo = detail === 'lo', m = maker(5153), n = lo ? 15 : 75, { len, w } = PIER; if (stage < 1) return m.done();
-  for (let i = 0; i < n; i++) { const wob = !lo && i === 2 ? 0.02 : 0; m.beam([-w / 2, -0.03 + wob, 0.6 - (i + 0.5) * (len + 0.6) / n], [w / 2, -0.03 - wob * 0.6, 0.6 - (i + 0.5) * (len + 0.6) / n], (len + 0.6) / n - 0.014, 0.05, m.tint(C.wood, 0.13)); }   // третя дошка лежить трохи криво
-  for (const s of [-1, 1]) channel(m, s * (w / 2 - 0.2), -0.055, 0.4, -len, -s); if (!lo) channel(m, 0, -0.055, 0.4, -len, 1);
-  for (let z = -2; z >= -len; z -= 3.2) { for (const s of [-1, 1]) { m.box(s * (w / 2 - 0.12), WATER - 1.6, z, 0.16, -WATER + 1.5, 0.16, C.steel); if (!lo) m.box(s * (w / 2 - 0.12), WATER - 0.12, z, 0.166, 0.3, 0.166, m.tint(C.dark)); } m.box(0, -0.33, z, w - 0.2, 0.12, 0.07, C.steel); if (!lo) m.beam([-w / 2 + 0.12, -0.35, z], [w / 2 - 0.12, WATER - 0.2, z], 0.05, 0.05, C.steel); }
+  const lo = detail === 'lo', m = maker(5153), { len, back, w } = PIER, all = len + back, n = lo ? 18 : 110, third = Math.round(n * (back / all)) + 2; if (stage < 1) return m.done();
+  for (let i = 0; i < n; i++) { const wob = !lo && i === third ? 0.02 : 0, z = back - (i + 0.5) * all / n; m.beam([-w / 2, -0.03 + wob, z], [w / 2, -0.03 - wob * 0.6, z], all / n - 0.014, 0.05, m.tint(C.wood, 0.13)); }   // третя дошка над водою лежить трохи криво
+  for (const s of [-1, 1]) channel(m, s * (w / 2 - 0.2), -0.055, back - 0.4, -len, -s); if (!lo) channel(m, 0, -0.055, back - 0.4, -len, 1);
+  for (let z = 7.4; z >= -len; z -= 3.2) { for (const s of [-1, 1]) { m.box(s * (w / 2 - 0.12), WATER - 1.6, z, 0.16, -WATER + 1.5, 0.16, C.steel); if (!lo && z < 0) m.box(s * (w / 2 - 0.12), WATER - 0.12, z, 0.166, 0.3, 0.166, m.tint(C.dark)); } m.box(0, -0.33, z, w - 0.2, 0.12, 0.07, C.steel); if (!lo && z < 0) m.beam([-w / 2 + 0.12, -0.35, z], [w / 2 - 0.12, WATER - 0.2, z], 0.05, 0.05, C.steel); }
   if (!lo) {
-    for (const z of [-4.6, -7.8, -12.6]) { m.turn([w / 2 - 0.13, 0, z], [w / 2 - 0.13, 0.28, z], [[0, 0.07], [0.7, 0.06], [0.75, 0.1], [1, 0.09], [1, 0]], 10, C.dark); }   // кнехти
-    for (const z of [-5.6, -8.8, -11.4]) m.turn([w / 2 + 0.09, -0.62, z], [w / 2 + 0.09, -0.12, z], [[0, 0.02], [0.15, 0.09], [0.85, 0.09], [1, 0.02]], 9, C.white);   // кранці
-    m.box(w / 2 + 0.17, -0.34, -7.1, 0.32, 0.03, 0.95, m.tint(C.wood)); for (const z of [-7.5, -6.7]) m.beam([w / 2 - 0.02, -0.36, z], [w / 2 + 0.33, -0.36, z], 0.06, 0.05, C.steel);   // сходинка з пробних метрів
-    m.turn([-w / 2 + 0.3, 0, -13.4], [-w / 2 + 0.3, 0.07, -13.4], [[0, 0.1], [0, 0.26], [1, 0.24], [1, 0.1]], 16, C.rope);
+    for (const z of [-6.6, -9.8, -14.6]) { m.turn([w / 2 - 0.13, 0, z], [w / 2 - 0.13, 0.28, z], [[0, 0.07], [0.7, 0.06], [0.75, 0.1], [1, 0.09], [1, 0]], 10, C.dark); }   // кнехти
+    for (const z of [-7.6, -10.8, -13.4]) m.turn([w / 2 + 0.09, -0.62, z], [w / 2 + 0.09, -0.12, z], [[0, 0.02], [0.15, 0.09], [0.85, 0.09], [1, 0.02]], 9, C.white);   // кранці
+    m.box(w / 2 + 0.17, -0.34, -9.1, 0.32, 0.03, 0.95, m.tint(C.wood)); for (const z of [-9.5, -8.7]) m.beam([w / 2 - 0.02, -0.36, z], [w / 2 + 0.33, -0.36, z], 0.06, 0.05, C.steel);   // сходинка з пробних метрів
+    m.turn([-w / 2 + 0.3, 0, -15.6], [-w / 2 + 0.3, 0.07, -15.6], [[0, 0.1], [0, 0.26], [1, 0.24], [1, 0.1]], 16, C.rope);
   }
-  if (stage >= 3) table(m, [-0.35, 0, -12.1], lo);
+  if (stage >= 3) table(m, [-0.35, 0, -13.7], lo);
   return m.done();
 }
 /** Стіл, дві лави, чотири чашки й кавник */
@@ -78,7 +78,7 @@ function rig(m, lo) {
   m.quad([0.005, H - 0.05, zm + 0.03], [0.09, H - 0.1, zm + 0.62], [0.09, H + 0.02, zm + 0.62], [0.005, H + 0.12, zm + 0.03], C.blue); m.quad([0.005, H + 0.12, zm + 0.03], [0.09, H + 0.02, zm + 0.62], [0.09, H - 0.1, zm + 0.62], [0.005, H - 0.05, zm + 0.03], C.blue);   // вимпел
 }
 /** Перешкоди в тих самих координатах: пірс і стіл стоять над водою, тож досить самого пірса */
-export const solids = stage => (stage < 1 ? [] : [{ x: 0, z: -PIER.len / 2, hw: PIER.w / 2, hl: PIER.len / 2, a: 0 }]);
+export const solids = stage => (stage < 1 ? [] : [{ x: 0, z: (PIER.back - PIER.len) / 2, hw: PIER.w / 2, hl: (PIER.len + PIER.back) / 2, a: 0 }]);
 
 /** Берег для світу. material – матеріал споруд; near – відстань до докладної моделі, м. update(dt, focus): човен ледь погойдується */
 export function createShore({ material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), near = 220, stage = 0 } = {}) {
@@ -86,6 +86,8 @@ export function createShore({ material = new THREE.MeshStandardMaterial({ vertex
   object3D.add(hi[0], lo[0], boat); boat.add(hi[1], lo[1]); boat.position.set(MOOR.x, WATER, MOOR.z); let now = -1, time = 0;
   const api = {
     object3D, boat, get stage() { return now; },
+    /** Стати на берег за картою регіону: pier = { at: [x, z] – край води, dir: [x, z] – від берега до води }, level – висота води */
+    place({ at, dir }, level) { object3D.position.set(at[0], level - WATER, at[1]); object3D.rotation.y = Math.atan2(-dir[0], -dir[1]); return api; },
     set(n) { const s = Math.max(0, Math.min(STAGES - 1, n | 0)); if (s === now) return false; now = s; for (const [m, d] of [[hi, 'hi'], [lo, 'lo']]) [buildPier, buildBoat].forEach((f, i) => { m[i].geometry.dispose(); m[i].geometry = f(s, d); }); object3D.visible = s > 0; return true; },
     update(dt, focus) {
       if (!now) return; const d = Math.hypot(object3D.position.x - focus.x, object3D.position.z - focus.z), full = d < near * (hi[0].visible ? 1.06 : 0.94); for (const m of hi) m.visible = full; for (const m of lo) m.visible = !full;

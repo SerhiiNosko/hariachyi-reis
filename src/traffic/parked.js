@@ -2,7 +2,7 @@
 import { KINDS, rng } from './sim.js';
 export const CURB = 5.05, KEEP_OFF = 45, BUS_IN = 78;   // м від осі до центра машини; м до перехрестя, воріт, переходу чи зупинки; м перед зупинкою, де автобус уже з'їжджає на узбіччя
 /** net.towns = [{ s, half, village }]; net.park = [{ x, z, heading }] – готові місця на стоянках закладів (у списку мають lot: true; висоту дає index.js). Повертає список того самого вигляду, що й sim.cars: x, y, z, heading, pitch, kind, color, k, v = 0 */
-export function parkedCars(net, { seed = 5, share = 0.45, max = 260 } = {}) {
+export function parkedCars(net, { seed = 5, share = 0.45, max = 520 } = {}) {
   const L = net.length, r = rng(seed * 31 + 7), out = [], P = {}, wrap = d => { d = ((d % L) + L) % L; return d > L / 2 ? d - L : d; };
   const busy = (s, dir) => net.controls.some(c => Math.abs(wrap(c.s - s)) < c.half + KEEP_OFF) || (net.stops ?? []).some(z => { const d = wrap(z.s - s) * dir; return Math.abs(d) < KEEP_OFF || z.side === dir && d > 0 && d < BUS_IN; }) || (net.bridges ?? []).some(b => Math.abs(wrap(b.s - s)) < b.half + 15);
   for (const z of net.towns ?? []) for (const dir of [1, -1]) {

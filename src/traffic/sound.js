@@ -1,6 +1,6 @@
 // Звук чужих машин: шелест шин і потік повітря, гул фур, сигнал. Усе синтезовано, без файлів. ctx може бути null – тоді тиша.
 import { rng } from './sim.js';
-const VOICES = 4, REACH = 85, BIG = { truck: 1, bus: 0.8, tractor: 0.7 };
+const VOICES = 4, REACH = 85, BIG = { truck: 1, bus: 0.8, tractor: 0.7, combine: 0.8 };
 /** Гучність 0…1 за відстанню й швидкістю машини: поруч – різкий сплеск, за 80 м – майже нічого */
 export const loud = (d, v) => (d >= REACH ? 0 : Math.min(1, v / 25) ** 1.5 / (1 + (d / 7) ** 2) * (1 - d / REACH));
 /** Зсув тону: closing – швидкість зближення, м/с */

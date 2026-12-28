@@ -1,5 +1,5 @@
 // Пояснення в цеху: короткий факт у мить, коли його видно. Тексти, схеми й правило показу – без DOM, тож таблицю NOTES бере й альбом («Конспект»).
-// Рядки кожної операції стоять за чергою показу: спершу найпомітніше. Українські тексти перевірено: docs/review/plant_notes.md, plant_notes_profile.md і plant_notes_line.md.
+// Рядки кожної операції стоять за чергою показу: спершу найпомітніше. Українські тексти перевірено: docs/review/plant_notes.md, plant_notes_profile.md, plant_notes_line.md і plant_notes_roll.md.
 const N = (id, title, text, scheme = null) => { const t = a => ({ uk: a[0], en: a[1], de: a[2] }); return { id, op: id.split('.')[0], title: t(title), text: t(text), scheme }; };
 
 export const NOTES = [
@@ -147,9 +147,9 @@ export const NOTES = [
       'Two sensors answer yes or no, two give a number. The controller needs a number: “hot” alone is not enough.',
       'Zwei Sensoren antworten mit Ja oder Nein, zwei liefern eine Zahl. Der Regler braucht eine Zahl: „heiß“ allein genügt ihm nicht.']),
   N('rule.scan', ['Умова читається по колу', 'The condition runs in a loop', 'Die Bedingung läuft im Kreis'],
-    ['Контролер перевіряє умову сотні разів за секунду. Щойно зникає хоч один сигнал, зникає й дозвіл на хід.',
-      'The controller checks the condition hundreds of times a second. As soon as one signal disappears, the release disappears too.',
-      'Die Steuerung prüft die Bedingung Hunderte Male pro Sekunde. Sobald ein Signal fehlt, fehlt auch die Freigabe.'], 'scan'),
+    ['Контролер перевіряє умову знову й знову, поки лінія працює. Щойно зникає хоч один сигнал, зникає й дозвіл на хід.',
+      'The controller checks the condition again and again while the line runs. As soon as one signal disappears, the release disappears too.',
+      'Die Steuerung prüft die Bedingung immer wieder, solange die Linie läuft. Sobald ein Signal fehlt, fehlt auch die Freigabe.'], 'scan'),
   N('rule.safety', ['Людину захищає ще дещо', 'People have a second guard', 'Menschen schützt noch etwas'],
     ['Крім цієї умови, завіса має власне коло безпеки. Воно зупиняє прес навіть тоді, коли в програмі помилка.',
       'Besides this condition, the curtain has its own safety circuit. It stops the press even when the program contains an error.',
@@ -177,7 +177,47 @@ export const NOTES = [
   N('start.force', ['Чому впала сила', 'Why the force dropped', 'Warum die Kraft sank'],
     ['Гарячіша сталь м\'якша, тому сила впала на п\'яту частину, а на пірометрі та сама температура. Отже, метал насправді гарячіший, ніж показує прилад.',
       'Hotter steel is softer, so the force dropped by a fifth while the pyrometer reads the same. So the metal is really hotter than the instrument shows.',
-      'Heißerer Stahl ist weicher, darum sank die Kraft um ein Fünftel, während das Pyrometer dasselbe zeigt. Das Metall ist also heißer, als das Gerät anzeigt.'])
+      'Heißerer Stahl ist weicher, darum sank die Kraft um ein Fünftel, während das Pyrometer dasselbe zeigt. Das Metall ist also heißer, als das Gerät anzeigt.']),
+
+  N('bite.radius', ['Більші валки хапають краще', 'Bigger rolls bite better', 'Größere Walzen greifen besser'],
+    ['Якщо валки вдвічі більші, той самий кут захоплення дає вдвічі більше обтиснення. Тому перші кліті великих станів мають товсті валки.',
+      'With rolls twice as large, the same bite angle gives twice the reduction. That is why the first stands of large mills have thick rolls.',
+      'Sind die Walzen doppelt so groß, ergibt derselbe Greifwinkel die doppelte Abnahme. Darum haben die ersten Gerüste großer Straßen dicke Walzen.'], 'bigroll'),
+  N('bite.power', ['Швидкість коштує потужності', 'Speed costs power', 'Tempo kostet Leistung'],
+    ['Потужність – це робота за секунду. Удвічі повільнішим валкам її треба приблизно вдвічі менше, та метал тоді довше холоне.',
+      'Power is work per second. Rolls turning at half the speed need about half of it, but then the metal cools for longer.',
+      'Leistung ist Arbeit pro Sekunde. Halb so schnelle Walzen brauchen etwa die Hälfte, doch dann kühlt das Metall länger ab.']),
+
+  N('passes.thin', ['Тонша штаба опирається сильніше', 'A thinner bar resists more', 'Dünneres Walzgut leistet mehr Widerstand'],
+    ['Міліметрів не побільшало, а сила зросла. Для тонкого металу ті самі міліметри – більша частка товщини, та й сам він уже холодніший.',
+      'The millimetres have not grown, but the force has. For thin metal the same millimetres are a larger share of its thickness, and it is colder by now.',
+      'Die Millimeter sind nicht mehr geworden, die Kraft schon. Bei dünnem Metall sind dieselben Millimeter ein größerer Teil der Dicke, und es ist schon kälter.']),
+  N('passes.length', ['Метал іде вздовж', 'The metal flows lengthwise', 'Das Metall fließt in die Länge'],
+    ['Довжина зросла втричі, а ширина – лише на кілька відсотків. Дуга дотику коротка, тому металу легше текти вздовж, ніж ушир.',
+      'The length has tripled, the width has grown by only a few per cent. The contact arc is short, so the metal flows lengthwise more easily than sideways.',
+      'Die Länge hat sich verdreifacht, die Breite wuchs nur um wenige Prozent. Der Kontaktbogen ist kurz, darum fließt das Metall leichter in die Länge als in die Breite.']),
+  N('passes.flat', ['Валки теж плющаться', 'The rolls flatten too', 'Auch Walzen platten ab'],
+    ['Під силою понад сто тонн сталевий валок трохи сплющується там, де тисне на метал. Після проходу він знову стає круглим.',
+      'Under more than a hundred tonnes of force a steel roll flattens slightly where it presses on the metal. After the pass it is round again.',
+      'Unter mehr als hundert Tonnen Last plattet eine Stahlwalze dort leicht ab, wo sie auf das Metall drückt. Nach dem Stich ist sie wieder rund.']),
+  N('passes.chill', ['Валки забирають тепло', 'The rolls take heat away', 'Walzen entziehen Wärme'],
+    ['Метал торкається валків лише кілька сотих секунди, та вони набагато холодніші, і цього досить. Приблизно стільки ж забирає повітря між проходами.',
+      'The metal touches the rolls for only a few hundredths of a second, but they are so much colder that this is enough. The air takes about as much between passes.',
+      'Das Metall berührt die Walzen nur wenige Hundertstelsekunden, doch sie sind so viel kälter, dass das reicht. Etwa ebenso viel nimmt die Luft zwischen den Stichen mit.']),
+
+  N('shear.hot', ['Ріжуть, поки гаряче', 'Cut while it is hot', 'Schneiden, solange es heiß ist'],
+    ['Розжарена до 1000 °C сталь опирається вп\'ятеро слабше, ніж холодна. Тому гарячим ножицям вистачає меншої сили.',
+      'Heated to 1000 °C, steel resists five times less than when cold. So hot shears manage with less force.',
+      'Auf 1000 °C erhitzt, leistet Stahl nur ein Fünftel des Widerstands von kaltem Stahl. Darum genügt der Warmschere eine kleinere Kraft.']),
+
+  N('lot.crown', ['Середина товща за краї', 'The middle is thicker', 'Die Mitte ist dicker'],
+    ['Сила прокатки прогинає валки, наче балку на двох опорах. Тому посередині штаба товща на соті частки міліметра.',
+      'The rolling force bends the rolls like a beam on two supports. So the bar is thicker in the middle by hundredths of a millimetre.',
+      'Die Walzkraft biegt die Walzen wie einen Balken auf zwei Stützen. Darum ist der Stab in der Mitte um Hundertstelmillimeter dicker.'], 'crown'),
+  N('lot.quarto', ['Навіщо кварто малі валки', 'Why four-high mills use small rolls', 'Warum Quarto kleine Walzen nutzt'],
+    ['Малий валок торкається коротшої ділянки металу, тому сила менша. А щоб він не прогинався, його підпирають великим.',
+      'A small roll touches a shorter stretch of metal, so the force is lower. A large roll backs it up to keep it from bending.',
+      'Eine kleine Walze berührt eine kürzere Strecke, darum ist die Kraft kleiner. Damit sie sich nicht durchbiegt, stützt eine große sie ab.'], 'quarto')
 ];
 const BY = new Map(NOTES.map(n => [n.id, n]));
 export const noteOf = id => BY.get(id) ?? null;
@@ -189,7 +229,11 @@ const hatch = (x, y, w, h) => { let d = ''; for (let i = 0; i <= w; i += 9) d +=
 const cylinder = (x, y, d, h) => { const r = d / 2, e = d * 0.13; return ln(`M${x - r} ${y - h}V${y}A${r} ${e} 0 0 0 ${x + r} ${y}V${y - h}`) + `<ellipse cx="${x}" cy="${y - h}" rx="${r}" ry="${e}"/>`; };
 const NEEDLES = 'M8 50L44 14M20 58L70 20M6 22L52 52M40 60L92 30M58 8L94 46M30 8L62 60M74 60L96 12';
 const cone = (x, d) => { const w = d * 1.732, Y = 40; return ln(`M${x - 62} ${Y}H${x - w}L${x} ${Y + d}L${x + w} ${Y}H${x + 62}`) + hatch(x - 62, 74, 116, 6) + ln(`M${x - w} ${Y - 1}L${x} ${Y + d - 1}L${x + w} ${Y - 1}`, hot); };
+const ring = (x, y, r, o = '') => `<circle cx="${x}" cy="${y}" r="${r}" ${o}/>`;
 const SCHEMES = {
+  bigroll: () => [[78, 25], [206, 52]].map(([x, r]) => { const y = 66, p = t => `${(x - Math.sin(t) * r).toFixed(1)} ${(y - r + Math.cos(t) * r).toFixed(1)}`, h = (y - r + Math.cos(0.75) * r).toFixed(1); return ln(`M${p(1.45)}A${r} ${r} 0 0 0 ${p(-1.45)}`) + ln(`M${x} ${y - r}V${y}M${x} ${y - r}L${p(0.75)}`, 'stroke-width="1.2" stroke-dasharray="3 3"') + ln(`M${x - r - 20} ${h}H${p(0.75).split(' ')[0]}M${x} ${y}H${x + r + 14}M${x - r - 20} 78H${x + r + 14}`, hot); }).join(''),
+  crown: () => ln('M60 30Q150 18 240 30V12Q150 0 60 12ZM60 54Q150 66 240 54V72Q150 84 60 72Z') + ln('M98 28Q150 21 202 28V56Q150 63 98 56Z', hot) + ln('M42 32V20M38 25L42 19L46 25M258 32V20M254 25L258 19L262 25M42 52V64M38 59L42 65L46 59M258 52V64M254 59L258 65L262 59', 'stroke-width="1.4"'),
+  quarto: () => ring(150, 3, 23) + ring(150, 34, 8) + ring(150, 53, 8) + ring(150, 84, 23) + ln('M40 40H143L150 42H260M40 47H143L150 45H260', hot),
   barrel: () => ln('M66 12H234M66 72H234', 'stroke-width="4"') + ln('M112 14Q88 42 112 70H188Q212 42 188 14Z') + arrow(176, 21, 190) + arrow(176, 63, 190) + arrow(160, 42, 222) + arrow(124, 21, 110) + arrow(124, 63, 110) + arrow(140, 42, 78),
   volume: c => cylinder(92, 70, 38, 56) + arrow(132, 44, 164) + cylinder(212, 70, 53.7, 28) + tx(62, 46, 'h', 'text-anchor="end"') + tx(178, 60, 'h/2', 'text-anchor="end"') + tx(92, 48, '⌀d', 'text-anchor="middle"') + tx(212, 62, `⌀1${c}4d`, 'text-anchor="middle"'),
   fibre: () => ln('M48 70Q40 70 40 62V48Q40 40 48 40L112 38Q123 36 127 22Q129 13 138 13H162Q171 13 173 22Q177 36 188 38L252 40Q260 40 260 48V62Q260 70 252 70Z') + ln('M46 64H254M46 58C112 58 128 55 140 49Q150 45 160 49C172 55 188 58 254 58M46 52C112 52 126 46 137 35Q150 26 163 35C174 46 188 52 254 52M46 46C110 46 124 40 133 27Q150 13 167 27C176 40 190 46 254 46', hot + ' stroke-width="1.4"'),

@@ -83,16 +83,17 @@ const ROADGL = `float gA,gPaint,gTar,gOil,gNew,gPx,gHole,gTrk,gDry,gSk,gSd,gSh; 
  float skid(float q,float x,vec2 id,float aa){float e=.6+15.*hh(id),l=8.+18.*hh(id+3.),o=(hh(id+5.)-.5)*.7+(q-e)*(hh(id+7.)-.5)*.012,t=abs(abs(x-o)-.93);
   return smoothstep(e,e+.5,q)*smoothstep(e+l,e+l*.25,q)*(.55+.45*hh(id+9.))*(ln(t-.09,.13,aa)+ln(t+.09,.13,aa));}`;
 
+/** streets = [[s0, s1]] – міські вулиці (у мітках полотна): асфальт до бордюру, без крайової лінії, край – для стоянки; бічним дорогам місто позначає дробова частина aRoad.w */
 /** slabs = [s0, s1] – ділянка кільця з бетонними плитами; stops = [[s, dir]] – стоп-лінії, перед якими гальмують; full = false – спрощене полотно (лише латки й колії); holes = [{ at: Vector4(x, z, r, depth), on: Vector2(пікет у мітках полотна, lat) }] – ями за зростанням s */
-export function roadMaterial(slabs = [0, 0], stops = [], full = true, holes = []) {
-  const NS = Math.max(1, stops.length), NH = Math.max(1, holes.length), F = code => (full ? code : '');
+export function roadMaterial(slabs = [0, 0], stops = [], full = true, holes = [], streets = []) {
+  const NT = Math.max(1, streets.length), NS = Math.max(1, stops.length), NH = Math.max(1, holes.length), F = code => (full ? code : '');
   return worldMat({ roughness: 0.88 }, {
     vPars: `attribute vec4 aRoad; attribute vec3 aExit; varying vec2 vR; flat varying vec3 vE; flat varying vec2 vK; flat varying vec2 vStop; flat varying vec2 vHole; uniform vec2 uStops[${NS}]; uniform vec4 uHoles[${NH}];`,
     vBegin: `vHole=vec2(0.); if(aRoad.w<1.5){vec2 w=(modelMatrix*vec4(position,1.)).xz;for(int i=${NH}-1;i>=0;i--)if(distance(w,uHoles[i].xy)<24.)vHole=vec2(float(i),vHole.y+1.);}
  vR=aRoad.xy; vK=aRoad.zw; vE=aExit; vStop=vec2(-1e5); if(aRoad.w<1.5)for(int i=0;i<${NS};i++){vec2 t=uStops[i];if(t.y>0.){if(abs(t.x-aRoad.y)<abs(vStop.x-aRoad.y))vStop.x=t.x;}else if(abs(t.x-aRoad.y)<abs(vStop.y-aRoad.y))vStop.y=t.x;}`,
-    fPars: `varying vec2 vR; flat varying vec2 vK; flat varying vec2 vStop; flat varying vec3 vE; flat varying vec2 vHole; uniform sampler2D uStone; uniform vec2 uSlabs; uniform vec4 uHoles[${NH}]; uniform vec2 uHoleR[${NH}];${COMMON}${PAINT}${WETGL}${ROADGL}${TRACK_GL}`,
+    fPars: `varying vec2 vR; flat varying vec2 vK; flat varying vec2 vStop; flat varying vec3 vE; flat varying vec2 vHole; uniform sampler2D uStone; uniform vec2 uSlabs; uniform vec2 uStreets[${NT}]; uniform vec4 uHoles[${NH}]; uniform vec2 uHoleR[${NH}];${COMMON}${PAINT}${WETGL}${ROADGL}${TRACK_GL}`,
     fColor: `{float lat=vR.x,s=vR.y,al=abs(lat);vec2 p=vWP.xz;float dist=length(vWP-cameraPosition),g0=N(p/.9,0),g1=N(p/4.7,1),g2=N(p/33.,1),aa=max(fwidth(lat),.004),as=max(fwidth(s),.004);
-      gPx=sqrt(aa*as);bool ring=vK.y<1.5,side=vK.y>1.5&&vK.x>3.;float ld=step(0.,lat);gTar=gOil=gNew=gHole=gTrk=gDry=0.;gRim=vec2(0.);
+      gPx=sqrt(aa*as);bool ring=vK.y<1.5,side=vK.y>1.5&&vK.x>3.;float town=vK.y>1.5?step(.1,fract(vK.y)):0.;if(vK.y<.5)for(int i=0;i<${NT};i++)town=max(town,step(uStreets[i].x,s)*step(s,uStreets[i].y));float ak=al-2.35*town;float ld=step(0.,lat);gTar=gOil=gNew=gHole=gTrk=gDry=0.;gRim=vec2(0.);
       // асфальт різного віку: межі ділянок – справжні шви укладання
       float sec=floor(s/260.+.4*sin(s/610.)),age=hh(vec2(sec,4.));vec3 a=mix(vec3(.098,.094,.089),vec3(.178,.166,.149),age*.7+g2*.4);
       // колії й масляна смуга: блукають у смузі, місцями майже зникають, перед стоп-лінією темніші
@@ -136,7 +137,8 @@ export function roadMaterial(slabs = [0, 0], stops = [], full = true, holes = []
          float peb=smoothstep(.42,.7,N((p+dv*fl)/.61,0));vec3 bed=mix(vec3(.036,.032,.027),vec3(.075,.065,.051),g1)*(.45+1.5*peb)*(1.-.55*smoothstep(R*.72,R*1.02,length(sh))),wl=vec3(.02,.019,.018)*(.7+1.8*lit)*(.7+.6*g0);
          a=mix(a,mix(wl,bed,fl),in_);gHole=max(gHole,in_);gRim=mix(gRim,n*1.1*(1.-fl),in_);gTar*=1.-in_;gOil*=1.-in_;gNew*=1.-in_;gTrk*=1.-in_;}
         ${F(`else if(dist<45.&&l<R*2.6){vec2 gq=mat2(.8,.6,-.6,.8)*p*15.,id=floor(gq);float r=hh(id+41.);if(r<.42*smoothstep(R*2.6,R,l)){vec2 o=(vec2(hh(id+5.),hh(id+9.))-.5)*.5;float d=length(fract(gq)-.5-o),rr=.13+.24*hh(id+13.),w=fwidth(gq.x)+fwidth(gq.y);a=mix(a,mix(vec3(.05,.048,.045),vec3(.27,.25,.215),hh(id+21.)),smoothstep(rr+w*.5,rr-w*.5,d)*min(1.,rr/w)*.9);}}`)}}}
-      float crumble=al+(g1-.5)*.3+(g0-.5)*.16;gA=1.-smoothstep(4.12,4.26,vK.y==1.?al*0.:crumble);
+      if(town>.5){a*=1.-.3*smoothstep(5.,6.3,al)*(.5+g1);a*=1.-.35*ln(al-4.2-(g2-.5)*.08,.05,aa);a*=1.-.4*smoothstep(.62,.72,S(p+5.,2.9,1))*smoothstep(4.5,4.9,al);}
+      float crumble=ak+((g1-.5)*.3+(g0-.5)*.16)*(1.-town);gA=1.-smoothstep(4.12,4.26,vK.y==1.?al*0.:crumble);
       // узбіччя й укіс
       float st=N(p/.37,0),sk0=smoothstep(26.,3.,dist);vec3 gv=mix(vec3(.19,.172,.138),vec3(.30,.275,.225),g1)*(.55+.9*g0);gv*=mix(1.,.42+1.15*smoothstep(.25,.75,st),sk0);float dry;vec3 gr=grassCol(p,dry);gv=mix(gv,vec3(.19,.15,.105)*(.7+.5*g1),smoothstep(.45,.7,g2)*.6);
       vec3 base=mix(gv,gr,smoothstep(5.,6.2,al+(g1-.5)*2.4));
@@ -147,20 +149,20 @@ export function roadMaterial(slabs = [0, 0], stops = [], full = true, holes = []
       // розмітка: одні ділянки свіжі, інші стерті колесами й обсипані на тріщинах
       float th=mix(.08,.63,smoothstep(.41,.56,S(vec2(s,196.),311.,1)*.65+g2*.35)),wear=smoothstep(th-.17,th+.09,g0*.4+g1*.3+S(p+.8,1.37,1)*.3+.05)*(1.-.75*min(gTar,1.))*.92,pt=0.;
       if(ring){float ds=mod(s,12.),on=vK.x<.5?step(ds,3.):vK.x<1.5?1.:vK.x<2.5?0.:step(ds,9.);if(vK.x<.5||vK.x>2.5){float e=vK.x<.5?3.:9.;on=clamp((e*.5-abs(ds-e*.5))/as+.5,0.,1.);on=mix(on,e/12.,smoothstep(3.,9.,as));}
-       pt=max(on*ln(lat,.13,aa),(vK.x>1.5&&vK.x<2.5?0.:1.)*ln(al-3.72,.12,aa));}
+       pt=max(on*ln(lat,.13,aa),(vK.x>1.5&&vK.x<2.5?0.:1.)*(1.-town)*ln(al-3.72,.12,aa));}
       else if(side&&vR.y>26.){pt=ln(lat,.12,aa)*mix(clamp((1.5-abs(mod(s,12.)-1.5))/as+.5,0.,1.),.25,smoothstep(3.,9.,as))*smoothstep(vK.x*.62,vK.x*.5,s);}
       if(side){float end=smoothstep(vK.x*.6,vK.x*.95,s+(g1-.5)*22.);c=mix(c,mix(gv*.85,gr,smoothstep(1.2,2.6,al+(g1-.5)*1.4)*.8+.12),end*gA+0.*end);gA*=1.-end;}
       gPaint=pt*wear*gA*(1.-gHole);c=mix(c,vec3(.7,.7,.68)*(.8+.3*g0),gPaint);
       ${F(`// пісок, наметений на край асфальту, і гравій, розкиданий колесами
-      if(al>3.2&&(vK.y<1.||vK.y>1.5)){float sd=smoothstep(.45,.62,S(p+2.,2.9,1)*.4+S(p,19.3,1)*.6),in1=smoothstep(3.5,4.2,al+(g1-.5)*.7)*smoothstep(5.6,4.6,al);c=mix(c,mix(vec3(.27,.235,.175),vec3(.36,.315,.24),g1)*(.62+.7*g0),sd*in1*.78);gPaint*=1.-.7*sd*in1;gA*=1.-.6*sd*in1;
+      if(al>3.2&&town<.5&&(vK.y<1.||vK.y>1.5)){float sd=smoothstep(.45,.62,S(p+2.,2.9,1)*.4+S(p,19.3,1)*.6),in1=smoothstep(3.5,4.2,al+(g1-.5)*.7)*smoothstep(5.6,4.6,al);c=mix(c,mix(vec3(.27,.235,.175),vec3(.36,.315,.24),g1)*(.62+.7*g0),sd*in1*.78);gPaint*=1.-.7*sd*in1;gA*=1.-.6*sd*in1;
        if(dist<24.){float dn=smoothstep(3.6,4.8,al)*smoothstep(6.4,5.2,al)*smoothstep(.38,.62,S(p+.3,1.7,1)*.5+g1*.5);for(int k=0;k<2;k++){vec2 gq=mat2(.79,.61,-.61,.79)*p*(k==0?9.:17.),id=floor(gq);float r=hh(id+vec2(311.,97.));if(r>.75*dn)continue;vec2 o=(vec2(hh(id+5.),hh(id+9.))-.5)*.6,e=(fract(gq)-.5-o)*mat2(1.,.35,-.2,1.25);float rr=.12+.2*hh(id+13.),w=max(fwidth(gq.x),fwidth(gq.y));
         c=mix(c,gv*mix(.6,1.5,hh(id+21.)),smoothstep(rr+w,rr-w,length(e))*min(1.,rr/w)*smoothstep(24.,10.,dist)*.85);}}}`)}
       if(gA>.01){wetRoad(c,p,tr*tk);float w=smoothstep(.45,.9,gHole)*smoothstep(.12,.45,uWet);pud=max(pud*(1.-gDry),w);c*=1.-.6*w;}else c*=mix(1.,.6,uWet);
       // сніг: темні мокрі колії, сіра каша між ними й біля крайки, відвали від плуга на узбіччі. gSk – покрив, gSd – бруд, gSh – висота відвалу
       if(uSnow>.001){float n=(g1-.5)*.5+(g0-.5)*.3+(g2-.5)*.25,ends=vK.y>2.5?.0:1.,trk=snowTrack(s,al,ld,n*.55)*ends,mid=smoothstep(1.35,.2,al+n*.8)*ends,edge=smoothstep(3.05,4.1,al+n*.9);
        float fine=(N(p/.31,0)-.5)*.55+(N(p/1.3,1)-.5)*.5,slush=clamp(.56+n*1.5+.28*mid+.3*edge,0.,1.);gSk=mix(slush,.02+.16*smoothstep(.55,.8,g1),trk);{float k=smoothstep(.12,.78,gSk+fine);gSk=mix(k,gSk,.25);}gSd=clamp(.62-.22*mid-.2*edge+n*.4,0.,1.);if(vK.y>2.5){gSk=clamp(.5+n*1.7,0.,1.);}
-       float out_=smoothstep(4.1,4.7,al+n*.5);gSk=mix(gSk,1.,out_);gSd=mix(gSd,.5*smoothstep(6.6,4.6,al),out_);
-       float lump=.55*S(p,2.1,1)+.3*S(p+.7,.83,1)+.35*g1;gSh=vK.y>.5&&vK.y<1.5?0.:(.16+.5*lump)*smoothstep(4.25,5.05,al)*smoothstep(6.9,5.5,al);
+       float out_=smoothstep(4.1,4.7,ak+n*.5);gSk=mix(gSk,1.,out_);gSd=mix(gSd,.5*smoothstep(6.6,4.6,ak),out_);
+       float lump=.55*S(p,2.1,1)+.3*S(p+.7,.83,1)+.35*g1;gSh=vK.y>.5&&vK.y<1.5?0.:(.16+.5*lump)*mix(smoothstep(4.25,5.05,al)*smoothstep(6.9,5.5,al),.4*smoothstep(5.7,6.2,al),town);
        c*=mix(1.,.62,gA*(1.-.5*gHole));gPaint*=1.-gSk;}
       diffuseColor.rgb=c;}`,
     fSnow: `sk=gSk;sc=mix(sc,vec3(.27,.262,.25)*(.8+.4*s0),gSd);roughnessFactor=mix(roughnessFactor,.34+.2*s0,gA*(1.-gSk)*uSnow);
@@ -168,7 +170,7 @@ export function roadMaterial(slabs = [0, 0], stops = [], full = true, holes = []
     fRough: '{float gz=pow(1.-clamp(normalize(cameraPosition-vWP).y,0.,1.),6.);roughnessFactor=mix(.98,.9-.32*min(gTar,1.)-.12*min(gOil,1.)-.06*gNew-(.16+.2*gTrk)*gz*(1.-gHole),gA);}roughnessFactor=mix(roughnessFactor,mix(.75,mix(.32,.05,pud),gA),uWet);roughnessFactor=mix(roughnessFactor,.55,gPaint*(1.-uWet));',
     fNormal: `{if(gHole>.01)normal=bump(normal,gRim*(1.-pud));float dc=length(vWP-cameraPosition),k=(1.+1.6*gHole)*smoothstep(45.,3.,dc)*(1.-.92*pud)*mix(2.2,1.-.8*min(gTar,1.),gA);${F(`if(gA>.5&&dc<14.){float w=smoothstep(14.,5.,dc)*(1.-min(gTar,1.))*(1.-gHole)*(1.-pud);vec2 q=vWP.xz/1.3,d=vec2(.0016,0.);float h=texture2D(uStone,q).g;normal=bump(normal,vec2(texture2D(uStone,q+d.xy).g-h,texture2D(uStone,q+d.yx).g-h)*.42*w);k*=1.-.75*w;}`)}vec2 p=vWP.xz/.55,e=vec2(.004,0.);float h=N(p,0);normal=bump(normal,vec2(N(p+e.xy,0)-h,N(p+e.yx,0)-h)/e.x*.022*k);
       if(uRain>.05&&dc<40.){vec2 q=vWP.xz*3.;for(int i=0;i<2;i++){vec2 id=floor(q),f=fract(q)-.5;float r=hh(id+float(i)*7.),t=fract(uTime*1.3+r);vec2 o=(vec2(hh(id+1.),hh(id+2.))-.5)*.5;float d=length(f-o);float w=sin((d-t*.45)*42.)*smoothstep(.09,0.,abs(d-t*.45))*(1.-t);normal=bump(normal,normalize(f-o+1e-4)*w*.3*uRain*(.25+pud)*smoothstep(40.,10.,dc)*gA);q=q*1.7+3.3;}}}`
-  }, { uSlabs: { value: new THREE.Vector2(...slabs) }, uStone: U.uStone, uHoles: { value: holes.length ? holes.map(h => h.at) : [new THREE.Vector4(1e6, 1e6, 0.3, 0)] }, uHoleR: { value: holes.length ? holes.map(h => h.on) : [new THREE.Vector2(1e6, 0)] }, uStops: { value: stops.length ? stops.map(([s, d]) => new THREE.Vector2(s, d)) : [new THREE.Vector2(-1e5, 1)] } });
+  }, { uStreets: { value: streets.length ? streets.map(q => new THREE.Vector2(...q)) : [new THREE.Vector2(1e6, 1e6)] }, uSlabs: { value: new THREE.Vector2(...slabs) }, uStone: U.uStone, uHoles: { value: holes.length ? holes.map(h => h.at) : [new THREE.Vector4(1e6, 1e6, 0.3, 0)] }, uHoleR: { value: holes.length ? holes.map(h => h.on) : [new THREE.Vector2(1e6, 0)] }, uStops: { value: stops.length ? stops.map(([s, d]) => new THREE.Vector2(s, d)) : [new THREE.Vector2(-1e5, 1)] } });
 }
 
 /** Бетон двору: плити, шви, плями; lamps – плями світла від ліхтарів уночі */

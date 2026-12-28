@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { COURSES } from '../src/core/knowledge.js';
+import { COURSES, READY } from '../src/core/knowledge.js';
 import { LABS, STUDIES, labOf, studyOf } from '../src/campus/labs.js';
 import { createSession, labShare, MAX_TRIALS } from '../src/campus/logic.js';
 import { DIE_PARTS } from '../src/sim/dieforging.js';
@@ -54,4 +54,12 @@ test('дослід на приладі: одразу лабораторія, т�
   s.trial(60, 'ok', 'high'); assert.equal(s.finish(), false, 'посеред досліду не завершити'); assert.equal(s.sent, false); s.trial(12, 'low', 'low'); s.trial(16, 'low', 'low'); assert.equal(s.canTry, false); assert.equal(s.toQuiz(), false, 'запитань немає');
   assert.equal(s.finish(), true, 'три невдалі спроби теж завершують'); assert.equal(s.stage, 'done'); assert.equal(s.sent, true); assert.equal(s.finish(), false, 'удруге події немає');
   const w = createSession(studyOf('scope')); w.trial(560, 'ok', 'ok'); assert.ok(w.canTry && w.labDone); assert.equal(w.finish(), true); const c = createSession(COURSES[0]); assert.equal(c.stage, 'slides'); assert.equal(c.finish(), false, 'курс так не завершують');
+});
+test('прокатка: межа – зі справжнього тертя, вікно 1,5…2 мм, сила росте з обтисненням', () => {
+  const d = labOf(COURSES.find(c => c.id === 'roll').lab), q = values(d).map(v => d.run(v)); assert.deepEqual(q.filter(r => r.outcome === 'ok').map(r => r.vars.v), [1.5, 2]);
+  for (const r of q) { assert.equal(r.outcome === 'high', r.vars.a > r.vars.b, `${r.vars.v} мм`); assert.equal(r.vars.lim, 2.2); assert.equal(r.row[1] === '–', r.outcome === 'high'); } const F = q.filter(r => r.outcome !== 'high').map(r => r.vars.F); assert.ok(F.every((f, i) => !i || f > F[i - 1]), F.join(' '));
+});
+test('курси зі стендом мають і всі свої схеми', async () => {
+  const { RIGS } = await import('../src/campus/rigs/index.js'), { SCHEMES } = await import('../src/campus/schemes/index.js'), ready = ['die', 'profile', 'roll']; assert.ok(READY.every(id => ready.includes(id)), 'у READY курс без стенда');
+  for (const id of ready) { const c = COURSES.find(q => q.id === id); assert.equal(typeof RIGS[c.lab.kind], 'function', id); c.slides.forEach(s => assert.equal(typeof SCHEMES[s.scheme], 'function', s.scheme)); }
 });

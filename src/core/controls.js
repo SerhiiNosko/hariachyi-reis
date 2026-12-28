@@ -16,9 +16,10 @@ export const OFFERS = {
   cruise: { name: X('Увімкнути круїз', 'Switch on cruise', 'Tempomat einschalten'), key: 'F', press: 'cruise' },
   cruiseOff: { name: X('Вимкнути круїз', 'Switch off cruise', 'Tempomat ausschalten'), key: 'F', press: 'cruise' },
   fix: { name: X('Викликати майстра', 'Call a mechanic', 'Mechaniker rufen'), key: 'T', press: 'fix' },
-  horn: { name: X('Посигналити', 'Sound the horn', 'Hupen'), key: 'H', press: 'horn' }
+  horn: { name: X('Посигналити', 'Sound the horn', 'Hupen'), key: 'H', press: 'horn' },
+  turn: { name: X('Розвернутися', 'Turn round', 'Wenden'), press: 'turn' }
 };
-/** Стежить за станом і каже, які кнопки показати. st: { kmh, limit, cruise, cut, offroad, lost, gas, damage, auto } – раз на dt секунд */
+/** Стежить за станом і каже, які кнопки показати. st: { kmh, limit, cruise, cut, offroad, lost, gas, damage, auto, turn } – раз на dt секунд */
 export function createOffers() {
   let off = 0, stuck = 0, even = 0, was = 0, moved = false; const out = [];
   return {
@@ -29,6 +30,7 @@ export function createOffers() {
       even = Math.abs(st.kmh - was) < 3 ? even + dt : 0; if (even === 0) was = st.kmh;
       if ((moved && off > 3) || stuck > 4) out.push('recover');
       if (st.damage > 0.05 && st.kmh < 1) out.push('fix');
+      if (st.turn) out.push('turn');   // є де розвернутися, і це до речі: вільна їзда або ціль позаду
       if (st.auto) return out;   // веде гра: круїз і сигнал зараз не потрібні
       if (st.cruise > 0) out.push('cruiseOff'); else if (st.kmh >= 30 && even > 5 && st.kmh >= 50 && st.limit >= 70) out.push('cruise');
       if (st.cut) out.push('horn');
@@ -49,8 +51,10 @@ export function turnAhead(points, index, reach = 55, span = 16, angle = 0.5) {
 /** Години за номером рейсу (розрахунок – docs/review/story/hours.md): початок рейсу і виїзд із партією до замовника. Поки цех робить партію, минає ніч, тож їдемо вдень:
  * темряви щонайбільше дві хвилини, захід сонця й світанок – у п'ятому рейсі */
 export const DUSK = 18.8;   // узимку темніє рано й небо хмарне: тут годинник чекає, доки гравець доїде
-export const START_HOURS = [9.5, 7, 6.4, 7.5, 9.2], SHIP_HOURS = [8.5, 10, 7, 6.5, 5];
+export const START_HOURS = [7.2, 9.5, 6.4, 7.5, 9.2], SHIP_HOURS = [8.5, 10, 7, 6.5, 5];
 export const startHour = trips => START_HOURS[trips % START_HOURS.length], shipHour = trips => SHIP_HOURS[trips % SHIP_HOURS.length];
+/** Скільки секунд триває година гри: ранок і вечір із низьким сонцем – найгарніший час, тож вони довші */
+export const hourLength = h => ((h > 6 && h < 8.2) || (h > 17.9 && h < 19.4) ? 170 : 100);
 export const clockOf = h => `${Math.floor(h)}:${String(Math.round(h % 1 * 60)).padStart(2, '0')}`;
 /** Короткі поради на завантаженні */
 export const TIPS = [

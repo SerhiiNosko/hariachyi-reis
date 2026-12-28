@@ -40,7 +40,7 @@ export function createStory({ save, hud, root = document.body, audio = () => nul
     traces: trip => traces(save, trip),
     /**
      * Раз на dt секунд, лише в режимі їзди. c: { trip, order, left, s: truck.state, road: world.nearestRoad, note – є інший напис, card – з'явилася картка місця чи штраф }.
-     * Необов'язкові: herd – { gate, phase } з src/fauna; turned – true один раз, коли розворот закінчено; hole – сила удару колеса в ямі 0…1, один раз на удар
+     * Необов'язкові: herd – { gate, phase } з src/fauna; turned – true один раз, коли розворот закінчено; hole – сила удару колеса в ямі, один раз на удар (зміна truck.state.holeHit)
      */
     update(dt, c) {
       if (left > 0 && c.card) { if (left > full / 2) (c.trip?.tour ? tour : radio)?.undo(); hush(); } if (left > 0 && (left -= dt) <= 0) hush(); if (!save.radio || !c.trip || (c.trip.stage === 'free' && !c.trip.tour) || c.trip.stage === 'forge') return;

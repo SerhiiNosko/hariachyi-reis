@@ -31,17 +31,48 @@ export function scan(net, sim, pl, route = null) {
 function nextDrop(net, pl, o = {}) {
   let best = null, most = 0; for (let d = 5; d <= 330; d += 5) { const kmh = net.at(pl.s + d * pl.dir, o).limitKmh, u = kmh / 3.6; if (pl.v <= u - 0.5) continue; const n = (pl.v ** 2 - (u - 0.5) ** 2) / (2 * d); if (n > most) { most = n; best = { gap: d - 5, kmh }; } } return best;
 }
-/** Крутий лівий поворот: причіп зрізає до осьової, тож тягач іде ближче до зовнішнього краю. Повертає зсув праворуч, м: 0 від R 90, 1,1 м від R 50 */
+/**
+ * Лівий поворот: причіп зрізає до осьової на 59/R − 0,63 м (виміряно, docs/review/turns.md), тож тягач бере ширше ще до дуги, за SWING[1] м, і вертається за SWING[0] м до її кінця. SPARE – запас, м.
+ * Повертає зсув праворуч від середини смуги, м; не далі, ніж дозволяє асфальт (right, left у network.at)
+ */
+const SWING = [6, 18], SPARE = 0;
 function swingOut(net, pl, o = {}) {
-  let k = 0; for (let d = -14; d <= 14; d += 7) { net.at(pl.s + d * pl.dir, o); k += (o.k ?? 0) * pl.dir / 5; }
-  return 1.1 * Math.max(0, Math.min(1, (k - 1 / 90) / (1 / 50 - 1 / 90)));
+  let k = 0; for (let at = SWING[0]; at <= SWING[1]; at += 4) { let q = 0; for (let d = -9; d <= 9; d += 3) { net.at(pl.s + (at + d) * pl.dir, o); q += (o.k ?? 0) * pl.dir / 7; } k = Math.max(k, q); } if (k < 1 / 110) return 0;
+  net.at(pl.s, o); const edge = pl.dir > 0 ? o.right : o.left, most = edge ? Math.max(0.4, edge - 1.9 - 1.75) : 1.1; return clamp(59 * k + SPARE, 0, most) * Math.min(1, (k - 1 / 110) / (1 / 70 - 1 / 110));
+}
+const bendOf = a => Math.atan2(Math.sin(a), Math.cos(a));
+/**
+ * Поворотник: −1 – ліворуч, 1 – праворуч, 0. points, index – маршрут і місце найближчої точки в масиві, як у turnAhead (controls.js).
+ * Блимаємо, коли маршрут звертає з дороги або сама дорога повертає на перехресті (network.junctions); звичайний вигин – ні.
+ * На колі (junction із rc) – праворуч перед в'їздом і перед виїздом, поки їдемо по колу – ні.
+ */
+export function turnSignal(net, sim, pl, points, index, reach = 80, o = {}) {
+  const i = index >> 1, n = points.length / 2, dir = k => Math.atan2(points[2 * k] - points[2 * k + 2], points[2 * k + 1] - points[2 * k + 3]), len = k => Math.hypot(points[2 * k + 2] - points[2 * k], points[2 * k + 3] - points[2 * k + 1]); if (index < 0 || i + 2 >= n) return 0;
+  const road = pl.on && !pl.cross, node = road ? (net.junctions ?? []).find(q => { const d = sim.wrap(q.s - pl.s) * pl.dir, r = (q.rc ?? 10) + 25; return d < reach + r && d > -r; }) : null, ring = (net.junctions ?? []).find(q => q.rc && Math.hypot(q.x - points[2 * i], q.z - points[2 * i + 1]) < q.rc + 45) ?? (node?.rc ? node : null);
+  let turn = 0, way = 0, early = 0, h = dir(i); for (let k = i; k + 2 < n && way < reach; k++) {
+    const g = dir(k + 1), e = bendOf(g - h); h = g; way += len(k);
+    if (Math.abs(e) > 0.004 && turn * e < 0) { if (Math.abs(turn) > 0.12 && !(ring && turn > 0 && way < 24)) break; turn = 0; } turn += e; if (way < 9) early = turn;   // дуга скінчилася, далі інша
+    if (Math.abs(turn) > 0.6 && !(ring && turn > 0)) break;
+  }
+  if (Math.abs(turn) < (Math.abs(early) > 0.1 ? 0.12 : 0.6) || (ring && turn > 0)) return 0;
+  if (road && !node && !ring) { net.at(pl.s, o); const a = o.heading; net.at(pl.s + pl.dir * Math.max(20, way), o); if (Math.abs(bendOf(o.heading - a)) > 0.35) return 0; }   // так гне сама дорога
+  return turn > 0 ? -1 : 1;
 }
 /** Водій уже стоїть і пропускає: чекати на нього не треба, інакше обидва стоятимуть вічно */
 const yields = (c, d) => c.v < 0.8 && d > c.k.hl;
-/** Виїзд із двору: скільки метрів до краю дороги, якщо треба пропустити тих, хто нею їде; null – вільно. Чекати не ближче ніж за 9,2 м від осьової: інакше машини гальмують перед тягачем, а він чекає на них. Хто вже ближче, той виїжджає, якщо машини встигають загальмувати. at – net.project(центр тягача) */
-export function giveWay(net, sim, at, heading, out = {}) {
-  if (!at || Math.abs(at.lat) < 7.2) return null; net.at(at.s, out); const toward = Math.sin(out.heading - heading) * at.lat < 0; if (!toward) return null;
-  for (const c of sim.cars) if (c.active) { const d = sim.wrap(at.s - c.s) * c.dir; if (d > -c.k.hl - 8 && d < (Math.abs(at.lat) < 9.3 ? 12 + c.v * 3 + c.v * c.v / 7 : 20 + c.v * 6.5) && !yields(c, d)) return Math.max(0.3, Math.abs(at.lat) - 9.2); }
+/** Місце відносно дороги біля воріт, поки до неї далі, ніж бачить net.project (12 м): { s, lat } або null */
+const GATES = new WeakMap(); const EDGE = 9.2;   // 2,5 м – стільки автопілот лишає до лінії, тож центр тягача стає рівно за EDGE від осьової
+function nearGate(net, x, z) {
+  let list = GATES.get(net); if (!list) GATES.set(net, list = (net.controls ?? []).filter(c => c.id.startsWith('gate:')).map(c => { const o = net.at(c.s, {}); return { s: c.s, x: o.x, z: o.z, sin: Math.sin(o.heading), cos: Math.cos(o.heading) }; }));
+  for (const g of list) { const dx = x - g.x, dz = z - g.z, lat = dx * g.cos - dz * g.sin, along = -dx * g.sin - dz * g.cos; if (Math.abs(lat) < 32 && Math.abs(along) < 16) return { s: g.s + along, lat }; } return null;
+}
+/** Виїзд із двору: скільки метрів до краю дороги, якщо треба пропустити тих, хто нею їде; null – вільно. Чекати не ближче ніж за 9,2 м від осьової: інакше машини гальмують перед тягачем, а він чекає на них. Хто вже ближче, той виїжджає, якщо машини встигають загальмувати. at – net.project(центр тягача), pos – сам центр { x, z }: з ним видно дорогу ще від воріт, тож гальмо м'яке */
+export function giveWay(net, sim, at, heading, out = {}, pos = null) {
+  if (!at && pos) at = nearGate(net, pos.x, pos.z);
+  if (!at || Math.abs(at.lat) < 7.2 || net.junctions?.some(q => q.rc && Math.abs(sim.wrap(at.s - q.s)) < q.rc + 8)) return null; net.at(at.s, out);   // на колі тягач теж далеко від осі, але вже їде
+  const toward = Math.sin(out.heading - heading) * at.lat < 0; if (!toward) return null;
+  const T = clamp((Math.abs(at.lat) - EDGE - 0.6) / 4, 0, 6);   // за стільки секунд тягач доїде до лінії: важить, де машина буде тоді
+  for (const c of sim.cars) if (c.active) { const d = sim.wrap(at.s - c.s) * c.dir - c.v * T; if (d + 0.3 * c.v * T > -c.k.hl - 8 && d < (Math.abs(at.lat) < 9.3 ? 12 + c.v * 3 + c.v * c.v / 7 : 20 + c.v * 6.5) && !yields(c, d)) return Math.max(0.3, Math.abs(at.lat) - EDGE + 2.5); }
   return null;
 }
 /** Сповільнення, щоб через gap метрів мати швидкість u. Зовсім поруч і майже з тією швидкістю – не бити по гальмах, а дотиснути за секунду */
@@ -62,14 +93,16 @@ export function createAutopilot() {
     if (side) st = { ...st, x: st.x - Math.cos(st.heading) * side, z: st.z + Math.sin(st.heading) * side };   // side – м праворуч від маршруту (узбіччя)
     if (route !== last) { last = route; idx = 0; let bd = Infinity; for (let i = 0; i < n; i++) { const d = (p[2 * i] - st.x) ** 2 + (p[2 * i + 1] - st.z) ** 2; if (d < bd) { bd = d; idx = i; } } }
     const d2 = i => (p[2 * i] - st.x) ** 2 + (p[2 * i + 1] - st.z) ** 2; while (idx + 1 < n && d2(idx + 1) <= d2(idx)) idx++;
-    const step = n > 1 ? Math.hypot(p[2] - p[0], p[3] - p[1]) : 1, look = 6.5 + v * 0.75, j = Math.min(n - 1, idx + Math.ceil(look / step));
-    const dx = p[2 * j] - st.x, dz = p[2 * j + 1] - st.z, right = dx * Math.cos(st.heading) - dz * Math.sin(st.heading), L2 = Math.max(9, dx * dx + dz * dz);
-    const angle = Math.atan(WHEELBASE * 2 * right / L2), max = Math.min(STEER_MAX, Math.atan(WHEELBASE * STEER_LAT / Math.max(v * v, 1e-3)));
-    // місце між точками маршруту: без нього відстань стрибала б на цілий крок, а з нею й педаль
+    const step = n > 1 ? Math.hypot(p[2] - p[0], p[3] - p[1]) : 1, look = 6.5 + v * 0.75;
+    // місце між точками маршруту: без нього відстань стрибала б на цілий крок, а з нею й педаль та кермо
     const e = Math.min(n - 1, idx + 1), a0 = Math.max(0, e - 1), ex = p[2 * e] - p[2 * a0], ez = p[2 * e + 1] - p[2 * a0 + 1], el = Math.hypot(ex, ez) || 1, along = ((st.x - p[2 * idx]) * ex + (st.z - p[2 * idx + 1]) * ez) / el, left = (n - 1 - idx) * step - along;
+    // точка прицілювання – рівно за look метрів, а не найближча далі: крок маршруту 5 м, і на колі тягач зрізав би дугу на півметра
+    const q = Math.min(n - 1, idx + Math.max(0, along + look) / step), j = Math.min(n - 1, Math.floor(q)), j1 = Math.min(n - 1, j + 1);
+    const dx = p[2 * j] + (p[2 * j1] - p[2 * j]) * (q - j) - st.x, dz = p[2 * j + 1] + (p[2 * j1 + 1] - p[2 * j + 1]) * (q - j) - st.z, right = dx * Math.cos(st.heading) - dz * Math.sin(st.heading), L2 = Math.max(9, dx * dx + dz * dz);
+    const angle = Math.atan(WHEELBASE * 2 * right / L2), max = Math.min(STEER_MAX, Math.atan(WHEELBASE * STEER_LAT / Math.max(v * v, 1e-3)));
     // знак, повороти попереду, кінець маршруту
     let vt = Math.max(1.5, (Math.min(limitKmh, Q.top) - (limitKmh > 30 ? UNDER : 0.8)) / 3.6), N = 0; const far = Math.min(n - 2, idx + Math.ceil((v * v / 2 + 30) / step));
-    for (let i = Math.max(1, idx - 1); i <= far; i++) { const a = Math.max(0, i - 2), b = Math.min(n - 1, i + 2), h1 = Math.atan2(p[2 * i] - p[2 * a], p[2 * i + 1] - p[2 * a + 1]), h2 = Math.atan2(p[2 * b] - p[2 * i], p[2 * b + 1] - p[2 * i + 1]), turn = Math.abs(Math.atan2(Math.sin(h2 - h1), Math.cos(h2 - h1))), k = turn / (2 * step); if (k > 1e-3) { const u = Math.sqrt((limitKmh > 30 ? 1 : 1.35) * Q.lat / k), d = (i - idx) * step - along - 6; if (d <= 0) vt = Math.min(vt, u); else { N = Math.max(N, need(v, u, d)); vt = Math.min(vt, Math.sqrt(u * u + 2 * Q.b * d)); } } }
+    for (let i = Math.max(1, idx - 1); i <= far; i++) { const a = Math.max(0, i - 2), b = Math.min(n - 1, i + 2), h1 = Math.atan2(p[2 * i] - p[2 * a], p[2 * i + 1] - p[2 * a + 1]), h2 = Math.atan2(p[2 * b] - p[2 * i], p[2 * b + 1] - p[2 * i + 1]), turn = Math.abs(Math.atan2(Math.sin(h2 - h1), Math.cos(h2 - h1))), k = turn / (2 * step); if (k > 1e-3) { const u = Math.sqrt((limitKmh > 30 ? 1 : limitKmh > 20 ? 1.12 : 1.35) * Q.lat / k), d = (i - idx) * step - along - 6; if (d <= 0) vt = Math.min(vt, u); else { N = Math.max(N, need(v, u, d)); vt = Math.min(vt, Math.sqrt(u * u + 2 * Q.b * d)); } } }
     if (drop) N = Math.max(N, need(v, Math.max(1.5, (drop.kmh - UNDER) / 3.6), drop.gap - 16));
     const room = Math.min(stop ?? Infinity, left + 0.6) - 2.5; N = Math.max(N, halt(v, room)); let free = clamp(0.8 * (vt - v), -Q.b, Q.a);
     if (leader) {

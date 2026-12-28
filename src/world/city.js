@@ -36,5 +36,5 @@ export function createCity() {
     for (const u of [-w * 0.3, w * 0.3]) { B(u, 0, D + 0.06, 1.7, 2.7, 0.16, '#5b4634', K.paint); B(u, 2.85, D + 0.6, 2.6, 0.14, 1.3, TRIM, K.stone, { skip: '' }); }
     stats.houses++;
   }
-  return { house, stats, meshes(root, material) { const out = []; for (const F of cells.values()) { stats.tris += F.triangles; const m = new THREE.Mesh(F.geometry(), material); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; m.name = 'city'; root.add(m); out.push(m); } cells.clear(); return { cull(f, far) { for (const m of out) { const s = m.geometry.boundingSphere; m.visible = Math.hypot(s.center.x - f.x, s.center.z - f.z) - s.radius < far; } } }; } };
+  return { house, cell, stats, meshes(root, material) { const out = []; for (const F of cells.values()) { stats.tris += F.triangles; const m = new THREE.Mesh(F.geometry(), material); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; m.name = 'city'; root.add(m); out.push(m); } cells.clear(); return { cull(f, far) { for (const m of out) { const s = m.geometry.boundingSphere; m.visible = Math.hypot(s.center.x - f.x, s.center.z - f.z) - s.radius < far; } } }; } };
 }

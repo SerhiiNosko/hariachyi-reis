@@ -3,8 +3,10 @@ import * as THREE from 'three';
 import { MAT, GLASS, Soup } from './soup.js';
 import { clamp, cut, lerp } from './shell.js';
 
+const cell = (x, y, w, h) => [x / 1024, 1 - (y + h) / 1024, (x + w) / 1024, 1 - y / 1024];
 /** Клітинки атласу 1024 × 1024 (частки 0…1, v – знизу): номери (4 рядки), сітка решітки. Малює materials.js */
-export const PLATES = 4, UV = { plate: [0, 1 - 110 / 1024, 0.5, 1], step: 110 / 1024, mesh: [0.502, 0.752, 0.998, 0.998], wheel: { car: [0.5, 0.5, 0.75, 0.75], heavy: [0.75, 0.5, 1, 0.75], rear: [0.75, 0.25, 1, 0.5], farm: [0.5, 0.25, 0.75, 0.5] } };
+export const PLATES = 4, UV = { plate: [0, 1 - 110 / 1024, 0.5, 1], step: 110 / 1024, mesh: [0.502, 0.752, 0.998, 0.998], wheel: { car: [0.5, 0.5, 0.75, 0.75], heavy: [0.75, 0.5, 1, 0.75], rear: [0.75, 0.25, 1, 0.5], farm: [0.5, 0.25, 0.75, 0.5] },
+  /* патрульний (police.js): слово на дверях і на капоті, вигляд борту збоку для lo – лівий і правий */ police: { door: cell(6, 450, 500, 132), hood: cell(4, 596, 504, 120), side: [cell(2, 774, 996, 110), cell(2, 888, 996, 110)] } };
 
 const lathe = (pts, seg) => new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(p[1], p[0])), seg).rotateZ(-Math.PI / 2);
 const S = (m, o) => ({ ...MAT[m], ...o });

@@ -1,8 +1,9 @@
 // Матеріали машин. Один і той самий шейдер three з малими вставками: зазори кузова, пил, лампи, номери, темна зворотна сторона панелей.
 import * as THREE from 'three';
 import { PLATES, UV } from './parts.js';
+import { drawLivery } from './police.js';
 
-/** Атлас 1024 × 1024: вигадані номери (серії ХХ не існує), сітка решітки, решта – біле тло, щоб не заважати кольорам вершин */
+/** Атлас 1024 × 1024: вигадані номери (серії ХХ не існує), сітка решітки, боки коліс, оформлення патрульного, решта – біле тло, щоб не заважати кольорам вершин */
 export function drawAtlas() {
   const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 1024, 1024);
   ['ХХ 0417 РТ', 'ХХ 2604 КМ', 'ХХ 5081 ТО', 'ХХ 7390 НІ'].forEach((t, i) => {
@@ -17,6 +18,7 @@ export function drawAtlas() {
   { const x = 640, y = 384; tyre(x, y); disc(x, y, 86, shine(x, y, 86, '#d3d6d9', '#8b8f93')); disc(x, y, 78, '#141415'); disc(x, y, 56, '#55534f'); g.lineCap = 'round'; for (let i = 0; i < 5; i++) for (const q of [-1, 1]) { const a = i / 5 * Math.PI * 2 - Math.PI / 2, b = a + q * 0.2; g.strokeStyle = shine(x, y, 86, '#d8dbde', '#9a9ea2'); g.lineWidth = 11; g.beginPath(); g.moveTo(x + Math.cos(a + q * 0.4) * 14, y + Math.sin(a + q * 0.4) * 14); g.lineTo(x + Math.cos(b) * 80, y + Math.sin(b) * 80); g.stroke(); } disc(x, y, 20, '#b9bdc0'); disc(x, y, 9, '#7d8185'); }
   for (const [x, y, rear] of [[896, 384, 0], [896, 640, 1]]) { tyre(x, y); disc(x, y, 75, shine(x, y, 75, '#c9ccce', '#85888b')); disc(x, y, 68, rear ? '#2a2b2c' : shine(x, y, 68, '#8d9194', '#b4b7b9')); if (rear) disc(x, y, 56, '#55585a'); for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; disc(x + Math.cos(a) * 54, y + Math.sin(a) * 54, 6.5, '#101011'); disc(x + Math.cos(a + 0.3) * 36, y + Math.sin(a + 0.3) * 36, 3.6, '#d8dadc'); } disc(x, y, 27, shine(x, y, 27, '#b7babc', '#77797c')); disc(x, y, 17, '#8f9295'); }
   { const x = 640, y = 640; g.fillStyle = '#242323'; g.fillRect(x - 128, y - 128, 256, 256); disc(x, y, 120, '#2b2a29'); g.strokeStyle = '#1b1a1a'; g.lineWidth = 5; for (let i = 0; i < 18; i++) { const a = i / 18 * Math.PI * 2; g.beginPath(); g.moveTo(x + Math.cos(a) * 106, y + Math.sin(a) * 106); g.lineTo(x + Math.cos(a) * 126, y + Math.sin(a) * 126); g.stroke(); } disc(x, y, 72, '#d9d1b8'); disc(x, y, 64, shine(x, y, 64, '#8f8a78', '#b9b29b')); disc(x, y, 40, shine(x, y, 40, '#cfc7ae', '#a19b86')); for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; disc(x + Math.cos(a) * 31, y + Math.sin(a) * 31, 3.4, '#5b5a55'); } disc(x, y, 21, '#2f3134'); disc(x, y, 12, '#45484b'); }   // тракторне
+  drawLivery(g, 1024);
   g.fillStyle = '#fff'; g.fillRect(1000, 1000, 24, 24); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 
@@ -44,7 +46,7 @@ const SCRATCHES = `float vhScr(vec2 q, vec4 d, float px) {
 
 /**
  * Вставки. dA, dB – дві вм'ятини примірника (dents.js); без атрибута (колеса) глибина нульова. paint – є атрибут surf (відстань до зазору, пил), rest – є lamp, rm, uv; обидва разом – злите тіло для далеких рівнів,
- * де лаком є вершини із surf.x ≥ 0 (разом із coat – зблизька для трактора: лак і решта одним викликом). aId: ціла частина – номер машини (рядок номерів), дробова – яскравість маячка (lamp 7). coat – лак із прозорим шаром.
+ * де лаком є вершини із surf.x ≥ 0 (разом із coat – зблизька для трактора й патрульного: лак і решта одним викликом). aId: ціла частина – номер машини (рядок номерів), дробова – яскравість маячка: lamp 7 – бурштиновий; патрульна балка ділить її навпіл: 0…0,48 – синій ковпак (lamp 7.25), 0,5…0,98 – червоний (lamp 7.5). coat – лак із прозорим шаром.
  */
 function patch(m, U, { paint, rest, coat = false, low = false }) {
   const both = paint && rest, far = both && !coat, R = (s, a, b) => { if (!s.includes(a)) throw new Error('Немає вставки ' + a); return s.replace(a, b); };
@@ -53,9 +55,9 @@ function patch(m, U, { paint, rest, coat = false, low = false }) {
     v = R(v, '#include <common>', `#include <common>\n${paint ? 'attribute vec2 surf; varying vec2 vSurf; varying vec3 vObj;' : ''}${rest ? 'attribute float lamp; attribute vec2 rm; attribute vec4 aL; attribute float aId; varying vec3 vLamp; varying vec2 vRM;' : ''}
 ${DENT}`);
     v = R(v, '#include <color_vertex>', both ? 'vColor = color;\n#ifdef USE_INSTANCING_COLOR\n if (surf.x >= 0.) vColor.xyz *= instanceColor.xyz;\n#endif' : rest ? 'vColor = color;' : '#include <color_vertex>');
-    v = R(v, '#include <begin_vertex>', `#include <begin_vertex>\n${paint ? 'vSurf = surf; vObj = position;' : ''}${rest ? `vRM = rm;
-      vLamp = lamp < 0.5 || lamp > 8. ? vec3(0.) : lamp < 1.1 ? vec3(1., .95, .85) * aL.x : lamp < 1.5 ? vec3(1., .95, .85) * max(0., aL.x - .5) * 9. : lamp < 2.5 ? vec3(1., .015, .008) * (.35 * aL.x * aL.x + 1.5 * aL.y) : lamp < 3.5 ? vec3(1., .42, .02) * aL.z * 1.6 : lamp < 4.5 ? vec3(1., .42, .02) * aL.w * 1.6 : lamp < 5.5 ? vec3(1., .42, .02) * aL.x * .4 : lamp < 6.5 ? vec3(1., .04, .02) * aL.x * .3 : vec3(1., .4, 0.) * fract(aId) * ${far ? '2.4' : '.38'} / clamp(aL.x, .3, 1.);
-      if (lamp > 6.5 && lamp < 8.) vColor.rgb *= 1. - fract(aId);   // маячок у спалаху світить сам: чужі фари не вибілюють його
+    v = R(v, '#include <begin_vertex>', `#include <begin_vertex>\n${paint ? 'vSurf = surf; vObj = position;' : ''}${rest ? `vRM = rm; float vhF = fract(aId), vhB = lamp < 7.1 ? vhF : lamp < 7.4 ? min(1., vhF * 2.0833) * step(vhF, .495) : clamp((vhF - .5) * 2.0833, 0., 1.);
+      vLamp = lamp < 0.5 || lamp > 8. ? vec3(0.) : lamp < 1.1 ? vec3(1., .95, .85) * aL.x : lamp < 1.5 ? vec3(1., .95, .85) * max(0., aL.x - .5) * 9. : lamp < 2.5 ? vec3(1., .015, .008) * (.35 * aL.x * aL.x + 1.5 * aL.y) : lamp < 3.5 ? vec3(1., .42, .02) * aL.z * 1.6 : lamp < 4.5 ? vec3(1., .42, .02) * aL.w * 1.6 : lamp < 5.5 ? vec3(1., .42, .02) * aL.x * .4 : lamp < 6.5 ? vec3(1., .04, .02) * aL.x * .3 : (lamp < 7.1 ? vec3(1., .4, 0.) : lamp < 7.4 ? vec3(.02, .1, 1.) * ${far ? '.17' : '.62'} : vec3(.62, .012, .006)) * vhB * ${far ? '2.4' : '.38'} / clamp(aL.x, lamp < 7.1 ? .3 : .4, 1.);
+      if (lamp > 6.5 && lamp < 8.) vColor.rgb *= 1. - vhB;   // маячок у спалаху світить сам: чужі фари не вибілюють його
       if (lamp > 8.8) vMapUv.y -= floor(mod(aId, ${PLATES}.)) * ${UV.step.toFixed(6)};` : ''}
       ${rest ? 'if (vDnt > .3 && lamp > .5 && lamp < 8.) { vLamp = vec3(0.); vColor.rgb *= .22; }' : ''}   // розбита лампа не світить
 `);

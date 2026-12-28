@@ -2,7 +2,8 @@
 import { pen, C, W, H } from './draw.js';
 import die from './die.js';
 import profile from './profile.js';
-export const SCHEMES = { ...die, ...profile };
+import roll from './roll.js';
+export const SCHEMES = { ...die, ...profile, ...roll };
 /** Полотно екрана. draw(id, t) малює кадр і повертає точку [u, v], на яку показує викладач */
 export function createScreen(canvas) {
   const p = pen(canvas.getContext('2d'));

@@ -54,7 +54,7 @@ test('кафедра: готові курси мають дослід, пере�
   assert.equal((h.match(/data-lesson=/g) ?? []).length, COURSES.length); assert.equal((h.match(/disabled/g) ?? []).length, COURSES.length - READY.length); COURSES.forEach(c => assert.ok(opensAt(c), c.id)); assert.equal(opensAt(COURSES[0]).id, 'kharkiv_forge');
   finish(s, 'die', 85); assert.ok(deptSheet(s, uk, k => (k === 'scoreIs' ? 'бал {s}' : k), 'новина').includes('бал 85'));
 });
-test('замовлення на штампування й профілі чекають на свої курси, решта – ні', () => { const s = newSave(); for (const o of ORDERS) assert.equal(missing(o.ops, s), ['die', 'profile'].find(q => o.ops.includes(q)) ?? null, o.id); finish(s, 'profile', 60); assert.equal(missing(ORDERS.find(o => o.id === 'tentpost').ops, s), null); });
+test('замовлення на штампування, профілі й прокатку чекають на свої курси, решта – ні', () => { const s = newSave(); for (const o of ORDERS) assert.equal(missing(o.ops, s), ['die', 'profile', 'roll'].find(q => o.ops.includes(q)) ?? null, o.id); finish(s, 'profile', 60); assert.equal(missing(ORDERS.find(o => o.id === 'tentpost').ops, s), null); });
 test('прохідний бал: менше 60 – курс не зараховано, замовлення закрите; перескладання відкриває', () => {
   const s = newSave(), uk = q => q.uk; assert.equal(PASS, 60);
   assert.equal(finish(s, 'die', 59), false); assert.equal(isPassed(s, 'die'), false); assert.deepEqual(passed(s), []); assert.equal(missing(['heat', 'die'], s), 'die');

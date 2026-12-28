@@ -34,6 +34,11 @@ test('замовлення на профілі: з металобази руло
   assert.equal(advance(tr, o).kind, 'coils'); assert.equal(targetSite(tr, o), 'poltava_profile'); assert.equal(advance(tr, o), null);
   const c = advance(tr, o); assert.equal(c.kind, 'profiles'); assert.ok(c.massKg > 8000 && c.massKg < 8700); assert.equal(targetSite(tr, o), 'kharkiv_forge');
 });
+test('замовлення на прокатку: з металобази сляби, з цеху штаби, їде до замовника', async () => {
+  const { FRAMEBARS: o } = await import('../src/core/orders.js'), { slabsOf } = await import('../src/plant/shops/roll/logic.js'), tr = newTrip(o), slabs = advance(tr, o); assert.equal(slabs.kind, 'slabs'); assert.equal(targetSite(tr, o), 'dnipro_rolling');
+  assert.equal(Math.round(slabs.massKg / (40 * 186 * 1070 * 7.85e-6)), Math.ceil(o.count / 3), 'з одного сляба три штаби'); assert.equal(advance(tr, o), null);
+  const flats = advance(tr, o); assert.equal(flats.kind, 'flats'); assert.equal(flats.massKg, 9400); assert.ok(slabs.massKg > flats.massKg * 1.05); assert.equal(targetSite(tr, o), 'poltava_agro'); assert.equal(typeof slabsOf, 'function');
+});
 
 test('у дворі металобази метал вантажать одразу, здалеку – треба приїхати', () => {
   const w = { sites: [{ id: 'dnipro_metal', dock: { x: 100, z: 50 } }] }; assert.equal(inYard(w, 'dnipro_metal', { x: 150, z: 90 }), true);

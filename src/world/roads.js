@@ -278,6 +278,8 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
   function stripW(q, s) { let w = clamp((q.half + TAPER - Math.abs(wrapD(s, q.s))) / TAPER, 0, 1); if (w > 0) for (let i = 0; i < branches.length; i++) if (branches[i].side === q.side) w = Math.min(w, clamp((Math.abs(wrapD(s, branches[i].s)) - FC - 1) / TAPER, 0, 1)); return w; }
   /** Висота берега смуги відносно осі дороги (без мощення) */
   const bermAt = (q, w, a) => { const y = a <= SHOULDER ? -drop(a) : a <= 6.35 ? lerp(-0.08, BERM, (a - SHOULDER) / 0.1) : a <= q.flat ? BERM : BERM - (a - q.flat) * FALL; return lerp(-drop(a), y, w); };
+  /** Міські вулиці: асфальт до бордюру, край 4,15–6,25 м – для стоянки. Смуга руху від цього не ширша */
+  const streets = zones.filter(z => z.kind === 'town' && !z.village).map(z => ({ s: z.s, half: z.half - 6 })), inStreet = s => streets.some(z => Math.abs(wrapD(s, z.s)) < z.half);
   function stripHeight(s, lat) {
     const a = Math.abs(lat), side = Math.sign(lat); let y = -Infinity; if (a <= SHOULDER) return y;
     for (let i = 0; i < strips.length; i++) { const q = strips[i]; if (q.side !== side || a > q.flat + END || Math.abs(wrapD(s, q.s)) > q.half + TAPER) continue; const w = stripW(q, s); if (w > 0) y = Math.max(y, w >= 1 && a >= 6.35 && a <= q.pave ? PAVE : bermAt(q, w, a)); }
@@ -409,5 +411,7 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
     const f = mod(s, L) / ds, i = Math.floor(f) % n, j = (i + 1) % n, t = f - Math.floor(f), h = lerp(ring.h[i], ring.h[i + 1], t);
     out.x = lerp(ring.x[i], ring.x[j], t) + Math.cos(h) * lat; out.z = lerp(ring.z[i], ring.z[j], t) - Math.sin(h) * lat; out.y = lerp(ring.y[i], ring.y[j], t); out.h = h; out.k = ring.k[i]; return out;
   }
-  return { ring, sites, sides, lotEdge, branches, crossings, controls, network, noPass, zones, bridges, bridgeAt, plazas, plazaAt, plazaLocal, campusAt, reserve, wide, reserved, widen, plazaSkirt: SKIRT, plazaFall: FALL, walkEdge: WALK, paveY: PAVE, L, at, nearestRing, nearestRoad, route, ribbonHeight, walkAt, strips, stripW, bermAt, stripEnd: END, taper: TAPER, wayside, influence, surfaceKind, asphalt: ASPHALT, limitAt, legAt, local, inYard, wrapD, yardPath: YARD_PATH, fc: FC, map, base, rivers, fields, exits, onExit };
+  /** Те саме, що surfaceKind, але в місті край дороги – асфальт */
+  const groundKind = (x, z) => { const k = surfaceKind(x, z); if (k !== 'shoulder') return k; const r = nearestRing(x, z, 14); return r && inStreet(r.s) && (r.dist <= SHOULDER || !walkAt(r.s, r.lat)) ? 'asphalt' : k; };
+  return { ring, sites, sides, lotEdge, branches, crossings, controls, network, noPass, zones, bridges, bridgeAt, plazas, plazaAt, plazaLocal, campusAt, reserve, wide, reserved, widen, plazaSkirt: SKIRT, plazaFall: FALL, walkEdge: WALK, paveY: PAVE, L, at, nearestRing, nearestRoad, route, ribbonHeight, walkAt, strips, stripW, bermAt, stripEnd: END, taper: TAPER, wayside, influence, surfaceKind: groundKind, streets, inStreet, asphalt: ASPHALT, limitAt, legAt, local, inYard, wrapD, yardPath: YARD_PATH, fc: FC, map, base, rivers, fields, exits, onExit };
 }

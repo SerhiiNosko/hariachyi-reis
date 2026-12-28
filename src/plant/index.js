@@ -2,10 +2,11 @@
 import { createForge } from './forge.js';
 import { createProfileShop } from './shops/profile/index.js';
 import { createLineShop } from './shops/line/index.js';
+import { createRollShop } from './shops/roll/index.js';
 export { NOTES, noteOf, noteScheme } from './notes.js';
 
 /** Новий цех = новий рядок: операція в job.ops → хто його будує */
-const SHOPS = { profile: createProfileShop, line: createLineShop };
+const SHOPS = { profile: createProfileShop, line: createLineShop, roll: createRollShop };
 export const shopOf = job => (job?.ops ?? []).find(op => SHOPS[op]) ?? 'forge';
 
 export function createPlant(opts) {

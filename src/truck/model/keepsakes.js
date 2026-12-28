@@ -1,4 +1,4 @@
-// Речі із сюжету в кабіні: емальована чашка замість паперового стаканчика, плетений шнурок на лівому поручні, скручене креслення біля скла.
+// Речі із сюжету в кабіні: емальована чашка замість паперового стаканчика, плетений шнурок на лівому поручні, скручене креслення біля скла, паперовий кораблик на панелі.
 // Кожна – окрема група, вмикається незалежно; матеріали спільні із салоном, тож нових шейдерів немає.
 import * as THREE from 'three';
 import { Kit } from './kit.js';
@@ -65,11 +65,29 @@ function roll(kit) {
   shade(kit, 0.44, 0.075, ROLL.at[0], 2.0150, ROLL.at[2], ROLL.yaw);
 }
 
+/** Паперовий кораблик, складений із накладної: 12 см, стоїть на панелі між щитком приладів і монітором дзеркала. Борти – зовні друк, усередині білий папір */
+const BOAT = { at: [0.05, 2.0515, -4.78], yaw: -0.18, heel: 0.035 };
+function boat(kit) {
+  const P = new THREE.Matrix4().compose(new THREE.Vector3(...BOAT.at), new THREE.Quaternion().setFromEuler(new THREE.Euler(BOAT.heel, BOAT.yaw, 0.02, 'YXZ')), new THREE.Vector3(1, 1, 1)), n = kit.lite ? 8 : 20, W = 0.205, H = 0.285;
+  // print: точка накладної, м від лівого нижнього кута аркуша → розгортка; порожнє поле аркуша – для вивороту
+  const blank = [0.035, 0.985], sheet = (quads, uv) => { const pos = [], tex = []; for (const q of quads) for (const i of q.length > 3 ? [0, 1, 2, 0, 2, 3] : [0, 1, 2]) { pos.push(...q[i]); tex.push(...uv(q[i])); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(tex, 2)); g.computeVertexNormals(); kit.add('paper', g, 0xffffff, { parent: P, uv: 'keep' }); };
+  const rim = (u, s, d) => [0.060 * u, 0.029 + 0.0085 * u * u, s * Math.max(0, 0.0185 * (1 - u * u) ** 0.75 - d)], keel = (u, s, d) => [0.031 * u, d, s * Math.max(0, 0.0105 * (1 - Math.abs(u)) - d)];
+  for (const s of [-1, 1]) {
+    const out = [], back = []; for (let i = 0; i < n; i++) { const a = -1 + 2 * i / n, b = -1 + 2 * (i + 1) / n, q = [keel(a, s, 0), keel(b, s, 0), rim(b, s, 0), rim(a, s, 0)], w = [keel(a, s, 0.0007), keel(b, s, 0.0007), rim(b, s, 0.0007), rim(a, s, 0.0007)]; out.push(s > 0 ? q : q.reverse()); back.push(s > 0 ? w.reverse() : w); }
+    sheet(out, ([x, y]) => [0.5 + s * x / W * 0.95, 0.40 + y / H]); sheet(back, () => blank);
+    // відгин по борту: темніша лінія згину від носа до середини
+    for (const e of [-1, 1]) { const m = [e * 0.002, 0.0035, s * 0.0116], t = [e * 0.0575, 0.0352, s * 0.0024]; kit.tube('trim', 0xb9b3a2, [m, [(m[0] + t[0]) / 2, (m[1] + t[1]) / 2, s * 0.0125], t], 0.00035, { n: 6, seg: 3, parent: P }); }
+    // вітрило: два аркуші, складені по середині
+    const top = [0.0008, 0.0660, s * 0.0004], mid = [0, 0.012, s * 0.0075], half = [[[s * -0.0290, 0.0135, s * 0.0012], mid, top], [mid, [s * 0.0290, 0.0135, s * 0.0012], top]], k = Math.SQRT1_2; sheet(half, ([x, y]) => [0.52 + s * (x * k - y * k) / W * 0.9, 0.62 + (x * k + y * k) / H * 0.9]);
+  }
+  shade(kit, 0.13, 0.055, BOAT.at[0], BOAT.at[1] + 0.0012, BOAT.at[2], BOAT.yaw);
+}
+
 /** handle – вісь лівого поручня [[x, y, z]…] знизу вгору. */
 export function createKeepsakes({ group, M, lite, handle }) {
   const kit = new Kit(lite), make = (name, f) => { const g = new THREE.Group(), r = f(kit); g.name = name; kit.build(g, M, { cast: [] }); group.add(g); return [g, r]; };
-  const [cup] = make('cup', paperCup), [cupNew] = make('mug', mug), [cord, knot] = make('cord', k => wraps(k, handle)), [drawing] = make('drawing', roll), swing = new THREE.Group(); tails(kit); kit.build(swing, M, { cast: [] }); swing.position.copy(knot); cord.add(swing);
-  const on = { mug: false, cord: false, drawing: false }; let ax = 0, az = 0, vx = 0, vz = 0; const show = () => { cup.visible = !on.mug; cupNew.visible = on.mug; cord.visible = on.cord; drawing.visible = on.drawing; }; show();
+  const [cup] = make('cup', paperCup), [cupNew] = make('mug', mug), [cord, knot] = make('cord', k => wraps(k, handle)), [drawing] = make('drawing', roll), [paper] = make('paper', boat), swing = new THREE.Group(); tails(kit); kit.build(swing, M, { cast: [] }); swing.position.copy(knot); cord.add(swing);
+  const on = { mug: false, cord: false, drawing: false, paper: false }; let ax = 0, az = 0, vx = 0, vz = 0; const show = () => { cup.visible = !on.mug; cupNew.visible = on.mug; cord.visible = on.cord; drawing.visible = on.drawing; paper.visible = on.paper; }; show();
   return {
     /** Чого в o немає, те лишається як було. */
     set(o) { for (const k in on) if (o && k in o) on[k] = !!o[k]; show(); },

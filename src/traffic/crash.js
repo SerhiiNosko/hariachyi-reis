@@ -3,7 +3,7 @@
 import { obbHit } from '../truck/collide.js';
 import { createManoeuvre } from './manoeuvre.js';
 import { dent } from './dents.js';
-export const MASS = { car: 1450, van: 2600, bus: 14000, truck: 22000, tractor: 9000 };   // кг, із людьми й вантажем
+export const MASS = { car: 1450, van: 2600, bus: 14000, truck: 22000, tractor: 9000, combine: 11000, old: 1050, police: 1600 };   // кг, із людьми й вантажем
 export const SKIN = 0.06, TOUCH = 1.2, HARD = 7;      // м – запас дотику; м/с – слабший дотик машину зі смуги не збиває: вона відступає й їде далі (пошкоджень від нього теж немає); м/с – після сильнішого удару машина далі не їде, а стає на узбіччя
 const G = 9.81, FRICTION = 0.35, TAU = Math.PI * 2, clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 /** Пружність: дотик відбиває, сильний удар мне метал */

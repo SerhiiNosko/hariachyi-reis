@@ -38,3 +38,14 @@ test('череда на дорозі: потік стає за кілька ме
 test('впритул до автопоїзда, що стоїть, машина за кілька секунд здає назад', () => {
   const sim = empty(1), c = car(sim, 0, G + 300, 1, 0), pl = { on: true, s: G + 300 + 2.2 + 13.2, lat: LANE_C, tail: LANE_C, dir: 1, v: 0, front: 3, rear: 13, hw: 1.27, cross: false, gateS: null }; for (let t = 0; t < 9; t += DT) sim.update(DT, pl.s, pl); const gap = pl.s - 13 - c.s - 2.2; assert.ok(gap > 1.5 && gap < 4, `проміжок ${gap.toFixed(2)}`);
 });
+test('розворот (sim.hold): обидва напрямки стають спокійно, хто не встигає – проїжджає, потім усі рушають', () => {
+  const sim = empty(7), S = G + 600, h = { on: true, s: S, half: 27, stop: 3 }; [0, 1, 2].forEach(i => car(sim, i, S - 150 - i * 25, 1, 14, { passT: 0 })); [3, 4].forEach(i => car(sim, i, S + 160 + (i - 3) * 25, -1, 14)); car(sim, 5, S - 45, 1, 14); car(sim, 6, S + 20, -1, 14); sim.hold = h; let most = 0;
+  for (let t = 0; t < 40; t += DT) { sim.update(DT, S, null); for (const c of sim.cars) { most = Math.min(most, c.acc); if (c.id < 5) { assert.ok(Math.abs(c.s - S) - c.k.hl > h.half, `${c.id} заїхав на відрізок`); assert.ok(Math.abs(c.lat - LANE_C * c.dir) < 0.6, 'об\'їжджає'); } } }
+  assert.ok(most > -3.2, `гальмували ${most.toFixed(1)}`); assert.ok(sim.cars.filter(c => c.id < 5).every(c => c.v < 0.3), 'хтось не став'); assert.ok(sim.cars.filter(c => c.id > 4).every(c => (c.s - S) * c.dir > 60), 'хто не встигав, мав проїхати');
+  sim.hold = null; for (let t = 0; t < 25; t += DT) sim.update(DT, S, null); assert.ok(sim.cars.every(c => c.v > 6), 'потік не рушив');
+});
+test('розворот: хто вирішив стати, не передумує; хто вже обганяв, повертається в чергу', () => {
+  for (const v of [18, 22, 25]) { const sim = empty(1), S = G + 700, c = car(sim, 0, S - 195, 1, v), h = { on: true, s: S, half: 27, stop: 3 }; sim.hold = h; let up = 0, most = 0, low = 99; for (let t = 0; t < 40; t += DT) { sim.update(DT, S, null); low = Math.min(low, c.v); up = Math.max(up, c.v - low); most = Math.min(most, c.acc); } assert.ok(c.v < 0.3 && S - c.s - c.k.hl > h.half, `${v} м/с: не став`); assert.ok(up < 0.6, `${v} м/с: знову розігнався на ${up.toFixed(1)}`); assert.ok(most > -3.2, `${v} м/с: гальмував ${most.toFixed(1)}`); }
+  const sim = empty(4), S = G + 700, q = [0, 1, 2].map(i => car(sim, i, S - 130 - i * 14, 1, 9)), p = car(sim, 3, S - 185, 1, 15, { lat: -LANE_C, pl: -LANE_C, mode: 'pass', over: q[2] }); sim.hold = { on: true, s: S, half: 27, stop: 3 };
+  for (let t = 0; t < 45; t += DT) { sim.update(DT, S, null); assert.ok(S - p.s - p.k.hl > 27, 'той, хто обганяв, заїхав на відрізок'); } assert.ok(p.v < 0.5, 'не став'); assert.ok(Math.abs(p.lat - LANE_C) < 0.6, `стоїть на зустрічній: lat ${p.lat.toFixed(1)}`);
+});

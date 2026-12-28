@@ -4,7 +4,7 @@ import { createLayout } from '../src/world/layout.js';
 import { holeGroups } from '../src/world/holes.js';
 import { newSave } from '../src/core/save.js';
 import { STORY, SECOND, LIVE, ROAD } from '../src/story/script.js';
-import { createRadio, createTour, createAround, episodeOf, shoreOf, stageOf, stopLines, traces, planLeg, storyOf, GAP, AGAIN, SOON } from '../src/story/logic.js';
+import { createRadio, createTour, createAround, SPOTS, episodeOf, shoreOf, stageOf, stopLines, traces, planLeg, storyOf, GAP, AGAIN, SOON } from '../src/story/logic.js';
 const after = n => { const s = newSave(); s.done = [...STORY, ...SECOND.slice(0, n)]; return s; };
 /** Берег Кременчука: міста на прямій, як на чернетці карти. m – метрів від двору цеху; з Полтави – від'ємні */
 const TOWNS = { 'Кременчук': [80, 500], 'Білецьківка': [3970, 180], 'Світловодськ': [4804, 420] }, aheadAt = m => name => TOWNS[name] ? { d: TOWNS[name][0] - m, half: TOWNS[name][1] } : null;
@@ -47,19 +47,25 @@ test('довкола на справжній трасі: міста, черед�
 });
 /** Повторний рейс, побутова репліка вже була: доїхали до середини перегону, далі – що скаже подія */
 const trip = (save, seed, what, { ep = 0, n = 20 } = {}) => { const r = createRadio(save), c = { leg: 'toCustomer', ep, order: 'washer45', to: 'poltava', seed, speed: 16, x: 9e3, z: 9e3, heading: 0, home: false }, out = []; save.story.day = seed; r.step(1, { ...c, left: 6000 }); for (let i = 0; i < n; i++) { const g = r.step(1, { ...c, left: 3000 - i * 10, ...what(i) }); if (g) out.push([g.line.id, i]); } return { out, r }; };
-const herd = () => ({ herd: 30, speed: 0 }), turn = i => ({ turned: i === 0 }), hit = i => ({ hole: i === 0 ? 0.8 : undefined }), pits = i => ({ holes: 400 - 16 * i, speed: 16 });
+const herd = () => ({ herd: 30, speed: 0 }), turn = i => ({ turned: i === 0 }), hit = i => ({ hole: i === 0 ? 0.45 : 0 }), pits = i => ({ holes: 400 - 16 * i, speed: 16 });
 test('череда, розворот, яма: своя репліка у свою мить, одна за поїздку', () => {
   const one = (what, o) => trip(after(0), 1, what, o).out; assert.deepEqual(one(herd), [['d16', 2]]); assert.deepEqual(one(turn), [['d18', 3]]); assert.deepEqual(one(hit), [['d21', 2]]); assert.equal(one(pits)[0][0], 'd20');
-  assert.deepEqual(one(i => ({ herd: 30, speed: i % 2 ? 0 : 5 })), [], 'не стоїмо'); assert.deepEqual(one(() => ({ herd: 90, speed: 0 })), [], 'далеко'); assert.deepEqual(one(i => ({ hole: i === 0 ? 0.3 : undefined })), [], 'легкий удар'); assert.deepEqual(one(i => ({ ...pits(i), speed: 8 })), [], 'їдемо поволі'); assert.deepEqual(one(() => ({})), []);
+  assert.deepEqual(one(i => ({ herd: 30, speed: i % 2 ? 0 : 5 })), [], 'не стоїмо'); assert.deepEqual(one(() => ({ herd: 90, speed: 0 })), [], 'далеко'); assert.deepEqual(one(i => ({ hole: i < 3 ? 0.6 : 0 })), [['d21', 4]], 'гурт із трьох ям – одна репліка, після останньої'); assert.deepEqual(one(i => ({ ...pits(i), speed: 8 })), [], 'їдемо поволі'); assert.deepEqual(one(() => ({})), []);
   assert.deepEqual(one(i => ({ ...herd(), quiet: i < 8 })), [['d16', 8]], 'чекає, поки зникне інший напис'); assert.deepEqual(one(i => ({ ...turn(i), quiet: i < 15 })), [], 'мить минула');
   for (const ep of [1, 2]) { const s = newSave(); s.done = STORY.slice(0, ep - 1); assert.deepEqual(trip(s, 1, herd, { ep }).out.filter(g => g[0].startsWith('d')), []); }
   const s = newSave(); s.done = ['washer45']; assert.deepEqual(trip(s, 1, pits).out, [], 'Ніна ще не знайома');
   const o = after(0), q = createRadio(o), c = { leg: 'toCustomer', ep: 0, order: 'washer45', to: 'poltava', speed: 16, x: 9e3, z: 9e3, heading: 0, home: false, left: 3000 }; storyOf(o).day = 1; q.step(1, { ...c, seed: 1, quiet: true, turned: true }); o.story.day = 2; for (let i = 0; i < 9; i++) assert.equal(q.step(1, { ...c, seed: 2 }), null, 'розворот з минулої поїздки');
-  const all = after(0); assert.equal(trip(all, 1, i => ({ ...herd(), hole: i === 9 ? 1 : 0 }), { n: 400 }).out.length, 1);
+  const all = after(0), both = trip(all, 1, i => (i > 200 ? herd() : { hole: i % 90 === 0 ? 1 : 0 }), { n: 400 }).out; assert.deepEqual(both.map(g => g[0]), ['d21', 'd16'], 'ями не забирають місця в череди, а кожна – одна за поїздку');
+  assert.deepEqual(trip(after(0), 1, i => (i > 4 ? herd() : { hole: i === 0 ? 1 : 0 }), { n: 60 }).out, [['d21', 2], ['d16', 22]], 'череді досить 20 с тиші');
 });
 test('та сама репліка – не раніше ніж через п\'ять поїздок, перебита – звучить пізніше', () => {
   const s = after(0), heard = {}; for (let n = 1; n <= 12; n++) for (const [id] of trip(s, n, herd).out) { if (heard[id]) assert.ok(n - heard[id] >= AGAIN, id); heard[id] = n; } assert.deepEqual(Object.keys(heard).sort(), ['d16', 'd17']);
-  const q = after(0), { out, r } = trip(q, 1, herd, { n: 3 }); assert.equal(out.length, 1); r.undo(); assert.equal(q.story.live, null); assert.deepEqual(q.story.road, {});
+  const q = after(0), { out, r } = trip(q, 1, herd, { n: 3 }); assert.equal(out.length, 1); r.undo(); assert.equal(q.story.herd, null); assert.equal(q.story.live, null); assert.deepEqual(q.story.road, {});
+});
+test('перехід біля Самара: репліка про містечко череди не заглушує', () => {
+  const town = SPOTS.find(p => p.line.town === 'Самар'), s = after(0), t = createTour(s), got = [], x0 = town.x + town.half + 420; let m = 0;   // їдемо до Самара зі сходу; за 25 м далі – переїзд
+  for (let i = 0; i < 330; i++) { const by = i > 260, stop = i > 285 && i < 310, v = stop ? 0 : 16; m += v; const g = t.step({ dt: 1, seed: 5, m, hours: 12, speed: v, heading: Math.PI / 2, x: by ? x0 : 9e3, z: by ? town.z : 9e3, ...(stop ? { herd: 30 } : {}) }); if (g) got.push([g.line.id, i, m]); }
+  const k = got.findIndex(g => g[0] === 'd16'); assert.ok(k > 0, JSON.stringify(got)); assert.equal(got[k - 1][0], town.line.id); assert.ok(got[k][2] - got[k - 1][2] < SOON, 'ближче за кілометр'); assert.ok(got[k][1] - got[k - 1][1] >= 20);
 });
 test('вільна їзда: мить на дорозі не чекає трьох кілометрів, але й не йде слідом за іншою', () => {
   const s = after(0), t = createTour(s), c = m => ({ dt: 1, seed: 5, m, hours: 12, speed: 16, home: false }); const got = []; for (let m = 0; m < 9000; m += 16) { const at = m > 1200 && m < 1264 || m > 2600 && m < 2700, g = t.step({ ...c(m), ...(at ? herd() : {}) }); if (g) got.push([g.line.id, m]); }

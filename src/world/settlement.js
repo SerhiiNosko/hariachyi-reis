@@ -1,4 +1,5 @@
 // Забудова: хати з верандами й штахетами, магазин, церква, водонапірна башта, елеватор; у містах – панельні будинки та промзона.
+import { buildCentre } from './centre.js';
 import { mark, since } from './knock.js';
 import { T } from './surfaces.js';
 import { FENCE, SPAN } from './fence.js';
@@ -19,6 +20,7 @@ export function buildSettlements(ctx) {
   const { shore, level: WATER } = ctx.roads.rivers, { roads, terrain, props, colliders, lamps, signs, atlas, smoke, land, city, knock, instance } = ctx, fences = ctx.fences = [], garden = [], taken = [], homes = [], houses = [], schools = [], o = {}, F = atlas.face;
   const free = (x, z, r) => { if (land.held(x, z, r + 6) || land.onHill(x, z, 1.18) || land.pine(x, z) > 0.2) return false; for (const t of taken) if ((t.x - x) ** 2 + (t.z - z) ** 2 < (t.r + r) ** 2) return false; const q = roads.nearestRing(x, z, 60); if (q && q.dist < r * 0.72 + 7.5) return false; for (const f of roads.branches) { const { u, b } = roads.local(f, x, z); if (b > -r && b < f.len + r && Math.abs(u) < r * 0.72 + 7.5) return false; if (f.yard && u > -74 - r && u < 34 + r && b > 82 - r && b < 170 + r) return false; } return shore(x, z) > r + 14; };
   for (const w of roads.wayside) { const p = roads.at(w.s, w.side * w.lat, o); taken.push({ x: p.x, z: p.z, r: w.id === 'stela_region' ? 10 : w.id.startsWith('stop_') ? 5 : 3 }); }
+  ctx.centre = roads.map.id === 'east' ? buildCentre(ctx, { taken, garden }) : null;      // центр Харкова – перед рештою міста: панельні будинки поступаються йому місцем
   const base = (x, z, w, d, h) => { let lo = 1e9, hi = -1e9; const c = Math.cos(h), s = Math.sin(h); for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0]]) { const y = terrain.heightAt(x + (a * w * c + b * d * s) / 2, z + (-a * w * s + b * d * c) / 2); lo = Math.min(lo, y); hi = Math.max(hi, y); } return { lo, hi }; };
   /** Поставити будівлю: фасад (+z у місцевих координатах) дивиться в бік дороги */
   const place = (x, z, h, w, d, fn, kind = 'building', pad = 0.78) => { const r = Math.hypot(w, d) / 2 * pad; if (!free(x, z, r) || onYard(roads, x, z, h, w, d)) return false; const { lo, hi } = base(x, z, w, d, h); if (hi - lo > STEEP) return false; taken.push({ x, z, r }); const b = props.at(x, z); b.seed = hash2(x | 0, z | 0, 17); b.push(x, hi, z, h); fn(b, hi - lo + 0.6, hi); b.pop(); b.seed = 0; colliders.add(x, z, w / 2, d / 2, h, kind); return true; };

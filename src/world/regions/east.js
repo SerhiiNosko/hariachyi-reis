@@ -114,6 +114,8 @@ export default {
     { id: 'tsarychanka_stele', at: [-2736.7, 89.2], face: [-2667.9, 64.8], r: 6, bare: true, view: 75, viewR: 12 }, { id: 'tsarychanka_stele', at: [-2822.5, 587], face: [-2781.9, 644], r: 6, bare: true, view: 75, viewR: 12 },
     { id: 'petrykivka_arch', at: [-1764, 685.9], face: [-1754.2, 645.3], r: 5, bare: true },
     { id: 'cossack_cross', at: [1988.5, 434.5], face: [1980.3, 393.3], r: 0, bare: true, view: 110, viewR: 24 },
+    // центр Харкова (centre.js): «градусник» упритул до фасаду (wall), альтанка – у сквері навпроти оперного театру
+    { id: 'kharkiv_thermometer', at: osm([-1193.44, 563.6]), face: osm([-1212.25, 560.59]), r: 0, bare: true, lit: true, wall: true }, { id: 'dzerkalnyi_strumin', at: osm([-1039.8, -18.8]), face: [1582.7, -1761.8], r: 28, mid: 14, view: 55, viewR: 26 },
     { id: 'dnipro_circus', at: [1013, 1424], face: [914, 1389], r: 37, view: 190, viewR: 44, meadow: 150 },                                                              // набережна біля мосту
     { id: 'grain_elevator', at: [-2820, -1620], face: [-2400, -1720], r: 42, bare: true }, { id: 'grain_elevator', at: [-1460, 1820], face: [-1080, 1620], r: 42, bare: true },
     { id: 'stela_region', near: [-1277, -2462], lat: 20, r: 0, label: 'ПОЛТАВСЬКА ОБЛАСТЬ' },

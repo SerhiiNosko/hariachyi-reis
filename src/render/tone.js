@@ -7,7 +7,7 @@ export const TONE = `float grLum(vec3 c){ return dot(c, vec3(0.2126, 0.7152, 0.0
   c = A * (c / 0.6); c = (c * (c + 0.0245786) - 0.000090537) / (c * (0.983729 * c + 0.4329510) + 0.238081); return clamp(B * c, 0.0, 1.0); }
   vec3 grTone(vec3 c){ float p = max(max(c.r, c.g), max(c.b, 1e-4)), t = mix(grAces(vec3(p)).g, 1.0 - exp(-1.2 * p), smoothstep(0.3, 1.1, p)); return mix(grAces(c), mix(c / p, vec3(1.0), smoothstep(1.3, 10.0, p)) * t, 0.7); }
   /* лінійне світло з експозицією -> готовий колір sRGB */
-  vec3 grade(vec3 c){ c = grTone(c); c = mix(pow(c, vec3(0.41666)) * 1.055 - 0.055, c * 12.92, vec3(lessThanEqual(c, vec3(0.0031308)))); float l = grLum(c); c = mix(vec3(l), c, 1.08); return clamp(c * mix(vec3(0.975, 0.995, 1.03), vec3(1.025, 1.0, 0.955), smoothstep(0.05, 0.85, l)), 0.0, 1.0); }`;
+  vec3 grade(vec3 c){ c = grTone(c); c = mix(pow(c, vec3(0.41666)) * 1.055 - 0.055, c * 12.92, vec3(lessThanEqual(c, vec3(0.0031308)))); float l = grLum(c), leaf = smoothstep(0.0, 0.16, c.g - max(c.r * 0.96, c.b)); c = mix(vec3(l), c, mix(1.07, 0.8, leaf)); return clamp(c * mix(vec3(0.975, 0.995, 1.03), vec3(1.025, 1.0, 0.955), smoothstep(0.05, 0.85, l)), 0.0, 1.0); }`;
 
 const C = THREE.ShaderChunk, OLD = 'vec3 CustomToneMapping( vec3 color ) { return color; }';
 if (!C.tonemapping_pars_fragment.includes(OLD)) throw new Error('three змінив tonemapping_pars_fragment');
