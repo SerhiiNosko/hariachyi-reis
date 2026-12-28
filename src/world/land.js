@@ -6,6 +6,7 @@ export function landUse(roads) {
   for (const s of roads.sites) { const w = s.world(-20, 126); towns.push({ x: w.x, z: w.z, r: 330 }); }
   for (const z of roads.zones) if (z.kind === 'town') { const o = {}; for (let d = -z.half + 40; d <= z.half - 40; d += 90) { roads.at(z.s + d, 0, o); towns.push({ x: o.x, z: o.z, r: z.village ? 150 : 120 }); } }
   for (const p of roads.map.places ?? []) if (p.square) { const q = roads.plazas.find(t => t.id === p.id); for (const [u, v, r] of [[-90, 130, 190], [90, 130, 190], [0, -120, 230]]) towns.push({ x: q.x + q.ux * u + q.vx * v, z: q.z + q.uz * u + q.vz * v, r }); } else if (p.at) towns.push({ x: p.at[0], z: p.at[1], r: p.r + (p.w ?? 0) + 34 });      // навколо споруд – трава, а не рілля
+  for (const p of roads.map.places ?? []) if (p.meadow) towns.push({ x: (p.at[0] + p.face[0]) / 2, z: (p.at[1] + p.face[1]) / 2, r: p.meadow });   // між спорудою й дорогою – луг: соняшники її затуляли б
   /** 0 – поле, 1 – забудова */
   function settled(x, z) { let v = 0; for (let i = 0; i < towns.length; i++) { const t = towns[i], dx = x - t.x, dz = z - t.z; if (Math.abs(dx) > t.r * 1.3 || Math.abs(dz) > t.r * 1.3) continue; v = Math.max(v, 1 - smoothstep(t.r * 0.8, t.r * 1.2, Math.hypot(dx, dz) + 18 * noise2(x / 60, z / 60, 21))); } return v; }
   /** Природний ліс і чагарник: рідкі масиви далі від дороги та вздовж берега */
@@ -20,7 +21,7 @@ export function landUse(roads) {
   /** Місце зайняте впізнаваною спорудою */
   const held = (x, z, m = 0) => { if (roads.reserved(x, z, Math.max(0, m))) return true; if (roads.onExit(x, z, m > 0 ? 3 : 1.5)) return true; for (let i = 0; i < holds.length; i++) { const t = holds[i]; if ((t.x - x) ** 2 + (t.z - z) ** 2 < (t.r + m) ** 2) return true; } return m > -8 && (!!roads.plazaAt(x, z, m) || !!roads.campusAt(x, z, m)); };
   const onHill = (x, z, m = 1.05, id) => { for (const f of roads.map.hills ?? []) if (f.rise > 30 && (!id || f.id === id) && ((x - f.at[0]) / f.a) ** 2 + ((z - f.at[1]) / f.b) ** 2 < m * m) return true; return false; };
-  const views = (roads.map.places ?? []).filter(p => p.view).map(p => { const q = roads.nearestRing(...p.at), k = Math.sign(q.lat) * 6; return { x: p.at[0], z: p.at[1], r: 78, a: { ...roads.at(q.s - p.view, k, {}) }, b: { ...roads.at(q.s + p.view, k, {}) } }; }), turn = (a, b, x, z) => (b.x - a.x) * (z - a.z) - (b.z - a.z) * (x - a.x);
+  const views = (roads.map.places ?? []).filter(p => p.view).map(p => { const q = roads.nearestRing(...p.at), k = Math.sign(q.lat) * 6; return { x: p.at[0], z: p.at[1], r: p.viewR ?? 78, a: { ...roads.at(q.s - p.view, k, {}) }, b: { ...roads.at(q.s + p.view, k, {}) } }; }), turn = (a, b, x, z) => (b.x - a.x) * (z - a.z) - (b.z - a.z) * (x - a.x);
   /** Просвіт до споруди: трикутник між нею й дорогою та сам пагорб. Дерев тут не садимо */
   const inView = (x, z) => views.some(v => { if ((x - v.x) ** 2 + (z - v.z) ** 2 < v.r * v.r) return true; const p = turn(v.a, v.b, x, z), q = turn(v.b, v, x, z), r = turn(v, v.a, x, z); return (p >= 0 && q >= 0 && r >= 0) || (p <= 0 && q <= 0 && r <= 0); });
   /** Що тут на карті: 0 – поле, 1 – ліс, 2 – вода, 3 – забудова. Нічого не зберігає */

@@ -180,8 +180,10 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
   /** Тераса університету, на якій лежить точка (m – запас: від'ємний – усередину) */
   function campusAt(x, z, m = 0) { for (let i = 0; i < sites.length; i++) { const f = sites[i]; if (!f.campus) continue; const dx = x - f.o.x, dz = z - f.o.z; if (campusEdge(dx * f.U[0] + dz * f.U[1], dx * f.V[0] + dz * f.V[1]) < m) return f; } return null; }
   const crossings = map.sides.map(d => ({ ...d, s: nearestRing(...d.near).s }));
-  const sides = crossings.flatMap(d => d.arms.map(k => Object.assign(frame(d.s, k), { id: d.id, len: d.len, light: d.light, crossing: d })));
+  const sides = crossings.flatMap(d => d.arms.map(k => Object.assign(frame(d.s, k), { id: d.id, len: d.len, light: d.light, lot: d.lot ?? null, park: d.park ?? null, crossing: d })));
   const branches = [...sites, ...sides];
+  /** Відстань до майданчика біля бічної дороги (lot – прямокутники [u0, u1, b0, b1] в її координатах): < 0 – на ньому, 1e9 – немає */
+  const lotEdge = (f, u, b) => { let e = 1e9; if (f.lot) for (let i = 0; i < f.lot.length; i++) { const q = f.lot[i]; e = Math.min(e, Math.max(q[0] - u, u - q[1], q[2] - b, b - q[3])); } return e; };
   // мости – там, де кільце проходить над водою
   const bridges = [], X = i => ring.x[mod(i, n)], Z = i => ring.z[mod(i, n)], big = i => mainShore(X(i), Z(i)) < 24, small = i => streamAt(X(i), Z(i)).d < 7;
   const span = (wet, info) => { for (let i = 0; i < n; i++) if (wet(i) && !wet(i - 1)) { let j = i; while (wet(j)) j++; const i0 = Math.floor(i / 4) * 4, i1 = Math.ceil(j / 4) * 4; bridges.push({ s: (i0 + i1) / 2 * ds, half: (i1 - i0) / 2 * ds, i0, i1, ...info((i + j) >> 1) }); } };
@@ -191,17 +193,14 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
   profile(ring, base, [...branches.map(s => ({ s: s.s, half: 76 })), ...bridges.map(b => ({ s: b.s, half: b.half + (b.big ? 44 : 24), y: b.y })), ...plazas.map(p => ({ s: p.s, half: p.half + 26 })), ...(map.reserve ?? []).filter(q => q.flat).map(q => ({ s: nearestRing(...q.near).s, half: q.flat }))], map.grade);
   for (const p of plazas) p.y = ring.y[Math.round(p.s / ds) % n];
   for (const f of branches) {
-    f.y = ring.y[Math.round(f.s / ds) % n]; f.r = f.len + (f.campus ? 215 : f.yard ? 110 : 25);
+    f.y = ring.y[Math.round(f.s / ds) % n]; f.r = f.len + (f.campus ? 215 : f.yard ? 110 : f.lot ? 60 : 25);
     if (f.yard) { f.at = () => f.y; continue; }
     // другорядна дорога: перші 40 м – на рівні кільця, далі плавно виходить на рельєф
-    const e = f.world(0, f.len), y1 = clamp(base(e.x, e.z), f.y - (f.len - 40) * 0.05, f.y + (f.len - 40) * 0.05); f.y1 = y1; f.at = b => lerp(f.y, y1, smoothstep(40, f.len, b));
+    const e = f.world(0, f.len), y1 = f.lot ? f.y : clamp(base(e.x, e.z), f.y - (f.len - 40) * 0.05, f.y + (f.len - 40) * 0.05); f.y1 = y1; f.at = b => lerp(f.y, y1, smoothstep(40, f.len, b));
   }
   const loc = { u: 0, b: 0 };
   const local = (f, x, z) => { const dx = x - f.o.x, dz = z - f.o.z; loc.u = dx * f.U[0] + dz * f.U[1]; loc.b = dx * f.V[0] + dz * f.V[1]; return loc; };
   const inYard = (u, b, m = 0) => u >= YARD.u0 - m && u <= YARD.u1 + m && b >= YARD.v0 - m && b <= YARD.v1 + m;
-
-  /** Чи заважало б тут дерево: під'їзд і бічна дорога (m – запас від осі), двір */
-  const onBranch = (x, z, m = 6.5) => branches.some(f => { const { u, b } = local(f, x, z); return b > -5 && b < f.len + 6 && Math.abs(u) < m || f.yard && inYard(u, b, 0.5); });
 
   // ── зони обмежень ──
   const zones = [];
@@ -271,6 +270,7 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
   network.holes = layHoles({ L, wrapD, zones, bridges, controls, branches, stops: network.stops, slabs: map.slabs && { s: nearestRing(...map.slabs.near).s, half: map.slabs.half } });   // ями: { s, lat, r, depth } за зростанням s
   /** Осі бічних доріг і дворів для карти: points = [x, z, …], w – ширина, м */
   network.sides = branches.flatMap(f => { const line = (w, ...q) => ({ points: q.flatMap(([u, b]) => { const p = f.world(u, b); return [p.x, p.z]; }), w }); return [line(2 * ASPHALT, [0, 0], [0, f.len]), ...(f.yard ? [line(YARD.v1 - YARD.v0, [YARD.u0, (YARD.v0 + YARD.v1) / 2], [YARD.u1, (YARD.v0 + YARD.v1) / 2])] : [])]; });
+  network.park = sides.flatMap(f => (f.park?.cars ?? []).map(i => ({ ...f.world(f.park.u + i * f.park.step, f.park.b), heading: f.heading + (i % 3 ? Math.PI : 0) })));   // машини на стоянках закладів: { x, z, heading }
   for (const z of zones) if (z.kind === 'town' && !z.village) for (const side of [1, -1]) strips.push({ s: z.s, side, half: z.half - 6, pave: 8.55, flat: 9.6, kind: 'walk' });
   for (const w of wayside) if (w.id.startsWith('stop_')) strips.push({ s: w.s, side: w.side, half: 5, pave: 11.2, flat: 11.6, kind: 'stop' }); else if (w.id === 'stall_melons') strips.push({ s: w.s, side: w.side, half: 9, pave: 0, flat: 10.8, kind: 'gravel' });
   const TAPER = 8, BERM = 0.06, PAVE = 0.1, FALL = 0.4, END = 3.4, WALK = 8.55, SKIRT = 3;
@@ -316,6 +316,7 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
       if (b >= 0 && b <= f.len && au <= TOE) y = Math.max(y, f.at(b) - drop(au));
       if (au >= ASPHALT && au <= FC && b >= ASPHALT && b <= FC) { const t = FILLET - Math.hypot(au - FC, b - FC); if (t <= TOE - ASPHALT) y = Math.max(y, f.y - drop(ASPHALT + Math.max(0, t))); }
       if (f.yard) { const du = Math.max(YARD.u0 - u, u - YARD.u1, 0), db = Math.max(YARD.v0 - b, b - YARD.v1, 0), t = Math.max(du, db); if (t <= YARD.skirt) y = Math.max(y, f.y - t * 0.4); }
+      if (f.lot) { const e = lotEdge(f, u, b); if (e <= YARD.skirt) y = Math.max(y, f.y - Math.max(0, e) * 0.4); }
       if (f.campus) { const e = campusEdge(u, b); if (e <= SKIRT) y = Math.max(y, f.y + campusRise(b) - Math.max(0, e) * FALL); }
     }
     return y;
@@ -337,6 +338,7 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
       const f = branches[i], { u, b } = local(f, x, z); if (Math.abs(u) > 260 || b < -130 || b > f.len + 290) continue;
       add(Math.hypot(Math.max(0, Math.abs(u) - TOE), Math.max(0, -b, b - f.len)), f.at(clamp(b, 0, f.len)));
       if (f.yard) add(Math.hypot(Math.max(YARD.u0 - 8 - u, u - YARD.u1 - 8, 0), Math.max(YARD.v0 - 4 - b, b - YARD.v1 - (f.campus ? 0 : 30), 0)), f.y);
+      if (f.lot) add(Math.max(0, lotEdge(f, u, b)), f.y);
       if (f.campus) add(Math.hypot(Math.max(CAMPUS.u0 - u, u - CAMPUS.u1, 0), Math.max(CAMPUS.b0 - b, b - CAMPUS.b1, 0)), f.y + campusRise(b));
     }
     out.d = dmin; out.y = wsum ? ysum / wsum : 0; return out;
@@ -345,7 +347,7 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
     for (let i = 0; i < branches.length; i++) {
       const f = branches[i], dx = x - f.o.x, dz = z - f.o.z; if (dx * dx + dz * dz > f.r * f.r) continue;
       const { u, b } = local(f, x, z), au = Math.abs(u); if (b < 0) continue;
-      if (f.yard && inYard(u, b)) return 'yard'; if (f.campus && campusEdge(u, b) < 0) return campusPaved(u, b) ? 'yard' : 'grass';
+      if (f.yard && inYard(u, b)) return 'yard'; if (f.lot && lotEdge(f, u, b) <= 0) return 'asphalt'; if (f.campus && campusEdge(u, b) < 0) return campusPaved(u, b) ? 'yard' : 'grass';
       if (b <= f.len && au <= ASPHALT) return 'asphalt';
       if (b <= f.len && b > FC && au <= SHOULDER) return 'shoulder';
       if (au <= FC && b >= ASPHALT && b <= FC) { const t = FILLET - Math.hypot(au - FC, b - FC); if (t <= 0) return 'asphalt'; if (t <= SHOULDER - ASPHALT) return 'shoulder'; }
@@ -407,5 +409,5 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
     const f = mod(s, L) / ds, i = Math.floor(f) % n, j = (i + 1) % n, t = f - Math.floor(f), h = lerp(ring.h[i], ring.h[i + 1], t);
     out.x = lerp(ring.x[i], ring.x[j], t) + Math.cos(h) * lat; out.z = lerp(ring.z[i], ring.z[j], t) - Math.sin(h) * lat; out.y = lerp(ring.y[i], ring.y[j], t); out.h = h; out.k = ring.k[i]; return out;
   }
-  return { ring, sites, sides, branches, crossings, controls, network, noPass, zones, bridges, bridgeAt, plazas, plazaAt, plazaLocal, campusAt, reserve, wide, reserved, widen, plazaSkirt: SKIRT, plazaFall: FALL, walkEdge: WALK, paveY: PAVE, L, at, nearestRing, nearestRoad, route, ribbonHeight, walkAt, strips, stripW, bermAt, stripEnd: END, taper: TAPER, wayside, influence, surfaceKind, asphalt: ASPHALT, limitAt, legAt, local, inYard, onBranch, wrapD, yardPath: YARD_PATH, fc: FC, map, base, rivers, fields, exits, onExit };
+  return { ring, sites, sides, lotEdge, branches, crossings, controls, network, noPass, zones, bridges, bridgeAt, plazas, plazaAt, plazaLocal, campusAt, reserve, wide, reserved, widen, plazaSkirt: SKIRT, plazaFall: FALL, walkEdge: WALK, paveY: PAVE, L, at, nearestRing, nearestRoad, route, ribbonHeight, walkAt, strips, stripW, bermAt, stripEnd: END, taper: TAPER, wayside, influence, surfaceKind, asphalt: ASPHALT, limitAt, legAt, local, inYard, wrapD, yardPath: YARD_PATH, fc: FC, map, base, rivers, fields, exits, onExit };
 }

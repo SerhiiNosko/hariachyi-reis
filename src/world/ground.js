@@ -127,9 +127,10 @@ export function roadMaterial(slabs = [0, 0], stops = [], full = true, holes = []
       if(vHole.y>.5&&al<4.7&&dist<170.){vec3 V=normalize(vWP-cameraPosition);float e=max(aa,min(as,.12));
        for(int i=0;i<3;i++){if(float(i)>=vHole.y)break;int hi=int(vHole.x+.5)+i;vec4 H=uHoles[hi];vec2 v=p-H.xy;float l=length(v);
         // розбита ділянка довкола: темна, витягнута вздовж смуги – її видно здалеку, коли сама яма ще в кілька пікселів
-        {vec2 q=(vec2(s,lat)-uHoleR[hi])/vec2(5.2,1.15);float z=smoothstep(1.15,.25,length(q)+(S(p+H.yx,2.9,1)-.5)*1.3+(g1-.5)*.5);a*=1.-.5*z;gOil+=.3*z;gDry=max(gDry,smoothstep(1.9,.5,length(q)));}
+        {vec2 q=(vec2(s,lat)-uHoleR[hi])/vec2(6.8,1.35);float z=smoothstep(1.15,.25,length(q)+(S(p+H.yx,2.9,1)-.5)*1.3+(g1-.5)*.5);a*=1.-.62*z;gOil+=.3*z;gDry=max(gDry,smoothstep(1.9,.5,length(q)));}
         if(l>H.z*3.+1.7)continue;vec2 n=v/max(l,1e-3);
         float w0=S(p+H.yx,1.7,1)-.5,w1=S(p+H.xy,.53,1)-.5,R=H.z*(1.+w0*1.1+w1*.35),in_=smoothstep(e,-e,l-R),ring_=smoothstep(R*2.3+.35,R,l);
+        a=mix(a,vec3(.27,.245,.2)*(.7+.6*g0),.6*smoothstep(R*1.75+e,R*1.08,l)*(.45+.55*smoothstep(.35,.6,S(p*1.3+H.xy,3.7,1))));   // викришений край: світлий щебінь, на ньому темна яма видна здалеку
         ${F(`a*=1.-.7*S(p*1.7+3.,9.1,2)*ring_*smoothstep(80.,20.,dist);`)}
         if(in_>.003){vec2 dv=V.xz/max(-V.y,.04)*H.w,f=v+dv,sh=f+uSunDir.xz/max(uSunDir.y,.12)*H.w;float lf=length(f),fl=smoothstep(R*.97,R*.8,lf),lit=max(dot(-n,uSunDir.xz),0.);
          float peb=smoothstep(.42,.7,N((p+dv*fl)/.61,0));vec3 bed=mix(vec3(.036,.032,.027),vec3(.075,.065,.051),g1)*(.45+1.5*peb)*(1.-.55*smoothstep(R*.72,R*1.02,length(sh))),wl=vec3(.02,.019,.018)*(.7+1.8*lit)*(.7+.6*g0);

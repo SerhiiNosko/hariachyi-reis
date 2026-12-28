@@ -63,6 +63,8 @@ export function createSignAtlas() {
   const board = (key, w, h, bg, fg, draw) => cell(key, w, h, () => { round(w, h, 14, fg); round(w, h, 11, bg, 5); draw(w, h); });
   const face = {
     limit: n => circle({ key: 'l' + n, draw: () => text(String(n), S / 2, S / 2 + 6, 104, '#111', 118) }),
+    /** 3.18 «Рух транспортних засобів, висота яких перевищує … м, заборонено» */
+    height: m => circle({ key: 'h' + m, draw: () => { text(String(m).replace('.', ',') + ' м', S / 2, S / 2 + 4, 58, '#111', 128); poly([[S / 2 - 19, 32], [S / 2 + 19, 32], [S / 2, 56]], '#111'); poly([[S / 2 - 19, S - 32], [S / 2 + 19, S - 32], [S / 2, S - 56]], '#111'); } }),
     noPass: () => circle({ key: 'np', draw: () => { const car = (px, col) => { c.fillStyle = col; c.beginPath(); c.roundRect(px, 84, 42, 34, 6); c.fill(); c.beginPath(); c.roundRect(px + 6, 66, 30, 24, 7); c.fill(); c.fillRect(px + 3, 114, 9, 12); c.fillRect(px + 30, 114, 9, 12); }; car(48, RED); car(102, '#111'); } }),
     bend: d => triangle('b' + Math.sign(d), curve(-Math.sign(d))),
     /** 1.12 «Вибоїна» */

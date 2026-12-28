@@ -13,6 +13,8 @@ import { createWater } from './water.js';
 import { plantCrops, plantTrees } from './plants.js';
 import { createCrops, createGrass } from './grass.js';
 import { createLandmarks, paintedMaterial } from './landmarks.js';
+import { createLabels, temperature } from './labels.js';
+import { furnishHalushka } from './halushka.js';
 import { createWayside, placeWayside } from './wayside.js';
 import { createTrees } from './trees.js';
 import { fallPose, Props } from './props.js';
@@ -49,16 +51,17 @@ export function createWorld({ scene, renderer, quality, region = 'east' }) {
   /** Екземпляр реквізиту, що падає: та сама поза, що й у вершин */
   const stood = new Map(), M4 = new THREE.Matrix4(), M5 = new THREE.Matrix4();
   function tilt(id, i, t) { const key = id + i; if (!stood.has(key)) stood.set(key, wayside.get(id, i)); wayside.set(id, i, fallPose(t, M5.fromArray(stood.get(key)), M4).elements); }
-  Object.assign(ctx, buildRoadside(ctx)); const facade = facadeMaterial(); ctx.city = createCity(); const towns = buildSettlements(ctx), city = ctx.city.meshes(root, facade); buildSites(ctx); furnishSquare(ctx, towns.garden, towns.taken); furnishCampus(ctx, towns.garden); furnishVerge(ctx, towns.taken, quality.id === 'low'); const flags = placeFlags(ctx, towns, towns.taken);
+  Object.assign(ctx, buildRoadside(ctx)); const facade = facadeMaterial(); ctx.city = createCity(); const towns = buildSettlements(ctx), city = ctx.city.meshes(root, facade); buildSites(ctx); furnishSquare(ctx, towns.garden, towns.taken); furnishCampus(ctx, towns.garden); furnishHalushka(ctx, towns.taken); furnishVerge(ctx, towns.taken, quality.id === 'low'); const flags = placeFlags(ctx, towns, towns.taken);
   for (const p of roads.plazas) { const m = still(new THREE.Mesh(buildPlazaGeometry(roads, p), plazaMaterial(p))); m.receiveShadow = true; m.name = 'plaza'; root.add(m, flagMesh(p)); }
   for (const s of roads.sites) if (s.campus) { const m = still(new THREE.Mesh(buildCampusGeometry(s, roads), campusMaterial(s))); m.receiveShadow = true; m.name = 'campus'; root.add(m); }
-  const painted = paintedMaterial(), landmarks = createLandmarks({ places: roads.map.places, terrain, root, colliders, quality, material: painted, facade }), wayside = createWayside({ at: placeWayside(ctx, towns.taken, towns.garden), material: painted, root, quality });
+  const painted = paintedMaterial(), labels = createLabels(), landmarks = createLandmarks({ places: roads.map.places, terrain, root, colliders, quality, material: painted, facade, labels }), wayside = createWayside({ at: placeWayside(ctx, towns.taken, towns.garden), material: painted, root, quality });
   root.add(flagsMesh(flags, quality.id === 'low')); const story = createStory({ roads, terrain, colliders, material: painted, root, quality });
   const built = propsMaterial(quality), signMat = ctx.atlas.material(), props = ctx.props.meshes(built, root), lampTex = lampMap(ctx.lamps, roads.map.half, quality.id === 'low' ? 1024 : 2048);
+  const texts = labels.mesh(); if (texts) root.add(texts);
   root.add(ctx.signs.mesh(signMat), ctx.decals.mesh(), ctx.wires.mesh()); const heads = lightHeads(ctx.heads), glow = glowMesh(ctx.lamps), marker = markerMesh(), rainM = rainMesh(quality); root.add(heads.mesh, heads.glow, glow, smokeMesh(ctx.smoke, quality), marker, rainM);
   const busy = new Map(); for (const t of towns.taken) { const k = (t.x >> 6) * 4096 + (t.z >> 6); for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) { const q = k + a * 4096 + b; busy.has(q) ? busy.get(q).push(t) : busy.set(q, [t]); } }
   const blocked = (x, z) => { const a = busy.get((x >> 6) * 4096 + (z >> 6)); if (a) for (const t of a) if ((t.x - x) ** 2 + (t.z - z) ** 2 < (t.r + 2.5) ** 2) return true; return false; };
-  const wood = plantTrees(roads, terrain, land, quality.trees * (quality.id === 'low' ? 3 : 3.4), blocked, towns.garden.filter(([x, z]) => !roads.onBranch(x, z))), trees = createTrees({ renderer, quality, trees: wood, root });
+  const wood = plantTrees(roads, terrain, land, quality.trees * (quality.id === 'low' ? 3 : 3.4), blocked, towns.garden), trees = createTrees({ renderer, quality, trees: wood, root });
   const field = new THREE.Group(); field.name = 'crops'; root.add(field);
   const grass = createGrass({ quality, roads, terrain, land, root }), crops = createCrops({ quality, crops: plantCrops(roads, terrain, { ...land, pine: land.forest }, quality.id === 'high' ? 170 : quality.id === 'low' ? 70 : 120), root: field });
   addTrunks(colliders, roads, wood);
@@ -106,11 +109,11 @@ export function createWorld({ scene, renderer, quality, region = 'east' }) {
     onFall: ctx.knock.on, standUp: ctx.knock.reset, knock: ctx.knock,
     update(dt, focus, box, trailer) {
       time += dt; U.uTime.value = time; U.uFocus.value.copy(focus); weather.step(dt); const { rain, snow, fall, gloom } = weather; U.uWet.value = weather.wet; U.uRain.value = rain; U.uSnow.value = snow; U.uFall.value = fall; field.visible = snow === 0; rainM.userData.follow(dt, focus, box);
-      skyT -= dt; if (dirty && (skyT <= 0 || !started)) { sky.set(hours, gloom, !started); gloomSky = gloom; dirty = false; started = true; skyT = 0.1; } else if (Math.abs(gloom - gloomSky) > 0.04 || (weather.settled() && gloomSky !== gloom)) dirty = true;
+      skyT -= dt; if (dirty && (skyT <= 0 || !started)) { labels.slot('temperature', temperature(weather.kind, hours)); sky.set(hours, gloom, !started); gloomSky = gloom; dirty = false; started = true; skyT = 0.1; } else if (Math.abs(gloom - gloomSky) > 0.04 || (weather.settled() && gloomSky !== gloom)) dirty = true;
       sky.update(dt); placeSun(focus, box); bulbsAt(focus, dt); landmarks.update(focus); story.update(focus); ctx.knock.update(dt, box, trailer); wayside.update(focus); trees.update(focus); grass.update(focus); crops.update(focus, box, trailer); winter.update(snow); U.uMist.value = 5.5 * Math.max(0, 1 - Math.abs(hours - 6.4) / 2.4) + rain * 0.55 + fall * 0.37; U.uFogDens.value = (0.6 + rain + fall * 0.9) / quality.viewDist;
       for (let i = 0; i < chunks.length; i++) { const m = chunks[i], c = m.geometry.userData.center, d = Math.max(Math.abs(c[0] - focus.x), Math.abs(c[1] - focus.z)) - 160, far = quality.viewDist * 1.9; m.visible = d < far; const ix = LOD[d < 420 ? 0 : d < 1000 ? 1 : 2]; if (m.geometry.index !== ix) m.geometry.setIndex(ix); }
       ctx.props.cull(focus, quality.viewDist); city.cull(focus, quality.viewDist * 1.6);
     },
-    stats: { trees: wood.n, treesWanted: wood.wanted, props: ctx.props.stats, waiting: landmarks.waiting, wayside: wayside.count, lamps: ctx.lamps.length, flags: flags.length, colliders: colliders.count }, dispose() { trees.dispose(); grass.dispose(); crops.dispose(); sky.dispose(); noise.dispose(); stones?.dispose(); lampTex.dispose(); mat.ground.userData.dispose(); built.userData.dispose(); signMat.userData.dispose(); scene.remove(root); root.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); o.dispose?.(); }); scene.background = null; scene.fog = null; }
+    stats: { trees: wood.n, treesWanted: wood.wanted, props: ctx.props.stats, waiting: landmarks.waiting, wayside: wayside.count, lamps: ctx.lamps.length, flags: flags.length, colliders: colliders.count }, dispose() { labels.dispose(); trees.dispose(); grass.dispose(); crops.dispose(); sky.dispose(); noise.dispose(); stones?.dispose(); lampTex.dispose(); mat.ground.userData.dispose(); built.userData.dispose(); signMat.userData.dispose(); scene.remove(root); root.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); o.dispose?.(); }); scene.background = null; scene.fog = null; }
   };
 }

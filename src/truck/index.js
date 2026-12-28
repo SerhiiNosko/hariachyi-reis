@@ -98,7 +98,7 @@ export function createTruck({ scene, world, quality, audioCtx = null }) {
     /** Повернути пошкодження зі збереженої гри: a – колишній state.dents. На ціну ремонту не впливає. */
     /** Речі із сюжету в кабіні: { mug, cord, drawing } – true/false; чого немає в об'єкті, те лишається як було */
     setKeepsakes(o) { model.setKeepsakes(o); },
-    setDents(a) { dents.fromArray(a); state.dents = dents.toArray(); model.setDamage(dents, true); },
+    setDents(a, k = sim.damage) { sim.damage = state.damage = k; dents.fromArray(a); state.dents = dents.toArray(); model.setDamage(dents, true); },
     setUpgrades(o) { setUpgrades(sim, o); },
     /** Поштовх повітря від зустрічної фури: side +1 – кузов хитне праворуч, −1 – ліворуч; k 0…1. Лише вигляд, траєкторія не змінюється. */
     push(side, k = 1) { wind.push(side, k); },

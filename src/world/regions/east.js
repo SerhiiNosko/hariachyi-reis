@@ -42,7 +42,7 @@ export default {
     { id: 'valky', near: [-945, -2169], arms: [1, -1], len: 170, light: true, walk: true },
     { id: 'chutove', near: [-2171, -2379], arms: [1, -1], len: 150 },
     { id: 'elevator', near: [-2370, -2083], arms: [1], len: 130 },
-    { id: 'halushka', near: [-2271, -1455], arms: [1], len: 74 },                                                                      // під'їзд до закладу «Галушка-Драйв»
+    { id: 'halushka', near: [-2271, -1455], arms: [1], len: 74, lot: [[-58, -13, 22, 62], [-16, -4, 27, 37]], park: { b: 25.2, u: -54.4, step: 2.75, n: 13, cars: [1, 2, 5, 8, 9, 12] } },                                                                      // під'їзд до закладу «Галушка-Драйв»
     { id: 'kobeliaky', near: [-2280, -119], arms: [1], len: 170, to: N('Кобеляки', 'Kobeliaky', 'Kobeljaky') },
     { id: 'tsarychanka', near: [-2899, 330], arms: [1, -1], len: 150 },
     { id: 'petrykivka', near: [-1754, 649], arms: [1, -1], len: 150 },
@@ -84,9 +84,9 @@ export default {
   // місце під другий крок (docs/review/lanes_plan.md): коло перед Полтавою, 2 + 2 смуги на Сумській (вона справді чотирисмугова) і смуга повороту на Римарську. half – півширина полотна з узбіччям, flat – рівний профіль на стільки метрів в обидва боки
   reserve: [
     { id: 'kolo_poltava', near: [-2162, -1306], r: 36, flat: 48 },
-    // стели на в'їздах, праворуч за ходом: 14 × 6 м за 12–18 м від осі
-    { id: 'stela_dnipro_w', near: [-555, 1851], lat: 15, r: 9 }, { id: 'stela_dnipro_e', near: [542, 1919], lat: -15, r: 9 }, { id: 'stela_kharkiv_s', near: [2321, -984], lat: 15, r: 9 },
-    { id: 'stela_kharkiv_w', near: [59, -1696], lat: -15, r: 9 }, { id: 'stela_poltava_n', near: [-2198, -1359], lat: 15, r: 9 }, { id: 'stela_poltava_s', near: [-2051, -362], lat: -15, r: 9 }
+    // стели на в'їздах, праворуч за ходом: не ближче 12 м до осі
+    { id: 'stela_dnipro_w', near: [-555, 1851], lat: 18, r: 10 }, { id: 'stela_dnipro_e', near: [542, 1919], lat: -18, r: 10 }, { id: 'stela_kharkiv_s', near: [2321, -984], lat: 18, r: 10 },
+    { id: 'stela_kharkiv_w', near: [59, -1696], lat: -18, r: 10 }, { id: 'stela_poltava_n', near: [-2198, -1359], lat: 18, r: 10 }, { id: 'stela_poltava_s', near: [-2051, -362], lat: -18, r: 10 }
   ],
   // М-03 поза містечками й мостами – 28 м вільного коридору, розширення почнеться за 80–120 м від табличок
   wide: [{ id: 'm03_valky', from: [-89, -1696], to: [-775, -1965], half: 17 }, { id: 'm03_chutove', from: [-1126, -2362], to: [-1961, -2524], half: 17 }, { id: 'm03_kolomak', from: [-2325, -2189], to: [-2413, -1783], half: 14 }, { id: 'm03_poltava', from: [-2404, -1722], to: [-2215, -1375], half: 14 },
@@ -101,12 +101,21 @@ export default {
     { id: 'khpi_main', at: [2283.228, -1671.536], face: [1916.269, -2601.773], r: 56, mid: 20, campus: true },
     { id: 'ozerianska_church', at: [147.3, -1789.4], face: [118.1, -1687.5], r: 31 },
     { id: 'blahovishchenskyi_sobor', at: [430, -1764.7], face: [360.8, -1836.9], r: 38 },
-    { id: 'poltava_halushka', own: true, at: [-2286.8, -1397.6], face: [-2249.3, -1425], r: 29 },                    // заклад швидкого обслуговування «Галушка-Драйв», вигаданий
+    { id: 'poltava_halushka', at: [-2286.8, -1397.6], face: [-2249.3, -1425], r: 29, lit: true },                    // заклад швидкого обслуговування «Галушка-Драйв», вигаданий
     // own – споруду ставить не landmarks/<id>.js, а сам світ: вітряк із сюжету, world.setMill(stage); view – без дерев на стільки метрів дороги в обидва боки, щоб його було видно
     { id: 'mill', at: MILL, face: [-1559, -2560], r: 13, own: true, view: 330 },
     { id: 'poltava_monastery', at: [-1600, -1215], face: [-2230, -1400], r: 55 },
     { id: 'bila_altanka', at: [-1665, -1270], face: [-2230, -1420], r: 14 },
     { id: 'kytaihorod', at: [-2525, 796], face: [-2520, 714], r: 40 },
+    // стели на в'їздах: праворуч за ходом, лицем до того, хто під'їжджає (за 70 м); bare – без кільця дерев навколо, view – без дерев уздовж стількох метрів дороги, viewR – і довкола споруди
+    { id: 'kharkiv_stele', at: [2334, -997.9], face: [2374.2, -938], r: 7, bare: true, view: 75, viewR: 12 }, { id: 'kharkiv_stele', at: [59.3, -1676.6], face: [-10.2, -1693.9], r: 7, bare: true, view: 75, viewR: 12 },
+    { id: 'poltava_panel', at: [-2214, -1348.1], face: [-2241.1, -1415.1], r: 6, bare: true, view: 75, viewR: 12 }, { id: 'poltava_panel', at: [-2032.6, -355.2], face: [-2081.8, -300], r: 6, bare: true, view: 75, viewR: 12 },
+    { id: 'berestyn_stele', at: [2551.6, 180], face: [2484.1, 207.7], r: 6, bare: true, view: 75, viewR: 12 }, { id: 'berestyn_stele', at: [2754.8, -312.9], face: [2768.1, -382.8], r: 6, bare: true, view: 75, viewR: 12 },
+    { id: 'tsarychanka_stele', at: [-2736.7, 89.2], face: [-2667.9, 64.8], r: 6, bare: true, view: 75, viewR: 12 }, { id: 'tsarychanka_stele', at: [-2822.5, 587], face: [-2781.9, 644], r: 6, bare: true, view: 75, viewR: 12 },
+    { id: 'petrykivka_arch', at: [-1764, 685.9], face: [-1754.2, 645.3], r: 5, bare: true },
+    { id: 'cossack_cross', at: [1988.5, 434.5], face: [1980.3, 393.3], r: 0, bare: true, view: 110, viewR: 24 },
+    { id: 'dnipro_circus', at: [1013, 1424], face: [914, 1389], r: 37, view: 190, viewR: 44, meadow: 150 },                                                              // набережна біля мосту
+    { id: 'grain_elevator', at: [-2820, -1620], face: [-2400, -1720], r: 42, bare: true }, { id: 'grain_elevator', at: [-1460, 1820], face: [-1080, 1620], r: 42, bare: true },
     { id: 'stela_region', near: [-1277, -2462], lat: 20, r: 0, label: 'ПОЛТАВСЬКА ОБЛАСТЬ' },
     { id: 'stop_petrykivka', near: [-2300, 703], lat: 9.6, r: 0 }, { id: 'stop_petrykivka', near: [-1640, 641], lat: -9.6, r: 0 }, { id: 'stop_petrykivka', near: [-540, 1855], lat: 9.6, r: 0 }
   ],

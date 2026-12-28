@@ -77,6 +77,13 @@ export function buildRoadGeometries(roads) {
         last = row;
       }
     }
+    // майданчик біля бічної дороги: асфальт без розмітки, край і укіс – ті самі, що на закругленнях (зміщення 0 → 4,25 → 6,25 → 10)
+    for (const [u0, u1, b0, b1] of site.lot ?? []) {
+      const P = (u, b, lat, y) => { const w = site.world(u, b); return st.v(w.x, y, w.z, 0, 1, 0, lat, b, 2, 3); }, I = 3, y = site.y;
+      const ring = (d, lat, drop) => [[u0 - d, b0 - d], [u1 + d, b0 - d], [u1 + d, b1 + d], [u0 - d, b1 + d]].map(([u, b]) => P(u, b, lat, y - drop));
+      const a = ring(-I, 0, 0); st.tri(a[0], a[1], a[2]); st.tri(a[0], a[2], a[3]); let p = a;
+      for (const [d, lat] of [[0, ASPHALT], [1.2, SHOULDER], [YARD.skirt, TOE]]) { const q = ring(d, lat, Math.max(0, d) * 0.4); for (let k = 0; k < 4; k++) { const m = (k + 1) % 4; st.tri(p[k], p[m], q[k]); st.tri(q[k], p[m], q[m]); } p = q; }
+    }
     out.push(st.geometry());
   }
   return out;

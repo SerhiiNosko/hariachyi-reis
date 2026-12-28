@@ -33,7 +33,7 @@ export function createRender(canvas, quality) {
     if (post) {
       post.look.exposure.x = L.key; post.look.exposure.y = L.power; post.look.limits.set(L.lo, L.night + (L.day - L.night) * day);
       eye.setFromMatrixPosition(camera.matrixWorld); if (eye.distanceToSquared(was) > 100) post.cut(); was.copy(eye);
-      renderer.setRenderTarget(post.scene); renderer.render(scene, camera); post.render(renderer, camera, dt);
+      renderer.setRenderTarget(post.scene); renderer.render(scene, camera); post.render(renderer, camera, dt, sun && scene.userData.cascades);
     } else { renderer.toneMappingExposure = sun ? openExposure(I) : 1.07; renderer.render(scene, camera); }
     if (sun) { sun.intensity = I; scene.environmentIntensity = E; }
   }

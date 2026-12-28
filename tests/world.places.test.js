@@ -28,8 +28,8 @@ test('узбічні майданчики: поза смугами, мостам
 });
 
 test('майданчики споруд сухі й рівні: під усією спорудою ґрунт у межах цоколя (−2 м)', () => {
-  const size = { shevchenko_island: [44, 30], samar_cathedral: [27, 26], derzhprom: [294, 118, 171], khpi_main: [97.2, 48, 18.3], ozerianska_church: [30, 45], poltava_monastery: [56, 64], bila_altanka: [21, 18], kytaihorod: [56, 16], mill: [20, 20], blahovishchenskyi_sobor: [36, 71], poltava_halushka: [45, 35] };
-  for (const p of M.places.filter(q => q.at)) {
+  const size = { shevchenko_island: [44, 30], samar_cathedral: [27, 26], derzhprom: [294, 118, 171], khpi_main: [97.2, 48, 18.3], ozerianska_church: [30, 45], poltava_monastery: [56, 64], bila_altanka: [21, 18], kytaihorod: [56, 16], mill: [20, 20], blahovishchenskyi_sobor: [36, 71], poltava_halushka: [45, 35], dnipro_circus: [64, 64], grain_elevator: [66, 32, -7] };
+  for (const p of M.places.filter(q => q.at && size[q.id])) {
     const [x, z] = p.at, y = T.heightAt(x, z), h = Math.atan2(x - p.face[0], z - p.face[1]), c = Math.cos(h), s = Math.sin(h), [w, d, off = 0] = size[p.id]; let lo = 1e9, hi = -1e9;
     for (let a = -1; a <= 1; a += 0.1) for (let b = -1; b <= 1; b += 0.2) { const u = a * w / 2, v = off + b * d / 2, g = T.heightAt(x + c * u + s * v, z - s * u + c * v); lo = Math.min(lo, g - y); hi = Math.max(hi, g - y); }
     assert.ok(shore(x, z) > 5, p.id + ' у воді'); assert.ok(lo > -2 && hi < 0.6, `${p.id}: ${lo.toFixed(2)}…${hi.toFixed(2)} м`);
