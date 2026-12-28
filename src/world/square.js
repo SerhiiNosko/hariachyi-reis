@@ -7,23 +7,30 @@ import { worldMat } from './shared.js';
 
 const STEP = 4, conc = { tex: T.concrete, rough: 0.95, scale: 3 }, stone = { tex: T.concrete, rough: 0.7, scale: 2.4 }, zinc = { rough: 0.42, metal: 0.7 }, wood = { tex: T.wood, rough: 0.8, scale: 1.2 };
 
-/** Мощення площі: стовпчики від краю тротуару до межі площі, рівно на висоті бордюру; за краєм – пологий укіс, як у дворах */
+/** Мощення площі: прямокутник перед спорудою й круг, без коридору дороги, рівно на висоті бордюру; за краєм – пологий укіс, як у дворах */
 export function buildPlazaGeometry(roads, p) {
-  const pos = [], nor = [], idx = [], y = p.y + roads.paveY, K = roads.plazaSkirt, y1 = y - K * roads.plazaFall, o = {}, H = p.half;
+  const pos = [], nor = [], idx = [], y = p.y + roads.paveY, K = roads.plazaSkirt, o = {}, W = roads.walkEdge, E = 1e-6;
   const v = (u, w, yy, nu = 0, nw = 0) => { const q = p.world(u, w), l = Math.hypot(nu, 1, nw); pos.push(q.x, yy, q.z); nor.push((p.ux * nu + p.vx * nw) / l, 1 / l, (p.uz * nu + p.vz * nw) / l); return pos.length / 3 - 1; };
   const tri = (a, b, c) => { const ax = pos[3 * a], az = pos[3 * a + 2], ux = pos[3 * b] - ax, uz = pos[3 * b + 2] - az, vx = pos[3 * c] - ax, vz = pos[3 * c + 2] - az, k = uz * vx - ux * vz; if (Math.abs(k) > 1e-7) k > 0 ? idx.push(a, b, c) : idx.push(a, c, b); }, quad = (a, b, c, d) => { tri(a, b, c); tri(a, c, d); };
-  /** Укіс уздовж ламаної; n(точка) – напрям назовні */
-  const skirt = (pts, n) => { let q = null; for (const [u, w] of pts) { const [a, b] = n(u, w), m = Math.hypot(a, b) > 1.2 ? 1 : Math.hypot(a, b) || 1, r = [v(u, w, y, a / m * 0.4, b / m * 0.4), v(u + a / m * K, w + b / m * K, y1, a / m * 0.4, b / m * 0.4)]; if (q) quad(q[0], q[1], r[1], r[0]); q = r; } };
-  const edge = (side, d) => { roads.at(p.s + d, side * roads.walkEdge, o); const { u, v: w } = roads.plazaLocal(p, o.x, o.z); return [u, w]; };
-  for (const side of [1, -1]) {
-    // вісь u напрямлена проти пікетів: крайні стовпчики – точно на |u| = half
-    const pts = [], limit = sg => { let a = 0, b = sg * (H + 40); for (let q = 0; q < 40; q++) { const m = (a + b) / 2; Math.abs(edge(side, m)[0]) < H ? a = m : b = m; } return a; }, d0 = limit(-1), d1 = limit(1), n = Math.ceil((d1 - d0) / STEP); for (let i = 0; i <= n; i++) pts.push(edge(side, d0 + (d1 - d0) * i / n));
-    pts.sort((a, b) => a[0] - b[0]); pts[0][0] = -H; pts.at(-1)[0] = H; const far = (u, inner) => side > 0 ? p.back : Math.abs(u) < p.r - 1e-6 || (inner && Math.abs(u) < p.r + 1e-3) ? Math.min(p.front, -Math.sqrt(Math.max(0, p.r * p.r - u * u))) : p.front;
-    if (side < 0) for (const u of [-p.r, p.r]) { const i = pts.findIndex(q => q[0] > u), a = pts[i - 1], b = pts[i], t = (u - a[0]) / (b[0] - a[0]); pts.splice(i, 0, [u, a[1] + (b[1] - a[1]) * t]); }
-    for (let i = 0; i + 1 < pts.length; i++) { const [a, b] = [pts[i], pts[i + 1]], inner = Math.abs(a[0] + b[0]) / 2 < p.r, m = 4; for (let k = 0; k < m; k++) { const f = (q, t) => q[1] + (far(q[0], inner) - q[1]) * t; quad(v(a[0], f(a, k / m), y), v(b[0], f(b, k / m), y), v(b[0], f(b, (k + 1) / m), y), v(a[0], f(a, (k + 1) / m), y)); } }
-    const ends = [pts[0][1], pts.at(-1)[1]]; if (side > 0) skirt([[-H, ends[0]], [-H, p.back], [H, p.back], [H, ends[1]]], (u, w) => [w >= p.back - 1e-6 || u === -H || u === H ? Math.sign(u) : 0, w >= p.back - 1e-6 ? 1 : 0]);
-    else { for (const e of [0, 1]) { const sg = e ? 1 : -1; skirt([[sg * H, ends[e]], [sg * H, p.front], [sg * p.r, p.front]], (u, w) => [Math.abs(u) === H ? sg : 0, w <= p.front ? -1 : 0]); } const N = 72, a0 = Math.asin(p.front / p.r); skirt(Array.from({ length: N + 1 }, (_, i) => { const a = a0 - (Math.PI + 2 * a0) * i / N; return [Math.cos(a) * p.r, Math.sin(a) * p.r]; }), (u, w) => [u / p.r, w / p.r]); }
-  }
+  // краї коридору дороги (lat = ±W) у рамці площі: де вони перетинають рядок w
+  const edges = [1, -1].map(side => { const L = []; for (let d = -p.half - 60; d <= p.half + 60; d += 1) { roads.at(p.s + d, side * W, o); const q = roads.plazaLocal(p, o.x, o.z); L.push([q.u, q.v]); } return L; });
+  const cross = (L, w) => { for (let i = 0; i + 1 < L.length; i++) { const [a, b] = [L[i], L[i + 1]]; if ((a[1] - w) * (b[1] - w) <= 0 && a[1] !== b[1]) return a[0] + (b[0] - a[0]) * (w - a[1]) / (b[1] - a[1]); } return 1e6; };
+  const gap = w => { const a = cross(edges[0], w), b = cross(edges[1], w); return a < b ? [a, b] : [b, a]; }, width = (w, round) => (round ? Math.sqrt(Math.max(0, p.r * p.r - w * w)) : p.hw);
+  /** Мощені відрізки рядка w: [[u0, u1], …], другого може не бути */
+  const row = (w, round) => { const h = width(w, round), [a, b] = gap(w); return [[-h, Math.max(-h, Math.min(h, a))], [Math.min(h, Math.max(-h, b)), h]]; };
+  const band = (w0, w1, round) => {
+    const cuts = [w0, w1]; for (let w = w0 + STEP / 2; w < w1; w += STEP / 2) cuts.push(w); cuts.sort((a, b) => a - b);
+    // рядок точно там, де край дороги входить у межу площі: інакше кут мощення зріже
+    for (let i = 0; i + 1 < cuts.length; i++) for (const k of [0, 1]) for (const e of [-1, 1]) { const f = w => gap(w)[k] - e * width(w, round); let a = cuts[i], b = cuts[i + 1]; if (b - a < 0.01 || f(a) * f(b) >= 0) continue; const s = f(a); for (let q = 0; q < 30; q++) { const m = (a + b) / 2; f(m) * s > 0 ? a = m : b = m; } if (b - cuts[i] > 0.005 && cuts[i + 1] - b > 0.005) { cuts.splice(i + 1, 0, b); break; } }
+    for (let i = 0; i + 1 < cuts.length; i++) { const A = row(cuts[i], round), B = row(cuts[i + 1], round); for (const k of [0, 1]) { const [a0, a1] = A[k], [b0, b1] = B[k]; if (a1 - a0 < E && b1 - b0 < E) continue; const m = Math.max(1, Math.ceil(Math.max(a1 - a0, b1 - b0) / 60)), f = (q0, q1, t) => q0 + (q1 - q0) * t; for (let j = 0; j < m; j++) quad(v(f(a0, a1, j / m), cuts[i], y), v(f(a0, a1, (j + 1) / m), cuts[i], y), v(f(b0, b1, (j + 1) / m), cuts[i + 1], y), v(f(b0, b1, j / m), cuts[i + 1], y)); } }
+  };
+  band(-p.r, p.front, true); band(p.front, p.back, false);
+  // укіс: межа площі дрібним кроком, без тих місць, де її перетинає дорога
+  const far = (u, w) => { const q = p.world(u, w), r = roads.nearestRing(q.x, q.z, W + 12); return !r || r.dist >= W - 0.02; }, A0 = Math.asin(p.front / p.r), H = p.hw, C = Math.cos(A0) * p.r;
+  const skirt = (len, at) => { const m = Math.ceil(len / 0.75); let q = null; for (let i = 0; i <= m; i++) { const [u, w, a, b] = at(i / m); let k0 = 0, k1 = K; while (k0 < K && !far(u + a * k0, w + b * k0)) k0 += 0.05; while (k1 > k0 && !far(u + a * k1, w + b * k1)) k1 -= 0.05; if (k1 <= k0) { q = null; continue; } const r = [k0, k1].map(k => v(u + a * k, w + b * k, y - k * roads.plazaFall, a * 0.4, b * 0.4)); if (q) quad(q[0], q[1], r[1], r[0]); q = r; } }, mix = (a, b, t) => a + (b - a) * t;
+  skirt(2 * H, t => [mix(-H, H, t), p.back, t === 0 ? -1 : t === 1 ? 1 : 0, 1]);
+  for (const e of [-1, 1]) { skirt(p.back - p.front, t => [e * H, mix(p.front, p.back, t), e, t === 0 ? -1 : t === 1 ? 1 : 0]); skirt(H - C, t => [e * mix(C, H, t), p.front, t === 1 ? e : 0, -1]); }
+  skirt((Math.PI + 2 * A0) * p.r, t => { const a = A0 - (Math.PI + 2 * A0) * t; return [Math.cos(a) * p.r, Math.sin(a) * p.r, Math.cos(a), Math.sin(a)]; });
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx); g.computeBoundingSphere(); return g;
 }
 

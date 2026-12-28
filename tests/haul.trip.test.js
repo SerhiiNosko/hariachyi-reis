@@ -44,6 +44,6 @@ const LEGS = [['dnipro_metal', 'kharkiv_forge'], ['kharkiv_forge', 'poltava_agro
 test('автопілот проїжджає всі перегони: без зіткнень, штрафів і з’їздів, 3–10 хвилин кожен (сусідні двори – швидше)', () => {
   for (const [a, b] of LEGS) for (const seed of [1, 2]) {
     const r = drive(a, b, seed), msg = `${a} → ${b}, сід ${seed}: ${JSON.stringify(r)}`; if (process.env.SHOW) console.log(msg);
-    assert.ok(r.done, 'не доїхав: ' + msg); assert.ok(r.docked.inside, 'не в доку: ' + msg); assert.equal(r.hits, 0, msg); assert.deepEqual(r.fines, [], msg); assert.equal(r.off, 0, msg); assert.equal(r.damage, 0, msg); assert.ok(r.t > (r.km < 2 ? 60 : 180) && r.t < 600, msg);
+    assert.ok(r.done, 'не доїхав: ' + msg); assert.ok(r.docked.inside, 'не в доку: ' + msg); assert.equal(r.hits, 0, msg); assert.deepEqual(r.fines, [], msg); assert.equal(r.off, 0, msg); assert.equal(r.damage, 0, msg); assert.ok(r.t > (r.km < 2 ? 60 : 180) && r.t < (r.km > 9 ? 960 : 600), msg);
   }
 });

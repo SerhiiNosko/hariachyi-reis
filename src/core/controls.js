@@ -46,9 +46,12 @@ export function turnAhead(points, index, reach = 55, span = 16, angle = 0.5) {
   }
   return 0;
 }
-/** Година, з якої починається рейс: щоразу інша, перший – зранку. За рейс минає близько шести ігрових годин */
-export const START_HOURS = [9.5, 6, 19, 6.8, 5.6];
-export const startHour = trips => START_HOURS[trips % START_HOURS.length];
+/** Години за номером рейсу (розрахунок – docs/review/story/hours.md): початок рейсу і виїзд із партією до замовника. Поки цех робить партію, минає ніч, тож їдемо вдень:
+ * темряви щонайбільше дві хвилини, захід сонця й світанок – у п'ятому рейсі */
+export const DUSK = 18.8;   // узимку темніє рано й небо хмарне: тут годинник чекає, доки гравець доїде
+export const START_HOURS = [9.5, 7, 6.4, 7.5, 10], SHIP_HOURS = [8.5, 10, 7, 6.5, 5];
+export const startHour = trips => START_HOURS[trips % START_HOURS.length], shipHour = trips => SHIP_HOURS[trips % SHIP_HOURS.length];
+export const clockOf = h => `${Math.floor(h)}:${String(Math.round(h % 1 * 60)).padStart(2, '0')}`;
 /** Короткі поради на завантаженні */
 export const TIPS = [
   X('З 90 км/год гальмівний шлях утричі довший, ніж із 50.', 'From 90 km/h the braking distance is three times longer than from 50.', 'Aus 90 km/h ist der Bremsweg dreimal so lang wie aus 50.'),

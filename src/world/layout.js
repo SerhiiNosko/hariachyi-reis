@@ -9,7 +9,7 @@ import { HALF, createRelief, createTerrain } from './terrain.js';
 export const REGIONS = { east };
 
 /** Списки, яких у регіоні може не бути */
-const NONE = { places: [], wayside: [], villages: [], walks: [], sides: [], streams: [], hills: [], pines: [] };
+const NONE = { places: [], wayside: [], villages: [], walks: [], sides: [], streams: [], hills: [], pines: [], woods: [], zones: [], reserve: [], wide: [] };
 
 export function createLayout(id = 'east') {
   const data = REGIONS[id], map = { ...NONE, ...data }; if (!data) throw new RangeError(`Немає регіону «${id}», є: ${Object.keys(REGIONS).join(', ')}`);

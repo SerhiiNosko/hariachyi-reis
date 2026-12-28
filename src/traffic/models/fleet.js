@@ -31,7 +31,7 @@ export function createFleet({ quality, count, root }) {
     if (high) { const q = buildVehicle(kind, 'near'); if (kind === 'tractor') { S.near = [mk(mergeBody({ paint: q.paint, rest: q.rest }, false), M.whole, count, { color: true, lamp: true, dent: true }), mk(q.glass, M.glass, count, { dent: true })]; S.lit = S.near[0]; q.paint.dispose(); q.rest.dispose(); } else { S.near = [mk(q.paint, M.paint, count, { color: true, dent: true }), mk(q.rest, M.rest, count, { lamp: true, dent: true }), mk(q.glass, M.glass, count, { dent: true })]; S.lit = S.near[1]; } }
     S.far = mk(mergeBody(g, high), M.body, count, { color: true, lamp: true, dent: true }); if (!high && g.glass) S.glass = mk(g.glass, M.glass, count, { dent: true });
     if (quality.shadows) { if (kind === 'tractor') S.cast = sets.truck.cast; else S.cast = caster(kind === 'truck' ? pairShadow() : buildShadow(kind), count); } g.paint.dispose(); g.rest.dispose(); if (high) g.glass?.dispose();
-    S.wheels = wheelsFor(kind); S.beacon = kind === 'tractor';
+    S.wheels = wheelsFor(kind); S.beacon = kind === 'tractor' || kind === 'combine';
   }
   const maxW = t => count * Math.max(...VEHICLES.map(k => wheelsFor(k).filter(w => w.type === t).length));
   for (const t in WHEEL_R) { const n = maxW(t); if (!n) continue; wheels[t] = { near: high ? mk(buildWheel(t, 'near'), M.wheel, n) : null, far: mk(buildWheel(t, low ? 'lo' : 'hi'), M.wheel, n), nn: 0, fn: 0 }; }
@@ -40,7 +40,7 @@ export function createFleet({ quality, count, root }) {
   const mem = new Map(), pool = [], A = new THREE.Matrix4(), B = new THREE.Matrix4(), W = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'YXZ'), P = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1), SC = new THREE.Vector3(); let used = 0, cx = 0, cz = 0;
   const byD = (a, b) => a.d - b.d;
   function putWheels(S, e, near) {
-    for (let i = 0; i < S.wheels.length; i++) { const w = S.wheels[i], set = wheels[w.type], k = w.r / WHEEL_R[w.type]; E.set(w.m > 0 ? -e.m.spin / w.r : e.m.spin / w.r, (w.front ? e.m.steer : 0) + (w.m > 0 ? 0 : Math.PI), 0); W.compose(P.set(w.x, w.y, w.z), Q.setFromEuler(E), SC.set((w.w ?? 1) * k, k, k)); W.premultiply(e.base); if (near) set.near.setMatrixAt(set.nn++, W); else set.far.setMatrixAt(set.fn++, W); }
+    for (let i = 0; i < S.wheels.length; i++) { const w = S.wheels[i], set = wheels[w.type], k = w.r / WHEEL_R[w.type]; E.set(w.m > 0 ? -e.m.spin / w.r : e.m.spin / w.r, e.m.steer * (w.steer ?? (w.front ? 1 : 0)) + (w.m > 0 ? 0 : Math.PI), 0); W.compose(P.set(w.x, w.y, w.z), Q.setFromEuler(E), SC.set((w.w ?? 1) * k, k, k)); W.premultiply(e.base); if (near) set.near.setMatrixAt(set.nn++, W); else set.far.setMatrixAt(set.fn++, W); }
   }
   /** Вм'ятини примірника k. Цілі машини нічого не коштують: масиви чіпаємо, лише поки є хоч одна бита */
   function putDents(im, k, dents) { const g = im.geometry.attributes; if (!g.dA || !dents?.length) return; pack(dents[0], g.dA.array, k * 4); pack(dents[1], g.dB.array, k * 4); im.userData.dented = im.userData.touch = true; }

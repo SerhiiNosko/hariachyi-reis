@@ -3,7 +3,7 @@ const P = {}, A = {}, T = {}, C = {};
 /** b, tb – прямокутники тягача й напівпричепа { x, z, heading, hw, hl, speed }; пише в pl, повертає s тягача (або причепа, якщо тягач уже у дворі) чи null */
 export function readPlayer(net, b, tb, pl) {
   (pl.parts ??= [])[0] = b; pl.parts[1] = tb;
-  const at = net.project(b.x, b.z, P); pl.on = !!at && Math.abs(at.lat) < 9; pl.gateS = at && Math.abs(at.lat) > 8 && Math.abs(b.speed) < 0.6 ? at.s : null;
+  const at = net.project(b.x, b.z, P); pl.on = !!at && Math.abs(at.lat) < 9; pl.gateS = at && Math.abs(at.lat) > 7 && Math.abs(b.speed) < 0.6 ? at.s : null;
   if (!pl.on) {   // тягач уже у дворі, а причіп ще перетинає дорогу: дорогу перекрито
     let near = 5.5, s = null, side = 1; for (const q of [-1, -0.5, 0, 0.5, 1]) { const c = net.project(tb.x + Math.sin(tb.heading) * tb.hl * q, tb.z + Math.cos(tb.heading) * tb.hl * q, C); if (c && Math.abs(c.lat) < near) { near = Math.abs(c.lat); s = c.s; } if (c && Math.abs(c.lat) > 5.5) side = Math.sign(c.lat); }
     if (s === null) return at?.s ?? null; Object.assign(pl, { on: true, gateS: null, s, lat: side * 9, tail: side * 9, cross: true, dir: 1, v: 0, front: 3, rear: 3, hw: 7 }); return s;

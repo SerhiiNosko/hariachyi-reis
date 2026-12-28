@@ -8,7 +8,7 @@ import { rgb } from '../src/traffic/models/soup.js';
 const LEVELS = ['near', 'hi', 'lo'], built = new Map(), get = (k, d) => built.get(k + d) ?? built.set(k + d, buildVehicle(k, d)).get(k + d), parts = g => ['paint', 'rest', 'glass'].map(p => g[p]).filter(Boolean), wheelTris = (k, d) => wheelsFor(k).reduce((s, w) => s + buildWheel(w.type, d).index.count / 3, 0);
 const each = (g, fn) => { for (const p of parts(g)) { const a = p.attributes.position.array; for (let i = 0; i < a.length; i += 3) fn(a[i], a[i + 1], a[i + 2]); } };
 
-test('набір моделей той самий, що й типів у грі', () => { assert.deepEqual(VEHICLES, ['car', 'car2', 'van', 'bus', 'truck', 'tractor']); });
+test('набір моделей той самий, що й типів у грі', () => { assert.deepEqual(VEHICLES, ['car', 'car2', 'van', 'bus', 'truck', 'tractor', 'combine', 'old']); });
 
 test('габарити моделей відповідають SIZE, від яких залежать зіткнення', () => {
   for (const k of VEHICLES) for (const d of LEVELS) {
@@ -64,8 +64,8 @@ test('грані не вивернуті: обхід вершин збігаєт
   for (const k of VEHICLES) for (const d of LEVELS) for (const g of parts(get(k, d))) assert.ok(bad(g) < 0.012, `${k} ${d}: ${bad(g).toFixed(3)} м²`); for (const t in WHEEL_R) for (const d of LEVELS) assert.ok(bad(buildWheel(t, d)) < 0.002, `колесо ${t} ${d}`);
 });
 
-test('трактор: маячок лише в нього, угорі й бурштиновий; трикутник тихохідного транспорту на кормі; задні колеса більші за передні', () => {
-  for (const k of VEHICLES) for (const d of LEVELS) { const g = get(k, d).rest, l = g.attributes.lamp.array, p = g.attributes.position.array, c = g.attributes.color.array; let n = 0; for (let i = 0; i < l.length; i++) if (l[i] === 7) { n++; assert.ok(p[i * 3 + 1] > 2.8, `${k} ${d}: маячок занизько`); assert.ok(c[i * 4] > 3 * c[i * 4 + 1] && c[i * 4 + 1] > 3 * c[i * 4 + 2], `${k} ${d}: маячок не бурштиновий`); } assert.equal(n > 0, k === 'tractor', `${k} ${d}: маячок`); }
+test('трактор: маячок лише в нього й комбайна, угорі й бурштиновий; трикутник тихохідного транспорту на кормі; задні колеса більші за передні', () => {
+  for (const k of VEHICLES) for (const d of LEVELS) { const g = get(k, d).rest, l = g.attributes.lamp.array, p = g.attributes.position.array, c = g.attributes.color.array; let n = 0; for (let i = 0; i < l.length; i++) if (l[i] === 7) { n++; assert.ok(p[i * 3 + 1] > 2.8, `${k} ${d}: маячок занизько`); assert.ok(c[i * 4] > 3 * c[i * 4 + 1] && c[i * 4 + 1] > 3 * c[i * 4 + 2], `${k} ${d}: маячок не бурштиновий`); } assert.equal(n > 0, k === 'tractor' || k === 'combine', `${k} ${d}: маячок`); }
   const signal = rgb(0xe8490f), half = SIZE.tractor[0] / 2; for (const d of LEVELS) { const g = get('tractor', d).rest, p = g.attributes.position.array, c = g.attributes.color.array; let n = 0; for (let i = 0; i < p.length / 3; i++) if ([0, 1, 2].every(q => Math.abs(c[i * 4 + q] - signal[q]) < 1e-5)) { n++; assert.ok(p[i * 3 + 2] > half - 0.12, `${d}: трикутник не на кормі`); } assert.ok(n >= 3, `${d}: немає трикутника`); }
   const W = wheelsFor('tractor'); assert.ok(W.find(w => w.type === 'farm' && !w.front).r > 1.5 * W.find(w => w.front).r);
 });

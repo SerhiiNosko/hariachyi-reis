@@ -6,12 +6,12 @@ import { createColliders } from '../src/world/colliders.js';
 
 const R = createRoads(hills), T = createTerrain(R), { ring, sites } = R, { shore, level: WATER } = R.rivers;
 
-test('кільце: радіуси ≥ 60 м, підйоми ≤ 5 %, перегони 4,5–6 км', () => {
+test('кільце: радіуси ≥ 100 м, у центрі Харкова ≥ 45 м під знаком 30, підйоми ≤ 5 %, перегони 5–10 км', () => {
   for (let i = 0; i < ring.n; i++) {
-    assert.ok(Math.abs(ring.k[i]) <= 1 / 60, `радіус на ${i}`);
+    const s = i * ring.ds, r = 1 / Math.max(1e-6, Math.abs(ring.k[i])); assert.ok(r >= (R.limitAt(s) <= 30 ? 45 : r < 100 && R.limitAt(s) <= 50 ? 70 : 100), `радіус ${r.toFixed(0)} на пікеті ${s.toFixed(0)}, межа ${R.limitAt(s)}`);
     assert.ok(Math.abs(ring.y[(i + 1) % ring.n] - ring.y[i]) / ring.ds <= 0.05, `ухил на ${i}`);
   }
-  const main = sites.filter(s => s.main); assert.equal(main.length, 3); main.forEach((s, i) => { const d = (main[(i + 1) % main.length].s - s.s + R.L) % R.L; assert.ok(d > 4500 && d < 6000, `${s.id}: ${d}`); });
+  const main = sites.filter(s => s.main); assert.equal(main.length, 3); main.forEach((s, i) => { const d = (main[(i + 1) % main.length].s - s.s + R.L) % R.L; assert.ok(d > 5000 && d < 10000, `${s.id}: ${d}`); });
 });
 
 test('маршрут між кожною парою сайтів: крок ≤ 10 м, без розривів і зламів, права смуга, від дока до дока', () => {
@@ -42,7 +42,7 @@ test('nearestRoad: знак зміщення, межа швидкості, ск�
   for (let s = 0; s < R.L; s += 37) for (const lat of [-3, 1.9, 5]) {
     R.at(s, lat, o); const q = R.nearestRoad(o.x, o.z);
     if (/^(spur|side)/.test(q.roadId)) continue;
-    assert.ok(Math.abs(q.lateral - lat) < 0.15, `s=${s} lat=${lat} → ${q.lateral}`); assert.ok([50, 70, 90].includes(q.limitKmh));
+    assert.ok(Math.abs(q.lateral - lat) < 0.15, `s=${s} lat=${lat} → ${q.lateral}`); assert.ok([30, 50, 70, 90].includes(q.limitKmh));
   }
   for (const [x, z] of [[0, 0], [2500, 2500], [-9000, 40]]) { const q = R.nearestRoad(x, z); assert.ok(Number.isFinite(q.dist) && Number.isFinite(q.heading)); }
 });
@@ -80,9 +80,9 @@ test('карта – дані: ще один сайт додається ряд�
 
 test('network: at ↔ project, межі, регулювання, заборона обгону', () => {
   const { network: W } = R, o = {}, p = {};
-  assert.ok(W.length > 13500 && W.length < 17000);
+  assert.ok(W.length > 20000 && W.length < 21500);
   for (let s = 3; s < W.length; s += 53) for (const lat of [-1.875, 0, 1.875]) {
-    W.at(s, o); assert.ok([50, 70, 90].includes(o.limitKmh) && typeof o.village === 'boolean' && Number.isFinite(o.k) && Number.isFinite(o.y));
+    W.at(s, o); assert.ok([30, 50, 70, 90].includes(o.limitKmh) && typeof o.village === 'boolean' && Number.isFinite(o.k) && Number.isFinite(o.y));
     const x = o.x + Math.cos(o.heading) * lat, z = o.z - Math.sin(o.heading) * lat; assert.ok(W.project(x, z, p)); assert.ok(Math.abs(R.wrapD(p.s, s)) < 0.3 && Math.abs(p.lat - lat) < 0.05);
   }
   assert.equal(W.project(0, 0), null);
@@ -106,6 +106,17 @@ test('зупинки автобусів: є в мережі, стоять на �
 });
 
 test('мережа для руху: міста, села й мости ті самі, що на карті', () => {
-  const { towns, bridges } = R.network; assert.equal(towns.filter(t => !t.village).length, R.sites.filter(s => s.main).length); assert.equal(towns.filter(t => t.village).length, R.map.villages.length);
+  const { towns, bridges } = R.network; assert.equal(towns.filter(t => !t.village).length, R.sites.filter(s => s.main).length + R.zones.filter(z => z.centre).length); assert.equal(towns.filter(t => t.village).length, R.map.villages.length);
   for (const t of towns) { assert.equal(R.network.at(t.s, {}).village, true); assert.ok(t.half > 50); } assert.equal(bridges.length, R.bridges.length); for (const b of bridges) assert.ok(R.bridgeAt(b.s));
+});
+
+test('коридор під 2 + 2 смуги: на М-03 поза містечками й мостами ± 14 м від осі (на прямих ± 17) без посадок, стовпів, щитів і придорожніх споруд', async () => {
+  const { plantTrees } = await import('../src/world/plants.js'), { createColliders } = await import('../src/world/colliders.js'), { Props } = await import('../src/world/props.js'), { buildRoadside } = await import('../src/world/roadside.js'), { furnishVerge } = await import('../src/world/verge.js'), { landUse } = await import('../src/world/land.js');
+  const land = landUse(R), nop = new Proxy({}, { get: () => () => nop }), face = new Proxy({}, { get: () => () => ({ a: 1 }) }), C = createColliders(), all = [], add = C.add; C.add = (x, z, ...r) => { all.push([x, z, r[3]]); return add.call(C, x, z, ...r); };
+  const ctx = { roads: R, terrain: T, land, colliders: C, props: new Props(), decals: nop, wires: nop, city: nop, signs: { add() {} }, atlas: { face }, lamps: [], pools: [], heads: [], smoke: [], fires: [] }; buildRoadside(ctx); furnishVerge(ctx, []);
+  const W = R.wide.filter(q => q.id.startsWith('m03')), lane = (x, z) => { const q = R.nearestRing(x, z, 40); const w = q && W.find(w => Math.abs(R.wrapD(q.s, w.s)) < w.len); return w ? { ...q, half: w.half } : null; }, { n, d } = plantTrees(R, T, land, 40000, () => false, []);
+  let len = 0; for (const w of W) { len += 2 * w.len; for (let s = w.s - w.len; s < w.s + w.len; s += 4) { assert.ok(Math.abs(R.at(s, 0, {}).k) < 1 / 480, `R ${(1 / Math.abs(R.at(s, 0, {}).k)).toFixed(0)} на ${s.toFixed(0)}`); assert.ok(!R.bridgeAt(s)); } } assert.ok(len > 2300, `${len.toFixed(0)} м`);
+  for (let i = 0; i < n; i++) { const q = lane(d[i * 8], d[i * 8 + 2]); if (q) assert.ok(q.dist > q.half, `дерево: s ${q.s.toFixed(0)}, ${q.lat.toFixed(1)} м`); }
+  for (const [x, z] of all) { const q = lane(x, z); if (q && q.dist > 7.6) assert.ok(q.dist > q.half, `перешкода: s ${q.s.toFixed(0)}, ${q.lat.toFixed(1)} м`); }
+  for (const w of R.wayside) assert.ok(!W.some(q => Math.abs(R.wrapD(q.s, w.s)) < q.len) || Math.abs(w.lat) > 17, `${w.id}: s ${w.s.toFixed(0)}`);
 });

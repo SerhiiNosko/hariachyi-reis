@@ -5,7 +5,7 @@ import { ROAD, STOPS, HOOKS, DAILY, REJECTED, STORY, DRAWING, TOUR } from './scr
 import { ORDERS } from '../core/orders.js';
 import { missing } from '../core/knowledge.js';
 
-export const GAP = 75, MAX_STAGE = 5, HILL = { x: 404, z: -1647 };   // с між репліками; станів вітряка; пагорб на М-03 (пікет 6985, 92 м ліворуч)
+export const GAP = 75, MAX_STAGE = 5, HILL = { x: -1546, z: -2469 };   // с між репліками; станів вітряка; пагорб на М-03 (пікет 12669, 87 м ліворуч)
 export const newStory = () => ({ seen: [], bag: [], last: null, day: null, no: 0, rides: 0, road: {} });
 /** Стан сюжету в збереженні: старе збереження його не має. Об'єкт завжди той самий: рація тримає на нього посилання й пише прямо в збереження */
 export const storyOf = save => { const s = (save.story ??= {}); for (const [k, v] of Object.entries(newStory())) s[k] ??= v; return s; };

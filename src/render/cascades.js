@@ -31,8 +31,11 @@ const FAR = [26, 92, 330], EVERY = [1, 1, 4], DEPTH = 460;
 export function createCascades(size) {
   const ax = new THREE.Vector3(), ay = new THREE.Vector3(), az = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), f = new THREE.Vector3(), c = new THREE.Vector3(), o = new THREE.Vector3(), eye = new THREE.Vector3(), last = new THREE.Vector3(1e9, 0, 0), look = new THREE.Vector3();
   let scene = null, rig = null, n = 0;
+  /** Світ у сцені замінили (переїзд між регіонами): старе сонце тримало б його геометрію, тож допоміжні світла й карти тіней прибираємо */
+  function drop(s, old) { old.lights.forEach((l, i) => { if (i) s.remove(l, l.target); l.shadow.dispose(); }); delete s.userData.cascades; }
   function attach(s) {
-    if (s === scene) return rig; scene = s; rig = s.userData.cascades ?? null; if (rig) return rig;
+    if (s === scene && rig && rig.sun.parent?.parent === s) return rig; scene = s; rig = s.userData.cascades ?? null;
+    if (rig) { if (rig.sun.parent?.parent === s) return rig; drop(s, rig); rig = null; }
     const sun = findSun(s); if (!sun) return null;
     const lights = [sun]; for (let i = 1; i < 3; i++) { const l = new THREE.DirectionalLight(0xffffff, 0); l.name = 'каскад ' + i; l.castShadow = true; s.add(l, l.target); lights.push(l); }
     lights.forEach(l => { l.shadow.mapSize.set(size, size); l.shadow.autoUpdate = false; l.shadow.needsUpdate = true; }); n = 0; last.set(1e9, 0, 0);

@@ -28,11 +28,11 @@ function heap(b, x, y, z, R, H, col, seed) {
 export function furnishVerge(ctx, taken, low = false) {
   const { roads, terrain, colliders, signs, atlas, props } = ctx, { L } = roads, boards = [], heaps = [], F = atlas.face;
   // щити: двобічні, поперек дороги, з лівого й правого боку навпереміну; ліворуч – за лінією стовпів зв'язку (12,2 м)
-  const latOf = side => (side > 0 ? 13.6 : 17), W = 6, H = 3, gap = low ? BOARD_GAP * 2 : BOARD_GAP;
+  const latAt = (side, s) => (side > 0 ? 13.6 : 17) + roads.widen(s), W = 6, H = 3, gap = low ? BOARD_GAP * 2 : BOARD_GAP;
   for (let s = 240, side = 1; s < L - 240; s += 20) {
     if (boards.length && Math.min(s - boards.at(-1).s, L - s + boards[0].s) < gap) continue;
-    let p = freeAt(ctx, taken, s, side, latOf(side), 6, 4); if (!p) { side = -side; p = freeAt(ctx, taken, s, side, latOf(side), 6, 4); } if (!p) continue;
-    const LAT = latOf(side), n = boards.length, c = Math.cos(p.h), q = Math.sin(p.h), y0 = Math.min(...[-2, 0, 2].map(u => terrain.heightAt(p.x + c * u, p.z - q * u))), y = Math.max(y0, p.y - 1.2), b = props.at(p.x, p.z);
+    let p = freeAt(ctx, taken, s, side, latAt(side, s), 6, 4); if (!p) { side = -side; p = freeAt(ctx, taken, s, side, latAt(side, s), 6, 4); } if (!p) continue;
+    const LAT = latAt(side, s), n = boards.length, c = Math.cos(p.h), q = Math.sin(p.h), y0 = Math.min(...[-2, 0, 2].map(u => terrain.heightAt(p.x + c * u, p.z - q * u))), y = Math.max(y0, p.y - 1.2), b = props.at(p.x, p.z);
     b.push(p.x, y, p.z, p.h); for (const u of [-1.9, 1.9]) b.box(u, -0.8, 0, 0.2, 3.3, 0.24, '#8b9093', zinc); b.box(0, 2.35, 0, W + 0.16, H + 0.16, 0.12, '#5d6366', { ...zinc, skip: '' }).pop();
     for (const e of [1, -1]) signs.add(F.billboard(boardFace(n, e > 0 ? 1 : -1)), p.x + q * e * 0.04, y + 2.43 + H / 2, p.z + c * e * 0.04, e > 0 ? p.h : p.h + Math.PI, W, H);
     colliders.add(p.x, p.z, 2.1, 0.2, p.h, 'barrier'); boards.push({ s, side, lat: LAT, half: W / 2 }); taken.push({ x: p.x, z: p.z, r: 4 });
@@ -41,7 +41,7 @@ export function furnishVerge(ctx, taken, low = false) {
   }
   // купи щебеню й піску, наготовані дорожниками
   if (!low) for (let s = 700, side = -1; s < L - 200; s += 25) {
-    if (heaps.length && s - heaps.at(-1).s < 1500) continue; const p = freeAt(ctx, taken, s, side, 11.4, 6, 4); if (!p || boards.some(t => Math.abs(roads.wrapD(t.s, s)) < 120)) continue;
+    if (heaps.length && s - heaps.at(-1).s < 1500) continue; const p = freeAt(ctx, taken, s, side, 11.4 + roads.widen(s), 6, 4); if (!p || boards.some(t => Math.abs(roads.wrapD(t.s, s)) < 120)) continue;
     const k = heaps.length, b = props.at(p.x, p.z), list = [[-2.9, [0.37, 0.36, 0.335], 2.2, 1.35], [2.4, k % 2 ? [0.40, 0.32, 0.20] : [0.31, 0.305, 0.29], 1.9, 1.05]];
     for (const [d, col, R, Hh] of list) { const o = roads.at(s + d, side * 11.4, {}); heap(b, o.x, Math.min(terrain.heightAt(o.x, o.z), terrain.heightAt(o.x + 1, o.z), terrain.heightAt(o.x - 1, o.z)) - 0.05, o.z, R, Hh, col, 40 + k * 7 + d | 0); colliders.add(o.x, o.z, R * 0.72, R * 0.72, o.h, 'barrier'); }
     heaps.push({ s, side, lat: 11.4, half: 5 }); taken.push({ x: p.x, z: p.z, r: 6 }); side = -side;

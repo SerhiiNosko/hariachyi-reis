@@ -25,3 +25,14 @@ test('каскади: усе видиме до 300 м потрапляє в як
 test('каскади: у цеху своє світло – туди не втручаємося', () => {
   const s = new THREE.Scene(), l = new THREE.DirectionalLight(); l.castShadow = true; s.add(l); assert.equal(findSun(s), null); assert.equal(createCascades(1024).fit(s, new THREE.PerspectiveCamera()), false); assert.equal(s.children.length, 1);
 });
+test('каскади: світ у сцені замінили – друге сонце підхоплене, зайвих світел немає, старі карти звільнено', () => {
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 6000), c = createCascades(1024), count = () => { let n = 0; scene.traverse(o => { n += o.isDirectionalLight ? 1 : 0; }); return n; };
+  const world = x => { const g = new THREE.Group(), sun = new THREE.DirectionalLight(); g.name = 'world'; g.add(sun, sun.target); sun.castShadow = true; sun.position.set(x, 260, 40); scene.add(g); return { g, sun }; };
+  const a = world(120); assert.ok(c.fit(scene, cam)); const first = scene.userData.cascades, size = scene.children.length, freed = []; assert.equal(first.sun, a.sun); assert.equal(count(), 3);
+  assert.ok(c.fit(scene, cam)); assert.equal(scene.userData.cascades, first, 'на звичайному кадрі нічого не перебудовується');
+  first.lights.forEach((l, i) => { l.shadow.map = { dispose: () => freed.push(i) }; });
+  scene.remove(a.g); const b = world(-120); assert.ok(c.fit(scene, cam)); const second = scene.userData.cascades;
+  assert.equal(second.sun, b.sun); assert.equal(count(), 3); assert.equal(scene.children.length, size); assert.deepEqual(freed, [0, 1, 2]); assert.ok(!second.lights.some(l => first.lights.includes(l)));
+  assert.ok(second.lights[1].position.x < second.lights[1].target.position.x, 'допоміжні карти дивляться від нового сонця');
+  scene.remove(b.g); assert.equal(c.fit(scene, cam), false); assert.equal(count(), 0); const d = world(60); assert.ok(c.fit(scene, cam), 'світ з’явився не одразу'); assert.equal(scene.userData.cascades.sun, d.sun); assert.equal(count(), 3);
+});

@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { buildProp } from './landmarks/roadside.js';
 import { mark, since } from './knock.js';
+import { lin } from './build.js';
+import { buildFence, FENCE } from './fence.js';
 import { CROP } from './fields.js';
 import { hash2 } from './noise.js';
 import { T } from './surfaces.js';
@@ -12,7 +14,7 @@ const turn = (h, x, y, z) => { const c = Math.cos(h), s = Math.sin(h); return [c
 const RANGE = { low: [40, 320], medium: [85, 620], high: [170, 1100] }, SCALE = { stela_region: 3, stork_pole: 1.6, haystack: 1.3, barrier_4m: 0.7, km_post: 0.6 };
 
 /** Розставити реквізит: повертає списки матриць за видом; доповнює знаки, перешкоди, ліхтарі й зайняті місця */
-export function placeWayside({ roads, terrain, land, colliders, signs, atlas, props, lamps, rails, kms, knock }, taken, garden = []) {
+export function placeWayside({ roads, terrain, land, colliders, signs, atlas, props, lamps, rails, kms, fences = [], knock }, taken, garden = []) {
   const { shore } = roads.rivers, { field } = roads.fields;
   const at = new Map(), o = {}, F = atlas.face, put = (id, m) => (at.get(id) ?? at.set(id, []).get(id)).push(m), conc = { tex: T.concrete, rough: 0.95, scale: 3 }, zinc = { tex: 0, rough: 0.42, metal: 0.75 };
   const open = (x, z, r) => { if (shore(x, z) < r + 5 || land.held(x, z, r + 4)) return false; for (const t of taken) if ((t.x - x) ** 2 + (t.z - z) ** 2 < (t.r + r) ** 2) return false; for (const f of roads.branches) { const { u, b } = roads.local(f, x, z); if (b > -5 && b < f.len + (f.yard ? 85 : 5) && Math.abs(u) < (f.yard && b > f.len - 6 ? 75 : 14)) return false; } return true; };
@@ -33,12 +35,13 @@ export function placeWayside({ roads, terrain, land, colliders, signs, atlas, pr
     w.x = x; w.y = y; w.z = z; put(w.id, turn(h, x, y, z));
   }
   for (const k of kms) put('km_post', turn(k.h, k.x, k.y, k.z));
+  for (const q of fences) { const m = turn(q.h, q.x, q.y, q.z); m[0] *= q.k; m[2] *= q.k; m.tint = lin(FENCE[q.tint]); put('fence', m); }
   // секція відбійника між двома точками: вісь X – уздовж хорди, стояки лишаються прямовисними
   for (const r of rails) { const [ax, ay, az, bx, by, bz] = r.side > 0 ? [r.ax, r.ay, r.az, r.bx, r.by, r.bz] : [r.bx, r.by, r.bz, r.ax, r.ay, r.az], dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz); put('barrier_4m', [dx / 4, (by - ay) / 4, dz / 4, 0, 0, 1, 0, 0, -dz / l, 0, dx / l, 0, (ax + bx) / 2, (ay + by) / 2, (az + bz) / 2, 1]); }
   // копиці на стерні обабіч дороги
   const f = {}; for (let s = 20, k = 0; s < roads.L; s += 23, k++) for (const side of [1, -1]) {
     if (hash2(k, side, 91) > 0.62) continue; roads.at(s, side * (19 + 120 * hash2(k, side, 92) ** 1.5), o); const { x, z } = o; field(x, z, f);
-    if (f.type !== CROP.stubble || f.edge < 9 || land.settled(x, z) > 0.2 || land.pine(x, z) > 0.1 || land.wood(x, z, 0) > 0.2 || land.onHill(x, z) || roads.nearestRing(x, z, 60)?.dist < 17 || !open(x, z, 2.5)) continue;
+    if (f.type !== CROP.stubble || f.edge < 9 || land.settled(x, z) > 0.2 || land.forest(x, z) > 0.1 || land.wood(x, z, 0) > 0.2 || land.onHill(x, z) || roads.nearestRing(x, z, 60)?.dist < 17 || !open(x, z, 2.5)) continue;
     const h = hash2(k, side, 93) * 6.283; taken.push({ x, z, r: 2.5 }); colliders.add(x, z, 1.6, 0.7, h, 'barrier'); put('haystack', turn(h, x, low(x, z, 1) - 0.04, z));
   }
   // дерева навколо споруд: кільце за майданчиком, з боку фасаду – просвіт
@@ -53,16 +56,16 @@ export function placeWayside({ roads, terrain, land, colliders, signs, atlas, pr
 export function createWayside({ at, material, root, quality }) {
   const kinds = [], count = {}, [D0, D1] = RANGE[quality.id] ?? RANGE.medium;
   for (const [id, list] of at) {
-    const k = SCALE[id] ?? 1, src = new Float32Array(list.flat()), n = list.length, mesh = d => { const m = new THREE.InstancedMesh(buildProp(id, d, 1), material, n); m.count = 0; m.frustumCulled = false; m.matrixAutoUpdate = false; m.receiveShadow = true; m.castShadow = d === 'hi'; m.name = id + ':' + d; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); root.add(m); return m; };
-    kinds.push({ id, src, n, hi: mesh('hi'), lo: mesh('lo'), d0: (D0 * k) ** 2, d1: (D1 * k) ** 2 }); count[id] = n;
+    const tint = list[0].tint ? new Float32Array(list.flatMap(m => m.tint)) : null, k = SCALE[id] ?? 1, src = new Float32Array(list.flat()), n = list.length, mesh = d => { const m = new THREE.InstancedMesh(id === 'fence' ? buildFence(d) : buildProp(id, d, 1), material, n); m.count = 0; m.frustumCulled = false; m.matrixAutoUpdate = false; m.receiveShadow = true; m.castShadow = d === 'hi'; m.name = id + ':' + d; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); if (tint) (m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3)).setUsage(THREE.DynamicDrawUsage); root.add(m); return m; };
+    kinds.push({ id, src, n, tint, hi: mesh('hi'), lo: mesh('lo'), d0: (D0 * k) ** 2, d1: (D1 * k) ** 2 }); count[id] = n;
   }
   let fx = 1e9, fz = 1e9;
   return { count, /** Замінити матрицю екземпляра (упав чи знову стоїть) */ set(id, i, m) { const k = kinds.find(q => q.id === id); if (k) { k.src.set(m, i * 16); fx = 1e9; } }, get(id, i) { return kinds.find(q => q.id === id)?.src.slice(i * 16, i * 16 + 16); }, update(f) {
     if ((f.x - fx) ** 2 + (f.z - fz) ** 2 < 64) return; fx = f.x; fz = f.z;
     for (let q = 0; q < kinds.length; q++) {
-      const k = kinds[q], A = k.hi.instanceMatrix.array, B = k.lo.instanceMatrix.array, S = k.src; let a = 0, b = 0;
-      for (let i = 0; i < k.n; i++) { const p = i * 16, d = (S[p + 12] - fx) ** 2 + (S[p + 14] - fz) ** 2; if (d > k.d1) continue; if (d < k.d0) { for (let j = 0; j < 16; j++) A[a * 16 + j] = S[p + j]; a++; } else { for (let j = 0; j < 16; j++) B[b * 16 + j] = S[p + j]; b++; } }
-      k.hi.count = a; k.lo.count = b; k.hi.visible = a > 0; k.lo.visible = b > 0; k.hi.instanceMatrix.needsUpdate = k.lo.instanceMatrix.needsUpdate = true;
+      const k = kinds[q], A = k.hi.instanceMatrix.array, B = k.lo.instanceMatrix.array, S = k.src, C = k.tint; let a = 0, b = 0;
+      for (let i = 0; i < k.n; i++) { const p = i * 16, d = (S[p + 12] - fx) ** 2 + (S[p + 14] - fz) ** 2; if (d > k.d1) continue; if (C) { const t = (d < k.d0 ? k.hi : k.lo).instanceColor.array, e = 3 * (d < k.d0 ? a : b); for (let j = 0; j < 3; j++) t[e + j] = C[i * 3 + j]; } if (d < k.d0) { for (let j = 0; j < 16; j++) A[a * 16 + j] = S[p + j]; a++; } else { for (let j = 0; j < 16; j++) B[b * 16 + j] = S[p + j]; b++; } }
+      k.hi.count = a; k.lo.count = b; k.hi.visible = a > 0; k.lo.visible = b > 0; k.hi.instanceMatrix.needsUpdate = k.lo.instanceMatrix.needsUpdate = true; if (C) k.hi.instanceColor.needsUpdate = k.lo.instanceColor.needsUpdate = true;
     }
   } };
 }

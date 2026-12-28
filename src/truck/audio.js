@@ -3,35 +3,36 @@
 import { rng } from './model/kit.js';
 
 const CYL = [1, 0.93, 1.05, 0.96, 1.07, 0.94];
-/** Цикл шестициліндрового дизеля за заданих обертів: 60 спалахів, кінець стикується з початком. growl – бас вихлопу, clatter – дзенькіт форсунок. */
+/** Цикл шестициліндрового дизеля за заданих обертів: 132 спалахи (понад дві секунди за 1200 об/хв, щоб візерунок не повторювався щосекунди), кінець стикується з початком. growl – бас вихлопу, clatter – дзенькіт форсунок. */
 function engineLoop(ctx, rpm, growl, clatter, seed) {
-  const sr = ctx.sampleRate, fire = 60 / rpm / 3, n = Math.round(60 * fire * sr), buf = ctx.createBuffer(1, n, sr), d = buf.getChannelData(0), r = rng(seed), len = Math.round(sr * 0.09); let lp = 0;
-  for (let i = 0; i < 60; i++) {
-    const at = Math.round((i * fire + (r() - 0.5) * fire * 0.035) * sr), a = CYL[i % 6] * (0.93 + r() * 0.14), f = 74 + 10 * r();
+  const N = 132, sr = ctx.sampleRate, fire = 60 / rpm / 3, n = Math.round(N * fire * sr), buf = ctx.createBuffer(1, n, sr), d = buf.getChannelData(0), r = rng(seed), len = Math.round(sr * 0.09); let lp = 0;
+  const fade = (tau, f = 0) => Float32Array.from({ length: len }, (_, k) => Math.exp(-k / sr / tau) * (f ? Math.sin(6.283 * f * k / sr) : 1)), A = fade(0.018), B = fade(0.014), C = fade(0.010), D = fade(0.012), X = fade(0.0022), Y = fade(0.0026, 1780), Z = fade(0.0016, 2950);   // згасання – наперед: довша петля готується не довше за коротку
+  for (let i = 0; i < N; i++) {
+    const at = Math.round((i * fire + (r() - 0.5) * fire * 0.035) * sr), a = CYL[i % 6] * (0.95 + r() * 0.10), w0 = 6.283 * (75 + 7 * r()) / sr;
     for (let k = 0; k < len; k++) {
-      const t = k / sr, w = r() * 2 - 1; lp += (w - lp) * 0.45;
-      d[(((at + k) % n) + n) % n] += a * (growl * (Math.sin(6.283 * f * t) * Math.exp(-t / 0.018) + 0.55 * Math.sin(6.283 * f * 2.03 * t + 0.4) * Math.exp(-t / 0.011) + 0.28 * Math.sin(6.283 * f * 3.9 * t) * Math.exp(-t / 0.007) + 0.22 * lp * Math.exp(-t / 0.012))
-        + clatter * ((w - lp) * 0.5 * Math.exp(-t / 0.0022) + 0.3 * Math.sin(6.283 * 1780 * t) * Math.exp(-t / 0.0026) + 0.2 * Math.sin(6.283 * 2950 * t) * Math.exp(-t / 0.0016)));
+      const w = r() * 2 - 1, p = w0 * k; lp += (w - lp) * 0.45;
+      // основний тон тихіший за другий і третій: тепло лежить на 100–300 Гц, де його відтворюють і малі динаміки, а гулу нижче за 100 Гц мало
+      d[(((at + k) % n) + n) % n] += a * (growl * (0.22 * Math.sin(p) * A[k] + 0.85 * Math.sin(p * 2.03 + 0.4) * B[k] + 0.50 * Math.sin(p * 3.9) * C[k] + 0.22 * lp * D[k]) + clatter * ((w - lp) * 0.5 * X[k] + 0.3 * Y[k] + 0.2 * Z[k]));
     }
   }
   let m = 0; for (let i = 0; i < n; i++) m = Math.max(m, Math.abs(d[i])); for (let i = 0; i < n; i++) d[i] = Math.tanh(d[i] / m * 1.6) * 0.8; return buf;
 }
-/** Безшовний шум: pink – м'який. */
-function noiseLoop(ctx, sec, pink, seed) { const sr = ctx.sampleRate, n = Math.round(sec * sr), x = Math.round(sr * 0.08), raw = new Float32Array(n + x), r = rng(seed); let a = 0, b = 0, c = 0; for (let i = 0; i < n + x; i++) { const w = r() * 2 - 1; if (pink) { a = 0.997 * a + w * 0.029; b = 0.963 * b + w * 0.05; c = 0.57 * c + w * 0.14; raw[i] = (a + b + c + w * 0.03) * 1.9; } else raw[i] = w; } const buf = ctx.createBuffer(1, n, sr), d = buf.getChannelData(0); for (let i = 0; i < n; i++) { const k = i < x ? i / x : 1; d[i] = i < x ? raw[i] * Math.sqrt(k) + raw[n + i] * Math.sqrt(1 - k) : raw[i]; } return buf; }
+/** Безшовний шум: pink – м'який; cut, Гц – зрізати гул, нижчий за цю частоту (двічі по 6 дБ на октаву). */
+function noiseLoop(ctx, sec, pink, seed, cut = 0) { const sr = ctx.sampleRate, n = Math.round(sec * sr), x = Math.round(sr * 0.08), raw = new Float32Array(n + x), r = rng(seed); let a = 0, b = 0, c = 0; for (let i = 0; i < n + x; i++) { const w = r() * 2 - 1; if (pink) { a = 0.997 * a + w * 0.029; b = 0.963 * b + w * 0.05; c = 0.57 * c + w * 0.14; raw[i] = (a + b + c + w * 0.03) * 1.9; } else raw[i] = w; } if (cut) for (let q = 0; q < 2; q++) { const h = 6.283 * cut / sr; let lo = 0; for (let i = 0; i < n + x; i++) { lo += (raw[i] - lo) * h; raw[i] -= lo; } } const buf = ctx.createBuffer(1, n, sr), d = buf.getChannelData(0); for (let i = 0; i < n; i++) { const k = i < x ? i / x : 1; d[i] = i < x ? raw[i] * Math.sqrt(k) + raw[n + i] * Math.sqrt(1 - k) : raw[i]; } return buf; }
 
 export function createAudio(ctx) {
   if (!ctx) return { update() {}, impact() {}, bump() {}, horn() {}, setVolume() {}, dispose() {} };
   const live = [], gain = (v, to) => { const g = ctx.createGain(); g.gain.value = v; if (to) g.connect(to); return g; }, filter = (type, f, q, to) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.connect(to); return b; };
-  const loop = (buf, to) => { const s = ctx.createBufferSource(); s.buffer = buf; s.loop = true; s.connect(to); s.start(); live.push(s); return s; }, osc = (type, f, to) => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; o.connect(to); o.start(); live.push(o); return o; };
+  const loop = (buf, to, rate = 1, from = 0) => { const s = ctx.createBufferSource(); s.buffer = buf; s.loop = true; s.playbackRate.value = rate; s.connect(to); s.start(0, from); live.push(s); return s; }, osc = (type, f, to) => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; o.connect(to); o.start(); live.push(o); return o; };
   const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 5; // м'який обмежувач: до 0,75 не змінює нічого, а сильний удар не хрипить
   const half = gain(0.5), curve = new Float32Array(1025), shaper = ctx.createWaveShaper(); for (let i = 0; i < 1025; i++) { const x = (i / 512 - 1) * 2, m = Math.abs(x); curve[i] = Math.sign(x) * (m < 0.75 ? m : 0.75 + 0.23 * Math.tanh((m - 0.75) / 0.23)); } shaper.curve = curve; comp.connect(half); half.connect(shaper); shaper.connect(ctx.destination);
   const volume = gain(1, comp), master = gain(0, volume), wall = filter('lowpass', 9000, 0.4, master), out = gain(1, wall), inside = gain(1, master);
   // двигун: три петлі, записані на різних обертах, перетікають одна в одну
   const tone = filter('lowpass', 1500, 0.5, out), L = [{ rpm: 620, g: 0.75, c: 0.95 }, { rpm: 1150, g: 1, c: 0.55 }, { rpm: 1750, g: 0.9, c: 0.75 }].map((e, i) => { const g = gain(0, tone); return { ...e, gain: g, src: loop(engineLoop(ctx, e.rpm, e.g, e.c, 40 + i), g) }; });
-  const subG = gain(0, out), sub = osc('sine', 30, subG), white = noiseLoop(ctx, 2.3, false, 8), pink = noiseLoop(ctx, 3.1, true, 9);
+  const subG = gain(0, out), sub = osc('sine', 30, subG), white = noiseLoop(ctx, 2.3, false, 8), pink = noiseLoop(ctx, 3.1, true, 9), air = noiseLoop(ctx, 11, true, 10, 70);   // air – дорога й вітер: одна довга петля з різних місць і з різною швидкістю, тож разом вони не повторюються
   const turboG = gain(0, out), turboF = filter('bandpass', 2400, 9, turboG), whistleG = gain(0, out), whistle = osc('sine', 2400, whistleG); loop(white, turboF);
   const roadG = gain(0, out), roadF = filter('bandpass', 320, 0.6, roadG), windG = gain(0, out), windF = filter('lowpass', 500, 0.3, windG), wetG = gain(0, out), wetF = filter('highpass', 2600, 0.4, wetG), skidG = gain(0, out), skidF = filter('bandpass', 980, 7, skidG), rainG = gain(0, inside), rainF = filter('bandpass', 1500, 0.5, rainG);
-  loop(pink, roadF); loop(pink, windF); loop(white, wetF); loop(white, skidF); loop(pink, rainF);
+  loop(air, roadF); loop(air, windF, 0.83, 4.7); loop(white, wetF); loop(white, skidF); loop(pink, rainF);
   const beepG = gain(0, out); osc('square', 1080, filter('lowpass', 2400, 0.5, beepG));
 
   const set = (p, v, tau = 0.04) => p.setTargetAtTime(v, ctx.currentTime, tau);
@@ -65,7 +66,7 @@ export function createAudio(ctx) {
   }
   /** Скалки: дзенькіт, що сиплеться пів секунди */
   function glass(vol, n) { snap('highpass', 3200, 0.7, 1.6 * vol, 0.11, 0.015, inside, 5200); for (let i = 0; i < n; i++) modes([[2100 + Math.random() * 3600, 1, 0.05 + 0.10 * Math.random()]], vol * (1 - 0.7 * i / n), 0.05 + 0.55 * Math.random() * i / n + 0.02 * i, inside); }
-  let tapN = 0, tapNext = 0.5, stress = 0, clankT = 0, was = { load: 0, press: 0, hand: 0, gear: 0, blink: 0, wipe: 0 }, peak = 0, acc = 1, puffT = 0, vol = 1;
+  let tapN = 0, tapNext = 0.5, stress = 0, clankT = 0, was = { load: 0, press: 0, hand: 0, gear: 0, blink: 0, wipe: 0 }, peak = 0, acc = 1, puffT = 0, vol = 1, note = 0, pull = 0, drift = 0;
   return {
     setVolume(v) { vol = v; volume.gain.setTargetAtTime(v, ctx.currentTime, 0.05); },
     horn() { if (ctx.state !== 'running') return; const t = ctx.currentTime, g = gain(0, out), f = filter('lowpass', 2100, 0.8, g); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.2, t + 0.05); g.gain.setValueAtTime(0.2, t + 0.75); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.95); for (const h of [233, 294, 349]) for (const k of [0.997, 1.004]) { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(h * k * 0.93, t); o.frequency.linearRampToValueAtTime(h * k, t + 0.07); o.connect(f); o.start(t); o.stop(t + 1); o.onended = () => { o.disconnect(); if (h === 349 && k > 1) { f.disconnect(); g.disconnect(); } }; } },
@@ -96,12 +97,17 @@ export function createAudio(ctx) {
       if (c.blink !== was.blink) { was.blink = c.blink; burst('bandpass', c.blink ? 2600 : 1900, 5, 0.09, 0.03, inside); }
       const grow = (sim.stress - stress) / Math.max(dt, 1e-3); stress = sim.stress; clankT -= dt; if (sim.cargoKg > 0 && grow > 0.006 && clankT < 0) { clank(Math.min(0.30, 0.05 + grow * 2.2), c.cargo); clankT = 0.12 + Math.random() * 0.3; }
       if (!c.loose) { tapN = 0; tapNext = 0.5; } else if (c.loosePh >= tapNext) { const a = 0.20 + 0.10 * Math.random(); tap(a); if (Math.random() < 0.3) tap(a * 0.45, 0.075); tapNext = ++tapN + 0.5 + (Math.random() - 0.5) * 0.14; }
-      if ((acc += dt) < 0.03) return; acc = 0;
-      const rpm = sim.rpm, sp = Math.abs(sim.v), k = sp / 25, load = sim.load, e = 0.30 + 0.45 * load + 0.10 * (rpm / 2000);
+      if ((acc += dt) < 0.03) return; const h = Math.min(acc, 0.1); acc = 0;
+      // pull – тяга, як її чути: під педаллю двигун оживає швидко, на накаті стихає й темнішає плавно; поки перемикається передача (clutch, shiftT), тяга м'яко просідає, а тон note сповзає слідом за обертами
+      const sp = Math.abs(sim.v), k = sp / 25, grab = sim.shiftT > 0 ? 0 : sim.clutch ?? 1, load = sim.load * (0.55 + 0.45 * grab); pull += (load - pull) * (1 - Math.exp(-h / (load > pull ? 0.16 : grab < 1 ? 0.14 : 0.32))); note = note ? note + (sim.rpm - note) * (1 - Math.exp(-h / 0.06)) : sim.rpm;
+      const rpm = note, e = 0.36 + 0.40 * pull + 0.06 * (rpm / 2000);
       for (let i = 0; i < 3; i++) { const l = L[i], lo = i ? L[i - 1].rpm : 0, hi = i < 2 ? L[i + 1].rpm : 9e9; const w = rpm < l.rpm ? (i ? Math.max(0, (rpm - lo) / (l.rpm - lo)) : 1) : i < 2 ? Math.max(0, (hi - rpm) / (hi - l.rpm)) : 1; set(l.gain.gain, Math.sqrt(w) * e * 0.55); set(l.src.playbackRate, rpm / l.rpm, 0.025); }
-      set(tone.frequency, 650 + 1900 * load + rpm * 0.55); set(sub.frequency, rpm / 40, 0.025); set(subG.gain, 0.10 + 0.16 * load);
-      const tf = 1500 + 5200 * sim.boost; set(turboF.frequency, tf, 0.08); set(turboG.gain, 0.16 * sim.boost * sim.boost, 0.08); set(whistle.frequency, tf * 1.02, 0.08); set(whistleG.gain, 0.010 * sim.boost * sim.boost, 0.08);
-      const lay = sim.snow ?? 0, winter = lay > 0 || c.snow > 0.5, soft = winter ? 1 : sim.surface === 'grass' ? 2.6 : sim.surface === 'shoulder' ? 1.9 : 1; set(roadF.frequency, soft > 1 ? 150 + 160 * k : (240 + 520 * k) * (1 - 0.4 * lay)); set(roadG.gain, Math.min(0.9, 0.50 * k ** 1.3 * soft * (1 - 0.35 * lay))); set(windG.gain, 0.42 * k * k * (inCab ? 0.7 : 1)); set(windF.frequency, 260 + 620 * k); set(wetG.gain, 0.20 * (winter ? 0.5 * (1 - lay) : c.wetness) * k * (soft > 1 ? 0.3 : 1));
+      set(tone.frequency, 380 + 1500 * pull + rpm * 0.25); set(sub.frequency, rpm / 40, 0.025); set(subG.gain, 0.03 + 0.05 * pull);
+      const tf = 1500 + 5200 * sim.boost; set(turboF.frequency, tf, 0.08); set(turboG.gain, 0.11 * sim.boost * sim.boost, 0.08); set(whistle.frequency, tf * 1.02, 0.08); set(whistleG.gain, 0.007 * sim.boost * sim.boost, 0.08);
+      // дорога й вітер: зі швидкістю гучніші й трохи світліші, але за 85 км/год м'які; вітер повільно «дихає» (±1 дБ), щоб рівний хід не був сталим шипінням
+      drift += h; const breath = 1 + 0.08 * Math.sin(drift * 0.86) + 0.05 * Math.sin(drift * 1.53 + 1.3);
+      const lay = sim.snow ?? 0, winter = lay > 0 || c.snow > 0.5, soft = winter ? 1 : sim.surface === 'grass' ? 2.6 : sim.surface === 'shoulder' ? 1.9 : 1; set(roadF.frequency, soft > 1 ? 150 + 160 * k : (220 + 330 * k) * (1 - 0.4 * lay), 0.12); set(roadG.gain, Math.min(0.9, 0.42 * k ** 0.9 / (1 + 0.25 * k) * soft * (1 - 0.35 * lay)), 0.12);
+      set(windG.gain, 0.42 * k ** 1.5 * breath * (inCab ? 0.7 : 1)); set(windF.frequency, 240 + 420 * k); set(wetG.gain, 0.20 * (winter ? 0.5 * (1 - lay) : c.wetness) * k * (soft > 1 ? 0.3 : 1));
       set(skidG.gain, sp > 1.5 ? 0.30 * Math.max(sim.slip * 0.8, sim.abs * 0.6, sim.wheelSlip * 0.35) * (soft > 1 ? 0.2 : 1) * (1 - 0.6 * c.wetness) * (winter ? 0.3 : 1) : 0, 0.05); set(rainG.gain, inCab ? 0.16 * c.wetness : 0.05 * c.wetness, 0.3);
       set(beepG.gain, sim.dir < 0 && (t * 1.7) % 1 < 0.5 ? (inCab ? 0.012 : 0.03) : 0, 0.008); set(wall.frequency, inCab ? 3300 : 11000, 0.12); set(out.gain, inCab ? 0.95 : 1, 0.12);
     },

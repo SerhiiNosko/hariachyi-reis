@@ -5,6 +5,7 @@ import { DIM, TRACTOR_BOX, TRAILER_BOX, MASS, ENGINE, SURFACES, SNOW, DRIVE, UPG
 import { obbHit, contactPatch } from './collide.js';
 
 export const STEP = 1 / 120;
+const SOFT = { from: 0.84, last: 0.5 };   // м/с, м/с²: звідки й до якого сповільнення відпускати гальма перед зупинкою
 const G = 9.81, RPM = 60 / (2 * Math.PI), L = DIM.wheelbase, LT = DIM.tr.axle, HI = DIM.hitch;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const chase = (v, t, tau, h) => t + (v - t) * Math.exp(-h / tau);
@@ -33,10 +34,10 @@ export function createSim() {
     // нахили від прискорень: dive/lean – рама, cabPitch/cabRoll – кабіна на власній підвісці, leanT – напівпричіп
     dive: 0, lean: 0, leanT: 0, cabPitch: 0, cabRoll: 0, heave: 0, vDive: 0, vLean: 0, vLeanT: 0, vCabPitch: 0, vCabRoll: 0, vHeave: 0,
     delta: 0, kappa: 0, spin: 0, spinT: 0,
-    v: 0, ax: 0, ay: 0, dir: 1, dirT: 0, gear: 1, shiftT: 0, sinceShift: 9, rpm: ENGINE.idle, boost: 0, load: 0, pressure: 0, handbrake: 0,
+    v: 0, ax: 0, ay: 0, dir: 1, dirT: 0, gear: 1, shiftT: 0, sinceShift: 9, toGear: 0, clutch: 1 /* частка тяги: перед перемиканням спадає, після нього повертається */, rpm: ENGINE.idle, boost: 0, load: 0, pressure: 0, handbrake: 0,
     fuel: 1, damage: 0, stress: 0, cargoKg: 0, dist: 0, tick: 0,
     mu: 0.78, cr: 0.0065, bump: 0.0025, surface: 'asphalt', snow: 0 /* 0 – снігу під колесами немає, 1 – суцільний */, offroad: false, slip: 0, wheelSlip: 0, braking: false, hitT: 0, artT: 0,
-    hold: 0, steerK: 1, gLat: 0, brakeT: 20, cruise: 0, cruiseI: 0, up: { engine: 0, brakes: 0, lashing: 0 },
+    hold: 0, sag: 0, panic: false, steerK: 1, gLat: 0, brakeT: 20, cruise: 0, cruiseI: 0, up: { engine: 0, brakes: 0, lashing: 0 },
     assist: true, prev: {}, events: Array.from({ length: 8 }, () => ({ impulse: 0, kind: '', vn: 0, target: null })), nEvents: 0
   };
   for (const k of POSE) s.prev[k] = s[k];
@@ -52,7 +53,7 @@ export const startGear = s => (totalMass(s) < 20000 ? 4 : totalMass(s) < 32000 ?
 /** Поставити автопоїзд рівно; x, z – центр тягача. Пальне, пошкодження й вантаж не змінюються. */
 export function placeSim(s, x, z, heading, env) {
   s.psi = s.psiT = heading; s.rx = x + Math.sin(heading) * TRACTOR_BOX.c; s.rz = z + Math.cos(heading) * TRACTOR_BOX.c;
-  for (const k of ['v', 'ax', 'ay', 'delta', 'kappa', 'pressure', 'load', 'boost', 'dive', 'lean', 'leanT', 'cabPitch', 'cabRoll', 'heave', 'vDive', 'vLean', 'vLeanT', 'vCabPitch', 'vCabRoll', 'vHeave', 'shiftT', 'dirT', 'slip', 'abs', 'wheelSlip', 'nEvents', 'hitT', 'artT', 'spin', 'spinT', 'hold', 'gLat', 'cruise', 'cruiseI']) s[k] = 0;
+  for (const k of ['v', 'ax', 'ay', 'delta', 'kappa', 'pressure', 'load', 'boost', 'dive', 'lean', 'leanT', 'cabPitch', 'cabRoll', 'heave', 'vDive', 'vLean', 'vLeanT', 'vCabPitch', 'vCabRoll', 'vHeave', 'shiftT', 'dirT', 'slip', 'abs', 'wheelSlip', 'nEvents', 'hitT', 'artT', 'spin', 'spinT', 'hold', 'sag', 'toGear', 'gLat', 'cruise', 'cruiseI']) s[k] = 0; s.clutch = 1; s.panic = false;
   s.dir = 1; s.gear = startGear(s); s.rpm = ENGINE.idle; s.tick = 0;
   ground(s, env, 0);
   for (const k of POSE) s.prev[k] = s[k];
@@ -113,7 +114,7 @@ function pickGear(s, accel, resist, h) {
   if (s.gear < 1) { s.gear = startGear(s); return; }
   const v = Math.abs(s.v), k = v / DIM.wheelR * RPM, first = startGear(s);
   if (v < 0.6) { s.gear = first; return; }
-  if (s.shiftT > 0 || s.sinceShift < 0.7) return;
+  if (s.shiftT > 0 || s.toGear || s.sinceShift < 0.7) return;
   if (v > DRIVE.limiter - 1) accel = Math.min(accel, 0.3);                // біля обмежувача – найекономніша передача
   const rpm = k * ratioOf(s.gear), up = 1250 + 450 * accel, down = 900 + 250 * accel;
   let g = s.gear;
@@ -126,15 +127,26 @@ function pickGear(s, accel, resist, h) {
   } else if (rpm < down && g > first) {
     while (g > first && k * ratioOf(g) < down + 120) g--;
   }
-  if (g !== s.gear) { s.shiftT = 0.28 + 0.02 * g; s.gear = g; s.sinceShift = 0; }
+  if (g !== s.gear) s.toGear = g;
 }
 
-function steering(s, input, h) {
+/** Перемикання без ривка: тяга спадає за SHIFT.off, передача, пауза, тяга повертається за SHIFT.on. Разом тяги втрачено майже стільки ж, як за миттєвого розриву */
+const SHIFT = { off: 0.30, on: 0.42 };
+function shifting(s, braking, h) {
+  if (s.toGear && braking) { s.gear = s.toGear; s.toGear = 0; s.clutch = 1; s.sinceShift = 0; s.shiftT = 0.28 + 0.02 * s.gear; return; }   // під гальмами двигун сповільнює, як і раніше: шлях той самий
+  if (s.toGear && s.gear > 0 && s.dir > 0) { if ((s.clutch -= h / SHIFT.off) > 0) return; s.gear = s.toGear; s.toGear = 0; s.clutch = 0; s.sinceShift = 0; s.shiftT = 0.01 + 0.01 * s.gear; return; }
+  s.toGear = 0; if (s.shiftT <= 0 && s.clutch < 1) s.clutch = Math.min(1, Math.max(0, s.clutch) + h / SHIFT.on);
+}
+
+const KEY = { s: 1.7, cut: 0.70, kick: 0.75, calm: 0.15 };
+function steering(s, input, env, h) {
   const v = s.v, v2 = v * v, sp = Math.abs(v), auto = s.assist && s.dir < 0, gain = auto ? 1 : s.steerK;   // чутливість стосується гравця, а не регулятора заднього ходу
   const max = Math.min(DRIVE.steerMax, Math.atan(L * DRIVE.steerLat * (1 + DRIVE.understeer * v2) / Math.max(v2, 1e-3)));
-  // клавіша дає лише «0 або 1», тому повний викрут набирається поступово: короткий натиск – підрулювання, довгий – поворот
-  const cmd = clamp(input.steer || 0, -1, 1), full = Math.abs(cmd) > 0.98; s.hold = full ? Math.min(1, s.hold + gain * h / 1.3) : Math.max(0, s.hold - h * 4);
-  const soft = full ? 1 - (1 - s.hold) * Math.min(0.62, sp * 0.045) : 1;
+  // Клавіша дає лише «0 або 1», тому довгий натиск набирає викрут поступово, а короткий – одразу відчутний: перші частки секунди кермо йде швидше.
+  // KEY: s – за скільки секунд натиск стає повним, cut – скільки викруту бракує на початку, kick – у скільки разів швидший початок. На повільному ході у дворі все це не заважає
+  const cmd = clamp(input.steer || 0, -1, 1), full = Math.abs(cmd) > 0.98, fast = clamp((sp - 3) / 5, 0, 1); s.hold = full ? Math.min(1, s.hold + gain * h / KEY.s) : Math.max(0, s.hold - h * 4);
+  const held = s.hold * KEY.s, kick = full ? 1 + fast * (KEY.kick * Math.max(0, 1 - held / 0.22) - KEY.calm * clamp((held - 0.15) / 0.2, 0, 1)) : 1;
+  const soft = full ? (1 - (1 - s.hold) * Math.min(KEY.cut, sp * 0.085)) * (env.snow > 0.5 ? Math.min(1, 0.9 * s.mu * G / DRIVE.steerLat + 0.6 * (1 - fast)) : 1) : 1;
   let target = -cmd * max * soft, T = 0.75 + 0.03 * sp;
   if (auto) {
     // Помічник заднього ходу: гравець задає, куди піде корма, а кут складання утримує регулятор – як у легковика.
@@ -143,7 +155,9 @@ function steering(s, input, h) {
     target = clamp(Math.atan(-w * L), -DRIVE.steerMax, DRIVE.steerMax); T = 0.6;
   }
   const back = target === 0 || Math.sign(target) !== Math.sign(s.delta) || Math.abs(target) < Math.abs(s.delta);
-  s.delta = toward(s.delta, target, max / T * (back ? 1.7 : 1) * gain * h);
+  // відпущене кермо вертається саме: від малого кута – спокійно, від великого – швидко
+  const home = cmd === 0 && !auto ? 1.7 - 0.9 * fast * Math.max(0, 1 - Math.abs(s.delta) / (0.3 * max)) : 1.7;
+  s.delta = toward(s.delta, target, max / T * (back ? home : kick) * gain * h);
   s.delta = clamp(s.delta, -DRIVE.steerMax, DRIVE.steerMax);
   const th = s.psi - s.psiT;
   if (s.dir > 0 && Math.abs(th) > 0.95 && Math.sign(s.delta) === Math.sign(th)) {
@@ -234,15 +248,15 @@ export function stepSim(s, input, env) {
     if (brk > 0.05 || input.handbrake || s.dir < 0 || Math.abs(s.v) < 5) s.cruise = s.cruiseI = 0;
     else { const e = s.cruise - s.v; if (accel < 0.05) { s.cruiseI = clamp(s.cruiseI + e * 0.10 * h, 0, 0.9); accel = clamp(e * 0.55 + s.cruiseI, 0, 1); retard = clamp((-e - 0.5) * 0.05, 0, 0.12); } }
   }
-  s.load = chase(s.load, accel, 0.12, h); s.boost = chase(s.boost, accel * clamp((s.rpm - 700) / 500, 0, 1), accel > s.boost ? 0.75 : 0.3, h);
+  s.load = chase(s.load, accel, accel > s.load ? 0.24 : 0.12, h); s.boost = chase(s.boost, accel * clamp((s.rpm - 700) / 500, 0, 1), accel > s.boost ? 0.75 : 0.3, h);
 
-  steering(s, input, h);
+  steering(s, input, env, h);
 
   // --- двигун і трансмісія
   const m = totalMass(s), v0 = s.v, sp = Math.abs(v0), weight = m * G;
   const roll = s.cr * weight + DRIVE.dragArea * v0 * v0;
   const slope = (MASS.tractor * Math.sin(s.pitch) + (m - MASS.tractor) * Math.sin(s.pitchT)) * G;
-  pickGear(s, accel, roll + Math.max(0, slope), h);
+  pickGear(s, accel, roll + Math.max(0, slope), h); shifting(s, brk > 0.05, h);
   const ratio = ratioOf(s.gear), coupled = sp / DIM.wheelR * ratio * RPM, cap = s.fuel <= 0 ? 0.22 : 1 - 0.35 * s.damage;
   let torque = 0;
   if (s.shiftT > 0) { s.shiftT -= h; s.rpm = chase(s.rpm, Math.max(ENGINE.idle, coupled), 0.11, h); }
@@ -257,7 +271,7 @@ export function stepSim(s, input, env) {
     torque *= (0.6 + 0.4 * s.boost) * cap * UPGRADES.engine.torque[s.up.engine];
     torque *= s.dir > 0 ? clamp((DRIVE.limiter + 0.2 - sp) / 0.6, 0, 1) : clamp((DRIVE.reverseMax - sp) / 0.5, 0, 1);
   }
-  let drive = torque * ratio * ENGINE.eff / DIM.wheelR;
+  let drive = torque * s.clutch * ratio * ENGINE.eff / DIM.wheelR;
   const hold = (MASS.driveAxleEmpty + MASS.driveAxleShare * s.cargoKg) * G * s.mu;
   // тягу обмежує зчеплення ведучої осі; на повільному ході запас, щоб автопоїзд не застряг на мокрому узвозі
   const trac = Math.max(hold, sp < 3 ? 1.2 * (roll + Math.abs(slope)) : 0);
@@ -269,7 +283,10 @@ export function stepSim(s, input, env) {
   const latF = m * Math.abs(s.ay), fric = Math.sqrt(Math.max(env.snow > 0.5 ? (0.5 * s.mu) ** 2 : 0.04, (UB.abs[s.up.brakes] * s.mu) ** 2 - (latF / weight) ** 2)) * weight;
   let brake = s.pressure * DRIVE.brakeMaxN * UB.force[s.up.brakes] + retard * weight;
   if (s.handbrake) brake = Math.max(brake, 0.55 * s.mu * weight);
-  if (sp < 0.35 && accel < 0.03) brake = Math.max(brake, 0.25 * weight);                 // автоутримання на місці
+  // Зупинка без ривка: на останніх 3 км/год водій відпускає гальма. Екстрене гальмування (до упору зі швидкості понад 30 км/год) – як було
+  s.panic = brk > 0.95 && sp > 8.33 ? true : brk < 0.05 || v0 === 0 ? false : !!s.panic;
+  if (!s.panic && !s.handbrake && s.v * s.dir > 0 && sp < SOFT.from) { const low = SOFT.last * m + Math.max(0, -slope * s.dir); brake = Math.min(brake, low + Math.max(0, brake - low) * sp / SOFT.from); }
+  if (sp < 0.35 && accel < 0.03) brake = Math.max(brake, sp < 0.05 || s.v * s.dir < 0 ? 0.25 * weight : SOFT.last * m + Math.abs(slope));   // автоутримання на місці
   if (sp > DRIVE.limiter + 0.8) brake += 0.05 * weight;                                   // сповільнювач на спуску
   s.abs = brake > fric && sp > 1.5 ? 1 : 0;
   brake = Math.min(brake, fric);
@@ -298,7 +315,7 @@ export function stepSim(s, input, env) {
 
   // --- підвіска: рама, кабіна й напівпричіп гойдаються після маневру
   ground(s, env, h);
-  const heavy = s.cargoKg / MASS.maxCargo, a = clamp(s.ax, -7, 4);
+  const heavy = s.cargoKg / MASS.maxCargo, a = s.sag = chase(s.sag, clamp(s.ax, -7, 4), Math.abs(s.ax) < Math.abs(s.sag) ? 0.20 : 0.06, h);
   spring(s, 'dive', 'vDive', a * 0.0035, 9, 0.45, h); spring(s, 'lean', 'vLean', -s.ay * 0.006, 8, 0.45, h);
   spring(s, 'leanT', 'vLeanT', -s.ay * (0.0065 + 0.007 * heavy), 6.5 - 1.8 * heavy, 0.38, h);
   spring(s, 'cabPitch', 'vCabPitch', a * 0.0075, 7.5, 0.32, h); spring(s, 'cabRoll', 'vCabRoll', -s.ay * 0.0065, 7, 0.32, h);

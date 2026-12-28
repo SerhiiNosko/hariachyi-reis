@@ -39,7 +39,7 @@ function swingOut(net, pl, o = {}) {
 const yields = (c, d) => c.v < 0.8 && d > c.k.hl;
 /** Виїзд із двору: скільки метрів до краю дороги, якщо треба пропустити тих, хто нею їде; null – вільно. Чекати не ближче ніж за 9,2 м від осьової: інакше машини гальмують перед тягачем, а він чекає на них. Хто вже ближче, той виїжджає, якщо машини встигають загальмувати. at – net.project(центр тягача) */
 export function giveWay(net, sim, at, heading, out = {}) {
-  if (!at || Math.abs(at.lat) < 8) return null; net.at(at.s, out); const toward = Math.sin(out.heading - heading) * at.lat < 0; if (!toward) return null;
+  if (!at || Math.abs(at.lat) < 7.2) return null; net.at(at.s, out); const toward = Math.sin(out.heading - heading) * at.lat < 0; if (!toward) return null;
   for (const c of sim.cars) if (c.active) { const d = sim.wrap(at.s - c.s) * c.dir; if (d > -c.k.hl - 8 && d < (Math.abs(at.lat) < 9.3 ? 12 + c.v * 3 + c.v * c.v / 7 : 20 + c.v * 6.5) && !yields(c, d)) return Math.max(0.3, Math.abs(at.lat) - 9.2); }
   return null;
 }

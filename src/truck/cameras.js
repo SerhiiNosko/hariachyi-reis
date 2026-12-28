@@ -10,7 +10,8 @@ const HOOD = new THREE.Vector3(0, 2.05, -5.28);
 export function createCameras({ truck, world }) {
   const target = new THREE.Vector3(), pos = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), tmp = new THREE.Vector3(), m = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0);
   const hits = [];
-  let mode = 0, fresh = true, yaw = 0, dist = 19, high = 5.4, back = 0, look = 0, pull = 1, sway = 0, userYaw = 0, userPitch = 0, near0 = null, far0 = null;
+  let mode = 0, fresh = true, yaw = 0, dist = 19, high = 5.4, back = 0, look = 0, pull = 1, sway = 0, userYaw = 0, userPitch = 0, near0 = null, far0 = null, slow = 0, wide = 0, lens = 50, surge = 0, pace = 0;
+  const LIVE = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ? 0 : 1;   // хто просить менше руху – без відставання камери й зміни кута в кабіні
   const cine = { t: 0, shot: -1, next: 0, side: -1, x: 0, y: 0, z: 0, check: 0, bad: 0 };
   const ease = (v, t, k, dt) => t + (v - t) * Math.exp(-k * dt);
   const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -52,7 +53,9 @@ export function createCameras({ truck, world }) {
     if (fresh) { yaw = want; pull = 1; back = 0; }
     yaw = yaw + wrap(want - yaw) * (1 - Math.exp(-(1.6 + sp * 0.09) * dt));
     back = ease(back, st.speed < -0.2 || st.gear < 0 ? 1 : 0, 1.4, dt);
-    dist = 20.6 + sp * 0.12 + back * 2.5; high = 5.3 + sp * 0.03 + back * 4.2;
+    // на розгоні тягач трохи від'їжджає вперед, на гальмуванні камера його наздоганяє: різниця між швидкістю й нею ж, згладженою за секунду
+    slow = fresh ? st.speed : ease(slow, st.speed, 0.9, dt); pace = fresh ? sp : ease(pace, sp, 8, dt); surge = fresh ? 0 : ease(surge, 0.8 * Math.tanh((st.speed - slow) * 0.55), 5, dt);   // згладжено: швидкість міняється кроками фізики, а не кадрами
+    dist = 20.6 + pace * 0.12 + back * 2.5 + LIVE * surge * (1 - back); high = 5.3 + sp * 0.03 + back * 4.2;
     const cx = st.x, cz = st.z, a = yaw + userYaw, sx = Math.sin(a), sz = Math.cos(a);
     pull = ease(pull, clearance(cx, cz, cx + sx * dist, cz + sz * dist), 5, dt);
     const d = dist * pull;
@@ -61,7 +64,7 @@ export function createCameras({ truck, world }) {
     // дивитися трохи вперед дорогою, а заднім ходом – на корму
     const f = 5.5 - back * 15;
     target.set(cx - sx * f, st.y + 1.9 - back * 0.9, cz - sz * f);
-    setLens(cam, ease(fresh ? 50 : cam.fov, 50 + Math.min(9, sp * 0.36), 3, dt), near0);
+    lens = ease(fresh ? 50 : lens, 50 + 12 * Math.min(1, sp / 25) ** 1.25, 2.2, dt); setLens(cam, lens, near0);
     cam.position.copy(pos); cam.up.copy(UP); cam.lookAt(target);
   }
 
@@ -74,7 +77,8 @@ export function createCameras({ truck, world }) {
     // голова частково гасить нахили кабіни
     e.set(userPitch - (point === EYE ? 0.2 : 0.05), look + userYaw - (point === EYE ? 0.05 : 0), sway, 'YXZ'); q.setFromEuler(e);
     m.extractRotation(node.matrixWorld); cam.quaternion.setFromRotationMatrix(m).multiply(q);
-    setLens(cam, fov, near);
+    // у кабіні й на капоті кут трохи ширшає зі швидкістю: дорога по боках біжить швидше
+    { const w = LIVE * THREE.MathUtils.smoothstep(sp, 7, 24) * 3; wide = fresh ? w : ease(wide, w, 1.2, dt); } setLens(cam, fov + wide, near);
   }
 
   // ── кіно: точку обираємо так, щоб дерева, будинки, стовпи й схили не закривали автопоїзд ──

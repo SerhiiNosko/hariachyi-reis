@@ -60,7 +60,7 @@ export function createWorld({ scene, renderer, quality, region = 'east' }) {
   const blocked = (x, z) => { const a = busy.get((x >> 6) * 4096 + (z >> 6)); if (a) for (const t of a) if ((t.x - x) ** 2 + (t.z - z) ** 2 < (t.r + 2.5) ** 2) return true; return false; };
   const wood = plantTrees(roads, terrain, land, quality.trees * (quality.id === 'low' ? 3 : 3.4), blocked, towns.garden), trees = createTrees({ renderer, quality, trees: wood, root });
   const field = new THREE.Group(); field.name = 'crops'; root.add(field);
-  const grass = createGrass({ quality, roads, terrain, land, root }), crops = createCrops({ quality, crops: plantCrops(roads, terrain, land, quality.id === 'high' ? 170 : quality.id === 'low' ? 70 : 120), root: field });
+  const grass = createGrass({ quality, roads, terrain, land, root }), crops = createCrops({ quality, crops: plantCrops(roads, terrain, { ...land, pine: land.forest }, quality.id === 'high' ? 170 : quality.id === 'low' ? 70 : 120), root: field });
   addTrunks(colliders, roads, wood);
   // кущі біля дороги: під колесами приминаються
   for (let i = 0; i < wood.n; i++) { const o = i * 8, d = wood.d, s = d[o + 3]; if (d[o + 4] !== 4 || !((roads.nearestRing(d[o], d[o + 2], 40)?.dist ?? 99) < 40)) continue; ctx.knock.add({ kind: 'bush', x: d[o], y: d[o + 1], z: d[o + 2], r: 0.7 * s }, [{ set: k => { d[o + 3] = s * (1 - 0.62 * k); }, reset: () => { d[o + 3] = s; } }]); }

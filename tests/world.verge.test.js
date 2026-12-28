@@ -6,12 +6,13 @@ import { createColliders } from '../src/world/colliders.js';
 import { Props } from '../src/world/props.js';
 import { BOARD_GAP, CLEAR, furnishVerge } from '../src/world/verge.js';
 import { TRACK } from '../src/world/fields.js';
+import { plantCrops } from '../src/world/plants.js';
 import { FACTS, JOKES, boardFace } from '../src/world/signs.js';
 const { roads: R, terrain } = createLayout('east'), land = landUse(R), inTown = s => R.zones.some(z => z.kind === 'town' && Math.abs(R.wrapD(s, z.s)) < z.half);
 const furnish = (low = false) => { const base = createColliders(), all = [], colliders = { ...base, add: (...a) => { all.push(a); return base.add(...a); } }, faces = []; const out = furnishVerge({ roads: R, terrain, land, colliders, props: new Props(), signs: { add: (r, ...a) => faces.push(r) }, atlas: { face: { billboard: i => i } } }, [], low); return { ...out, all, faces }; };
 
 test('щити: не частіше ніж один на 700 м, поза містом, двобічні, на low удвічі рідше', () => {
-  const { boards, faces } = furnish(), low = furnish(true); assert.ok(boards.length >= 6); assert.ok(BOARD_GAP >= 700); assert.ok(boards.length <= 12, String(boards.length)); assert.equal(faces.length, 2 * boards.length);
+  const { boards, faces } = furnish(), low = furnish(true); assert.ok(boards.length >= 6); assert.ok(BOARD_GAP >= 700); assert.ok(boards.length <= 14, String(boards.length)); assert.equal(faces.length, 2 * boards.length);
   boards.forEach((b, i) => { const n = boards[(i + 1) % boards.length]; assert.ok(Math.abs(R.wrapD(n.s, b.s)) >= 699, `щити ${b.s} і ${n.s}`); assert.ok(!inTown(b.s) && !R.bridgeAt(b.s)); assert.ok(b.lat - b.half > CLEAR); });
   assert.ok(low.boards.length < boards.length && low.boards.length > 0); assert.equal(low.heaps.length, 0);
 });
@@ -43,4 +44,8 @@ test('атлас знаків: усі знаки, вказівники й щит
     const ctx = { roads: R, terrain, land, colliders: createColliders(), props: new Props(), decals: new Decals(), wires: new Wires(), signs: new SignMesh(), atlas: createSignAtlas(), lamps: [], pools: [], heads: [], smoke: [], fires: [], city: createCity() };
     Object.assign(ctx, buildRoadside(ctx)); const towns = buildSettlements(ctx); buildSites(ctx); furnishVerge(ctx, towns.taken); placeWayside(ctx, towns.taken, towns.garden); for (let i = 0; i < JOKES + FACTS; i++) ctx.atlas.face.billboard(i);
   } finally { globalThis.document = old; }
+});
+test('у Лісопарку немає посівів і копиць', () => {
+  const c = plantCrops(R, terrain, { ...land, pine: land.forest }, 120); let n = 0;
+  for (let i = 0; i < c.d.length; i += 7) { n++; assert.ok(land.oak(c.d[i], c.d[i + 2]) < 0.35, `посів у лісі ${c.d[i] | 0} ${c.d[i + 2] | 0}`); } assert.ok(n > 1000, `посівів ${n}`);
 });

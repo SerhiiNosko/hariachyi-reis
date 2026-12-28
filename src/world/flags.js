@@ -30,7 +30,7 @@ export function placeFlags(ctx, { houses = [], schools = [] } = {}, taken = []) 
     const [a, e] = P(0, sv), y = q.y + sy; signs.add(F.label('ШКОЛА', '#1f4e79', '#ffffff'), a, y, e, q.a, 3.4); props.at(a, e).push(a, y, e, q.a).box(0, -0.6, -0.16, 3.6, 1.2, 0.26, '#dfe3e4', { rough: 0.7 }).pop(); return true;
   };
   // Прапорів мало: в'їзд у місто, школа в селі, університет, майдан (square.js). З однієї точки дороги видно не більше двох
-  for (const z of roads.zones) if (z.kind === 'town') {
+  for (const z of roads.zones) if (z.kind === 'town' && !z.centre) {
     if (z.village) { const q = schools.find(t => t.zone === z); if (q) school(q, true); else beside('village', z.s, 1, 8, 1.6); }
     else {                                                 // школа в кожному місті: найближчий до середини будинок першого ряду, лише вивіска
       beside('entry', z.s - (z.half - 9), 1, 8, 1.7);

@@ -33,3 +33,17 @@ test('кіно: немає де стати – кадр однаково є, к�
 test('кіно: без перешкод плани чергуються, на місці камера теж працює', () => {
   const a = film(() => {}); assert.ok(new Set(a.map(q => Math.round(q.y))).size >= 2); assert.ok(film(() => {}, { v: 0, seconds: 25 }).every(q => q.ok));
 });
+/** Їзда за камерою ззаду: v(t) – швидкість. Повертає відстань до тягача й кут огляду щокадру */
+function follow(v, { seconds = 12, dt = 1 / 60, mode = 'chase' } = {}) {
+  const world = { heightAt: () => 0 }, cam = new THREE.PerspectiveCamera(50, 16 / 9, 0.3, 2000), cams = createCameras({ truck: { cab: new THREE.Object3D(), chassis: new THREE.Object3D() }, world }); cams.set(mode);
+  const pose = { psi: 0, psiT: 0, delta: 0, leanT: 0 }, st = { x: 0, y: 0, z: 0, speed: v(0), gear: 9 }, out = []; for (let t = 0; t < seconds; t += dt) { st.speed = v(t); st.z -= st.speed * dt; cams.update(cam, dt, pose, st); out.push({ gap: cam.position.z - st.z, fov: cam.fov }); } return out;
+}
+test('камера ззаду: на розгоні відстає, на гальмуванні наздоганяє, не більше 0,8 м, без ривків', () => {
+  const calm = v => 20.6 + v * 0.12, up = follow(t => 5 + 1.4 * Math.min(6, t)), down = follow(t => 24 - 3 * Math.min(6, t)), lag = up[300].gap - calm(5 + 1.4 * 5), near = down[240].gap - calm(24 - 12);
+  assert.ok(lag > 0.35 && lag < 0.8, `розгін ${lag}`); assert.ok(near < -0.6 && near > -0.81, `гальмування ${near}`); assert.ok(Math.abs(up.at(-1).gap - calm(13.4)) < 0.05, 'на рівній швидкості вертається');
+  for (const a of [up, down]) for (let i = 1; i < a.length; i++) assert.ok(Math.abs(a[i].gap - a[i - 1].gap) < 0.03, `стрибок ${a[i].gap - a[i - 1].gap}`);
+});
+test('кут огляду росте зі швидкістю: ззаду 50 → 62°, у кабіні +3°; від частоти кадрів не залежить', () => {
+  assert.ok(Math.abs(follow(() => 0).at(-1).fov - 50) < 0.1); assert.ok(Math.abs(follow(() => 25).at(-1).fov - 62) < 0.2); assert.equal(Math.round(follow(() => 25, { mode: 'cabin' }).at(-1).fov - follow(() => 0, { mode: 'cabin' }).at(-1).fov), 3);
+  const a = follow(t => 2 * t, { seconds: 6 }).at(-1), b = follow(t => 2 * t, { seconds: 6, dt: 1 / 144 }).at(-1); assert.ok(Math.abs(a.fov - b.fov) < 0.15 && Math.abs(a.gap - b.gap) < 0.05);
+});

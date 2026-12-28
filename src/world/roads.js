@@ -164,11 +164,18 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
       spawn: { ...W(LANE_C, B + 24), heading: hs }, dock: { ...W(-24, B + 44), heading: hs + H, w: 4.5, l: 20 }, door: { ...(campus ? W(CAMPUS.axis, CAMPUS.front - 5.2) : W(-24, B + 53.5)), heading: hs } });
   });
   // ── міська площа: рівне мощення обабіч дороги. Місцеві координати: mx – уздовж фасаду (праворуч від глядача), my – у глиб споруди ──
-  const plazas = (map.places ?? []).filter(p => p.square).map(p => { const dx = p.at[0] - p.face[0], dz = p.at[1] - p.face[1], l = Math.hypot(dx, dz), vx = dx / l, vz = dz / l, r = nearestRing(...p.at); return { id: p.id, x: p.at[0], z: p.at[1], ux: -vz, uz: vx, vx, vz, s: r.s, y: 0, ...p.square, world(u, v) { return { x: this.x + this.ux * u + this.vx * v, z: this.z + this.uz * u + this.vz * v }; } }; });
+  const plazas = (map.places ?? []).filter(p => p.square).map(p => { const dx = p.at[0] - p.face[0], dz = p.at[1] - p.face[1], l = Math.hypot(dx, dz), vx = dx / l, vz = dz / l, r = nearestRing(...p.at); return { id: p.id, x: p.at[0], z: p.at[1], ux: -vz, uz: vx, vx, vz, s: r.s, y: 0, ...p.square, hw: p.square.half, world(u, v) { return { x: this.x + this.ux * u + this.vx * v, z: this.z + this.uz * u + this.vz * v }; } }; });
   const pm = { u: 0, v: 0 }, plazaLocal = (p, x, z) => { const dx = x - p.x, dz = z - p.z; pm.u = dx * p.ux + dz * p.uz; pm.v = dx * p.vx + dz * p.vz; return pm; };
   /** Відстань до краю площі: < 0 – на мощенні. Площа = коло сквера ∪ прямокутник перед спорудою й під нею */
-  const plazaEdge = (p, x, z) => { const { u, v } = plazaLocal(p, x, z); return Math.min(Math.max(Math.abs(u) - p.half, v - p.back, p.front - v), Math.hypot(u, v) - p.r); };
+  const plazaEdge = (p, x, z) => { const { u, v } = plazaLocal(p, x, z); return Math.min(Math.max(Math.abs(u) - p.hw, v - p.back, p.front - v), Math.hypot(u, v) - p.r); };
+  // місце під майбутнє: кола й перехрестя (reserve) і ширше полотно (wide: half – півширина разом з узбіччям). Нічого, крім дороги, тут не стоїть
+  const reserve = (map.reserve ?? []).map(q => { const s = nearestRing(...q.near).s, r = at(s, q.lat ?? 0, {}); return { ...q, x: r.x, z: r.z, s }; }), wide = (map.wide ?? []).map(q => { const a = nearestRing(...q.from).s, l = mod(nearestRing(...q.to).s - a, L); return { ...q, s: mod(a + l / 2, L), len: l / 2 }; });
+  /** На скільки метрів відсунути стовпи й посадки там, де полотно колись стане ширшим; на краях – плавно */
+  const widen = s => { let v = 0; for (const q of wide) v = Math.max(v, (q.half - 8) * smoothstep(0, 80, q.len + 80 - Math.abs(wrapD(s, q.s)))); return v; };
+  const reserved = (x, z, m = 0) => { for (const q of reserve) if ((q.x - x) ** 2 + (q.z - z) ** 2 < (q.r + m) ** 2) return true; if (wide.length) { const p = nearestRing(x, z, 30); if (p) for (const q of wide) if (Math.abs(wrapD(p.s, q.s)) < q.len && p.dist < q.half + m) return true; } return false; };
   /** Площа, на мощенні якої лежить точка (m – запас: від'ємний – усередину) */
+  // дорога може йти площею як завгодно: half – півдовжина ділянки дороги на мощенні, s – її середина
+  for (const p of plazas) { let a = 0, b = 0; const on = d => { const i = mod(Math.round((p.s + d) / ds), n); return plazaEdge(p, ring.x[i], ring.z[i]) < 8.55; }; while (a > -400 && on(a - 2)) a -= 2; while (b < 400 && on(b + 2)) b += 2; p.s = mod(p.s + (a + b) / 2, L); p.half = (b - a) / 2; }
   function plazaAt(x, z, m = 0) { for (let i = 0; i < plazas.length; i++) if (plazaEdge(plazas[i], x, z) < m) return plazas[i]; return null; }
   /** Тераса університету, на якій лежить точка (m – запас: від'ємний – усередину) */
   function campusAt(x, z, m = 0) { for (let i = 0; i < sites.length; i++) { const f = sites[i]; if (!f.campus) continue; const dx = x - f.o.x, dz = z - f.o.z; if (campusEdge(dx * f.U[0] + dz * f.U[1], dx * f.V[0] + dz * f.V[1]) < m) return f; } return null; }
@@ -181,7 +188,7 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
   span(big, () => ({ y: DECK, big: true, name: map.river.name ?? { uk: 'Дніпро', en: 'Dnipro', de: 'Dnipro' } })); span(i => !big(i) && small(i), i => { const q = streamAt(X(i), Z(i)); return { y: q.y + 4.4, level: q.y, big: false, name: STREAMS[q.id].name }; });
   bridges.sort((a, b) => a.s - b.s);
   const bridgeAt = s => { for (let i = 0; i < bridges.length; i++) if (Math.abs(wrapD(s, bridges[i].s)) < bridges[i].half) return bridges[i]; return null; };
-  profile(ring, base, [...branches.map(s => ({ s: s.s, half: 76 })), ...bridges.map(b => ({ s: b.s, half: b.half + (b.big ? 44 : 24), y: b.y })), ...plazas.map(p => ({ s: p.s, half: 205 }))], map.grade);
+  profile(ring, base, [...branches.map(s => ({ s: s.s, half: 76 })), ...bridges.map(b => ({ s: b.s, half: b.half + (b.big ? 44 : 24), y: b.y })), ...plazas.map(p => ({ s: p.s, half: p.half + 26 })), ...(map.reserve ?? []).filter(q => q.flat).map(q => ({ s: nearestRing(...q.near).s, half: q.flat }))], map.grade);
   for (const p of plazas) p.y = ring.y[Math.round(p.s / ds) % n];
   for (const f of branches) {
     f.y = ring.y[Math.round(f.s / ds) % n]; f.r = f.len + (f.campus ? 215 : f.yard ? 110 : 25);
@@ -195,8 +202,11 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
 
   // ── зони обмежень ──
   const zones = [];
-  for (const s of sites) { if (!s.main) continue; const [a, b] = map.sites[s.idx].town ?? [-520, 520]; zones.push({ s: mod(s.s + (a + b) / 2, L), half: (b - a) / 2, limit: 50, kind: 'town', name: s.city, site: s }); }
+  for (const s of sites) { if (!s.main) continue; const [a, b] = map.sites[s.idx].town ?? [-520, 520]; zones.push({ s: mod(s.s + (a + b) / 2, L), half: (b - a) / 2, limit: 50, kind: 'town', name: s.city, site: s, ends: map.sites[s.idx].ends ?? [true, true] }); }
   for (const v of map.villages) zones.push({ s: nearestRing(...v.near).s, half: v.half, limit: 50, kind: 'town', village: true, name: v.name, church: v.church, cafe: v.cafe });
+  // ділянки між двома точками осі: town – центр міста (знаки «місто» лише там, де ends), інакше просто інше обмеження
+  for (const z of map.zones ?? []) { const a = nearestRing(...z.from).s, l = mod(nearestRing(...z.to).s - a, L); zones.push({ s: mod(a + l / 2, L), half: l / 2, limit: z.limit, kind: z.town ? 'town' : 'speed', centre: !!z.town, name: z.name, ends: z.ends ?? [true, true] }); }
+  const urban = s => zones.some(z => z.kind === 'town' && Math.abs(wrapD(s, z.s)) < z.half);
   for (const { r, limit, pad, join } of map.bends ?? [{ r: 215, limit: 70, pad: 55, join: 90 }]) { // криві, крутіші за радіус r: обмеження limit, знаки за pad м до кривої; криві ближче ніж join м – одна зона
     const sharp = new Uint8Array(n), first = zones.length; for (let i = 0; i < n; i++) if (Math.abs(ring.k[i]) > 1 / r) sharp[i] = 1;
     for (let i = 0; i < n; i++) if (sharp[i] && !sharp[mod(i - 1, n)]) {
@@ -204,7 +214,8 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
       for (let q = i; q <= end; q++) turn += ring.k[q % n] * ds;
       const s0 = i * ds, s1 = end * ds, prev = zones.length > first ? zones.at(-1) : null;
       if (prev && s0 < prev.s + prev.half - (pad - 55)) continue;
-      zones.push({ s: mod((s0 + s1) / 2, L), half: (s1 - s0) / 2 + pad, limit, pad, kind: 'bend', turn });
+      const mid = mod((s0 + s1) / 2, L), town = urban(mid); if (town && limit >= 50) continue;   // у місті й так 50
+      zones.push({ s: mid, half: (s1 - s0) / 2 + pad, limit, pad, kind: 'bend', turn, town });
     }
   }
   const inZone = (z, s) => Math.abs(wrapD(s, z.s)) <= z.half;
@@ -249,7 +260,7 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
     }
     return null;
   }
-  for (const z of zones) if (z.kind === 'town') for (const side of [1, -1]) { const s = clearAt(mod(z.s + side * 74, L), side, true); if (s !== null) wayside.push({ id: 'stop_mosaic', s, side, lat: 9.6 }); }
+  for (const z of zones) if (z.kind === 'town' && !z.centre) for (const side of [1, -1]) { const s = clearAt(mod(z.s + side * 74, L), side, true); if (s !== null) wayside.push({ id: 'stop_mosaic', s, side, lat: 9.6 }); }
   for (const p of [...(map.places ?? []), ...(map.wayside ?? [])]) if (p.near) { const side = Math.sign(p.lat), s = clearAt(nearestRing(...p.near).s, side); if (s !== null) wayside.push({ ...p, s, side, lat: Math.abs(p.lat), place: (map.places ?? []).includes(p) }); }
   network.stops = wayside.filter(w => w.id.startsWith('stop_')).map(w => ({ s: w.s, side: w.side }));   // автобуси стають на узбіччі: центр 4,95 м, бік 6,2 м від осі
   network.towns = zones.filter(z => z.kind === 'town').map(z => ({ s: z.s, half: z.half, village: !!z.village, name: z.name }));   // у містах (village: false) – тротуари й машини на узбіччі
@@ -282,7 +293,8 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
     at(s, side * TOE, p); fields.field(p.x, p.z, f); const e = f.edge - TRACK, id = f.i * 4096 + f.j, hitS = last === id && e * ed < 0 && fields.tracked(f.i, f.j) ? s - 2 * e / (e - ed) : -1; last = id; ed = e; if (hitS < 0) continue;
     const alongX = Math.min(f.my, FY - f.my) < Math.min(f.mx, FX - f.mx), dx = alongX ? CT : -ST, dz = alongX ? ST : CT, c = Math.cos(p.h), q = Math.sin(p.h), n = side * (dx * c - dz * q), k = (-dx * q - dz * c) / n; if (!(Math.abs(k) < 1.2)) continue;
     const near = (t, m) => Math.abs(wrapD(t.s, hitS)) < (t.half ?? 0) + m;
-    if (branches.some(t => near(t, 60)) || bridges.some(t => near(t, 90)) || controls.some(t => near(t, 30)) || plazas.some(t => near(t, 60)) || wayside.some(t => t.side === side && near(t, 24)) || zones.some(z => z.kind === 'town' ? near(z, 120) : near(z, 10) && (z.turn > 0 ? 1 : -1) === side) || exits.some(t => t.side === side && near(t, 12)) || shore(p.x, p.z) < 25) continue;
+    if (branches.some(t => near(t, 60)) || bridges.some(t => near(t, 90)) || controls.some(t => near(t, 30)) || plazas.some(t => near(t, 60)) || wayside.some(t => t.side === side && near(t, 24)) || zones.some(z => z.kind !== 'bend' ? near(z, 120) : near(z, 10) && (z.turn > 0 ? 1 : -1) === side) || exits.some(t => t.side === side && near(t, 12)) || shore(p.x, p.z) < 25) continue;
+    if ([10, 16, 22].some(b => { const e = at(hitS + k * (b - TOE), side * b, {}); fields.field(e.x, e.z, f); return Math.abs(f.edge - TRACK) > 1.4; })) continue;   // межа поля тут звертає: дороги вздовж неї не буде
     exits.push({ s: hitS, side, k });
   } }
   /** Чи накочено тут польовий з'їзд (трава не росте): уздовж від узбіччя до поля */
@@ -392,5 +404,5 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
     const f = mod(s, L) / ds, i = Math.floor(f) % n, j = (i + 1) % n, t = f - Math.floor(f), h = lerp(ring.h[i], ring.h[i + 1], t);
     out.x = lerp(ring.x[i], ring.x[j], t) + Math.cos(h) * lat; out.z = lerp(ring.z[i], ring.z[j], t) - Math.sin(h) * lat; out.y = lerp(ring.y[i], ring.y[j], t); out.h = h; out.k = ring.k[i]; return out;
   }
-  return { ring, sites, sides, branches, crossings, controls, network, noPass, zones, bridges, bridgeAt, plazas, plazaAt, plazaLocal, campusAt, plazaSkirt: SKIRT, plazaFall: FALL, walkEdge: WALK, paveY: PAVE, L, at, nearestRing, nearestRoad, route, ribbonHeight, walkAt, strips, stripW, bermAt, stripEnd: END, taper: TAPER, wayside, influence, surfaceKind, asphalt: ASPHALT, limitAt, legAt, local, inYard, wrapD, yardPath: YARD_PATH, fc: FC, map, base, rivers, fields, exits, onExit };
+  return { ring, sites, sides, branches, crossings, controls, network, noPass, zones, bridges, bridgeAt, plazas, plazaAt, plazaLocal, campusAt, reserve, wide, reserved, widen, plazaSkirt: SKIRT, plazaFall: FALL, walkEdge: WALK, paveY: PAVE, L, at, nearestRing, nearestRoad, route, ribbonHeight, walkAt, strips, stripW, bermAt, stripEnd: END, taper: TAPER, wayside, influence, surfaceKind, asphalt: ASPHALT, limitAt, legAt, local, inYard, wrapD, yardPath: YARD_PATH, fc: FC, map, base, rivers, fields, exits, onExit };
 }

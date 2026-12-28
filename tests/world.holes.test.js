@@ -23,7 +23,7 @@ test('ями: групами по 1–3, кожну групу можна про
   assert.equal(gapFor([{ lat: 0.9, r: 0.5 }, { lat: 2.8, r: 0.5 }]), null);
 });
 test('landAt: вода, ліс, забудова, поле', () => {
-  const p = R.at(map.pines ? R.nearestRing(...map.pines[0].near).s : 0, 40, {}), t = R.sites[0].world(-20, 126), b = N.bridges.map(q => R.at(q.s, 30, {})); assert.equal(N.landAt(p.x, p.z), 1); assert.equal(N.landAt(t.x, t.z), 3); for (const q of b) assert.equal(N.landAt(q.x, q.z), 2);
+  const p = R.at(map.pines ? R.nearestRing(...map.pines[0].near).s : 0, 40, {}), t = R.sites[0].world(-20, 126), b = N.bridges.map(q => R.at(q.s, 10, {})); assert.equal(N.landAt(p.x, p.z), 1); assert.equal(N.landAt(t.x, t.z), 3); for (const q of b) assert.equal(N.landAt(q.x, q.z), 2);
   const c = [0, 0, 0, 0]; for (let z = -3800; z < 3800; z += 60) for (let x = -3800; x < 3800; x += 60) c[N.landAt(x, z)]++; assert.ok(c[0] > c[1] && c[1] > 0 && c[2] > 0 && c[3] > 0);
 });
 test('sides: вісь кожної гілки від кільця до кінця, у дворів – ще й майданчик', () => {

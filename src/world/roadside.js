@@ -24,7 +24,8 @@ export function buildRoadside(ctx) {
   const inner = z => roads.zones.filter(t => t.kind === 'bend' && t.limit < z.limit && Math.abs(roads.wrapD(t.s, z.s)) < z.half);
   for (const z of roads.zones) for (const dir of [1, -1]) {
     const a = z.s - dir * z.half, e = z.s + dir * z.half;
-    if (z.kind === 'town') { sign(a, dir, [[F.town(z.name), 0.0045 * F.town(z.name).a * 128 * 1.35], ...[]]); sign(a + dir * 24, dir, [[F.limit(50)]]); sign(e, dir, [[F.town(z.name, true), 0.0045 * F.town(z.name, true).a * 128 * 1.35]]); }
+    if (z.kind === 'town') { const [here, there] = dir > 0 ? z.ends ?? [1, 1] : [...(z.ends ?? [1, 1])].reverse(); if (here) sign(a, dir, [[F.town(z.name), 0.0045 * F.town(z.name).a * 128 * 1.35], ...[]]); sign(a + (here ? dir * 24 : 0), dir, [[F.limit(50)]]); if (there) sign(e, dir, [[F.town(z.name, true), 0.0045 * F.town(z.name, true).a * 128 * 1.35]]); }
+    else if (z.kind === 'speed') sign(a + dir * 6, dir, [[F.limit(z.limit)]]);
     else { const outer = inner(z).length > 0, after = roads.limitAt(e + dir * 5); if (!outer) sign(a - dir * 60, dir, [[F.bend(z.turn * dir)]]); sign(a, dir, [[F.limit(z.limit)], [F.noPass()]]); if (after > z.limit) sign(e + dir * 4, dir, [[F.limit(after)]]); if (outer) continue;
       // щити «напрямок повороту» на зовнішньому боці кривої
       const tight = z.limit < 70, K = z.pad + (tight ? 0 : 15);   // на крутих – частіше й лицем до того, хто під'їжджає
@@ -53,7 +54,7 @@ export function buildRoadside(ctx) {
       if (i > done) { const m = seen(i + 1) ? 4 : 2; done = m === 4 ? i + 1 : i; on(s + m, side * 6.45); colliders.add(o.x, o.z, 0.14, m + 0.1, o.h, 'barrier'); }   // межа рівно там, де видно відбійник
     }
   };
-  for (const z of roads.zones) if (z.kind === 'bend' && !inner(z).length) rail(z.s - z.half + z.pad - 15, (z.half - z.pad) * 2 + 30, z.turn > 0 ? 1 : -1);
+  for (const z of roads.zones) if (z.kind === 'bend' && !z.town && !inner(z).length) rail(z.s - z.half + z.pad - 15, (z.half - z.pad) * 2 + 30, z.turn > 0 ? 1 : -1);
   if (roads.map.folds) for (let s = 0; s < L; s += 16) for (const side of [1, -1]) if (!roads.bridgeAt(s) && !guard.has(side + ':' + Math.round(s / 25))) { const e = on(s + 8, side * 17); if (roads.at(s + 8, 0, q).y - terrain.gridHeight(e.x, e.z) > 2.6) rail(s, 16, side); }   // у горах – з боку обриву
   for (const b of roads.bridges) for (const side of [1, -1]) { const l = b.big ? 60 : 32; rail(b.s - b.half - l, l, side); rail(b.s + b.half, l, side); }   // впритул до поруччя
   for (let s = 12; s < L; s += 50) for (const side of [1, -1]) { if (nearBranch(s, 26) || roads.bridgeAt(s) || inTown(s) || roads.network.stops.some(t => t.side === side && Math.abs(roads.wrapD(s, t.s)) < 64) || roads.exits.some(t => t.side === side && Math.abs(roads.wrapD(t.s - 4 * t.k, s)) < 3) || guard.has(side + ':' + Math.round(s / 25))) continue; frame(s, side * 6.05, 1, (b, x, y, z, h) => { const from = mark(b); b.box(0, -0.2, 0, 0.12, 1.05, 0.12, '#eceae4', { rough: 0.7 }).box(0, 0.62, 0, 0.126, 0.16, 0.126, '#1b1b1b', { rough: 0.7, skip: 'tb' }).box(0, 0.68, 0.066, 0.045, 0.1, 0.006, side > 0 ? '#ff3a20' : '#ffffff', { emit: -0.8, skip: 'bn' }).box(0, 0.68, -0.066, 0.045, 0.1, 0.006, side > 0 ? '#ffffff' : '#ff3a20', { emit: -0.8, skip: 'bs' }); knock?.add({ kind: 'post', x, y, z, h, H: 0.85, r: 0.06 }, since(from)); }); }
@@ -113,7 +114,7 @@ export function buildRoadside(ctx) {
 
   // ── стовпи зв'язку вздовж дороги: траверса з чотирма білими ізоляторами, крок 38 м ──
   let prev = null; for (let s = 6; s < L; s += 38) {
-    const f = inTown(s), lat = f ? -10.6 : -12.2; if (sideAt(s, 24, -1) || roads.bridgeAt(s) || roads.bridgeAt(s + 20) || roads.bridgeAt(s - 20) || roads.exits.some(t => t.side < 0 && Math.abs(roads.wrapD(t.s + 2.2 * t.k, s)) < 2.6)) { if (roads.bridgeAt(s)) prev = null; continue; }
+    const f = inTown(s), lat = f ? -10.6 : -12.2 - roads.widen(s), center = roads.zones.some(z => z.centre && Math.abs(roads.wrapD(s, z.s)) < z.half); if (center || sideAt(s, 24, -1) || roads.bridgeAt(s) || roads.bridgeAt(s + 20) || roads.bridgeAt(s - 20) || roads.exits.some(t => t.side < 0 && Math.abs(roads.wrapD(t.s + 2.2 * t.k, s)) < 2.6)) { if (center || roads.bridgeAt(s)) prev = null; continue; }
     on(s, lat); const x = o.x, z = o.z, h = o.h, y = terrain.heightAt(x, z), b = props.at(x, z), wd = { tex: T.wood, rough: 0.95, scale: 1.2 }; b.push(x, y, z, h);
     b.lathe(0, -0.5, 0, [[0.14, 0], [0.09, 8.2]], 7, '#6b5a4a', wd).box(0, -0.4, 0.14, 0.2, 1.9, 0.14, '#9b9c98', conc).box(0, 7.25, 0, 1.7, 0.09, 0.09, '#5e4e40', wd); const pts = [];
     for (const X of [-0.75, -0.35, 0.35, 0.75]) { b.lathe(X, 7.34, 0, [[0.02, 0], [0.045, 0.05], [0.03, 0.11], [0, 0.13]], 6, '#e9ece8', { rough: 0.2 }); pts.push([x + Math.cos(h) * X, y + 7.44, z - Math.sin(h) * X]); } b.pop(); colliders.add(x, z, 0.16, 0.16, h, 'barrier');
