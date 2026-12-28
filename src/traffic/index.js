@@ -15,6 +15,7 @@ const CARS = tone('white black silver grey red beige blue white'), PAINT = { car
 
 export function createTraffic({ scene, world, quality, seed = Date.now() & 0xffff, audioCtx = null }) {
   const net = world.network, count = quality.traffic, rest = parkedCars(net, { share: quality.id === 'low' ? 0.22 : 0.45 }), solids = world.collidersNear;   // лише нерухоме: машини до цієї функції додає main.js пізніше
+  for (const c of rest) if (c.lot) c.y = world.heightAt(c.x, c.z);
   const sim = createTrafficSim(net, { count, seed, tractors: VEHICLES.includes('tractor') ? 1 : 0, parked: 2, rest, ground: world.heightAt, solids }), judge = createReferee(net, sim), root = new THREE.Group(); root.name = 'traffic'; scene.add(root);
   const SHOW = quality.id === 'low' ? 150 : 300, LOT = 80, fleet = createFleet({ quality, count: count + Math.min(rest.length, LOT), root });
   const people = createPeople({ root, world, net, sim, quality });

@@ -59,3 +59,16 @@ test('чуже завдання отримує придатні дані', () =>
 test('усі тексти мають три мови, підстановки однакові', () => {
   const walk = (o, path) => { if (o.uk) { const v = l => [...o[l].matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort().join(); assert.ok(o.en && o.de, path); for (const l of ['en', 'de']) { assert.equal(v(l), v('uk'), path); assert.equal(o[l].split('\n').length, o.uk.split('\n').length, path); } } else for (const k in o) walk(o[k], `${path}.${k}`); }; walk(WHY, 'WHY'); walk(DEFECT, 'DEFECT');
 });
+test('line: the force strip shows the real peak, not the nearest sample', () => {
+  const job = normalizeJob({ id: 'peak', run: 0 });
+  for (const touch of LAW.touch) for (const dwell of LAW.dwell) for (const fault of [null, 'glass']) { const s = signals(job, { touch, dwell }, fault), top = Math.max(...s.force.map(p => p.y)); assert.ok(Math.abs(top - s.F) < 0.05, `${touch} ${dwell} ${fault}: ${top} замість ${s.F}`); assert.ok(s.force.every((p, i) => !i || p.x > s.force[i - 1].x)); }
+});
+test('line: advice names only what this hall can change', () => {
+  const job = normalizeJob({ id: 'advice', run: 0 }), seen = new Set();
+  for (let p = 1; p <= 10; p++) for (const i of [0, 0.2, 0.4]) for (const touch of LAW.touch) for (const d of pressRun(job, loopVerdict(job, p, i).T, { touch, dwell: 0 }).defects) { seen.add(d.key); for (const l of ['uk', 'en', 'de']) { assert.ok(!/місток|bridge|flash land|Gratsteg|Gratbahn|потужніший/i.test(d.text[l]), `${d.key} ${l}`); assert.equal(d.text[l].split('\n').length, 3, `${d.key} ${l}`); } }
+  assert.ok(seen.has('df.stall') && seen.has('df.nearLimit'), [...seen].join());
+});
+test('line: a cold billet is blamed on heating, a slow slide on the slide', () => {
+  const job = normalizeJob({ id: 'cause', run: 0 }), keys = (T, touch, dwell) => pressRun(job, T, { touch, dwell }).defects.map(d => d.key);
+  assert.ok(keys(1067, 300, 0).includes('cold')); assert.ok(!keys(1067, 300, 0).includes('slow')); assert.deepEqual(keys(1150, 100, 0), ['slow']); assert.deepEqual(keys(1150, 300, 0.5), ['chill']); assert.ok(keys(1067, 100, 0).includes('slow'));
+});

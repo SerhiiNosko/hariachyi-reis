@@ -1,5 +1,5 @@
 // Пояснення в цеху: короткий факт у мить, коли його видно. Тексти, схеми й правило показу – без DOM, тож таблицю NOTES бере й альбом («Конспект»).
-// Рядки кожної операції стоять за чергою показу: спершу найпомітніше. Українські тексти перевірено: docs/review/plant_notes.md і plant_notes_profile.md.
+// Рядки кожної операції стоять за чергою показу: спершу найпомітніше. Українські тексти перевірено: docs/review/plant_notes.md, plant_notes_profile.md і plant_notes_line.md.
 const N = (id, title, text, scheme = null) => { const t = a => ({ uk: a[0], en: a[1], de: a[2] }); return { id, op: id.split('.')[0], title: t(title), text: t(text), scheme }; };
 
 export const NOTES = [
@@ -137,7 +137,47 @@ export const NOTES = [
   N('batch.cut', ['Ріжуть уже готовий профіль', 'Cut after forming', 'Erst formen, dann schneiden'],
     ['Поки штаба ціла, кожна кліть веде її рівно. Короткі заготовки довелося б заводити у валки по одній.',
       'While the strip is in one piece, every stand guides it straight. Short blanks would have to be fed into the rolls one by one.',
-      'Solange das Band ganz ist, führt es jedes Gerüst gerade. Kurze Zuschnitte müsste man einzeln in die Walzen einführen.'])
+      'Solange das Band ganz ist, führt es jedes Gerüst gerade. Kurze Zuschnitte müsste man einzeln in die Walzen einführen.']),
+  N('sense.silence', ['Мовчання означає «стій»', 'Silence means “stop”', 'Schweigen heißt „Halt“'],
+    ['Обірвався дріт – сигнал зник, і прес просто стоїть. Тому датчик повідомляє «робот вийшов», а не «робот у штампі».',
+      'If a wire breaks, the signal disappears and the press simply stands still. That is why the sensor reports “robot is out”, not “robot in the die”.',
+      'Reißt ein Draht, fehlt das Signal, und die Presse bleibt einfach stehen. Darum meldet der Sensor „Roboter draußen“ und nicht „Roboter im Gesenk“.']),
+  N('sense.number', ['Так чи число', 'Yes or a number', 'Ja oder eine Zahl'],
+    ['Два датчики відповідають «так» або «ні», два дають число. Регулятору потрібне число: самого «гаряче» йому замало.',
+      'Two sensors answer yes or no, two give a number. The controller needs a number: “hot” alone is not enough.',
+      'Zwei Sensoren antworten mit Ja oder Nein, zwei liefern eine Zahl. Der Regler braucht eine Zahl: „heiß“ allein genügt ihm nicht.']),
+  N('rule.scan', ['Умова читається по колу', 'The condition runs in a loop', 'Die Bedingung läuft im Kreis'],
+    ['Контролер перевіряє умову сотні разів за секунду. Щойно зникає хоч один сигнал, зникає й дозвіл на хід.',
+      'The controller checks the condition hundreds of times a second. As soon as one signal disappears, the release disappears too.',
+      'Die Steuerung prüft die Bedingung Hunderte Male pro Sekunde. Sobald ein Signal fehlt, fehlt auch die Freigabe.'], 'scan'),
+  N('rule.safety', ['Людину захищає ще дещо', 'People have a second guard', 'Menschen schützt noch etwas'],
+    ['Крім цієї умови, завіса має власне коло безпеки. Воно зупиняє прес навіть тоді, коли в програмі помилка.',
+      'Besides this condition, the curtain has its own safety circuit. It stops the press even when the program contains an error.',
+      'Neben dieser Bedingung hat der Lichtvorhang einen eigenen Sicherheitskreis. Er hält die Presse auch dann an, wenn das Programm einen Fehler hat.']),
+  N('loop.error', ['Чому не дотягує', 'Why it stops short', 'Warum etwas fehlt'],
+    ['П-частина додає потужність, лише поки є похибка. Якби похибка зникла, зникла б і добавка, тому температура зупиняється нижче.',
+      'The P part adds power only while there is an error. If the error vanished, so would the extra power, so the temperature settles lower.',
+      'Der P-Anteil gibt nur Leistung dazu, solange es eine Abweichung gibt. Verschwände sie, verschwände auch die Zugabe, darum bleibt die Temperatur darunter.'], 'offset'),
+  N('loop.memory', ['І пам\'ятає похибку', 'I remembers the error', 'I merkt sich die Abweichung'],
+    ['І-частина накопичує похибку, доки та не зникне. Якщо накопичує зашвидко, температура проскакує уставку й повертається.',
+      'The I part sums up the error until it is gone. If it does so too fast, the temperature overshoots the set value and comes back.',
+      'Der I-Anteil summiert die Abweichung, bis sie weg ist. Geschieht das zu schnell, schießt die Temperatur über den Sollwert und kehrt zurück.'], 'overshoot'),
+  N('stroke.servo', ['Прес без маховика', 'A press without a flywheel', 'Presse ohne Schwungrad'],
+    ['Сервопрес не має маховика й муфти: двигун сам веде повзун. Тому підхід швидкий, а дотик повільний.',
+      'A servo press has no flywheel and no clutch: the motor itself drives the slide. So the approach is fast and the contact is slow.',
+      'Eine Servopresse hat weder Schwungrad noch Kupplung: Der Motor führt den Stößel selbst. Darum ist der Anlauf schnell und das Auftreffen langsam.'], 'servo'),
+  N('stroke.hot', ['Гаряче не тримають', 'Hot metal is not held', 'Heißes hält man nicht fest'],
+    ['Холодний штамп відбирає в поковки тепло, тому внизу її не тримають. На заповнення швидкість теж впливає, але гра цього не рахує.',
+      'The cold die draws heat from the forging, so it is not held at the bottom. Speed also affects filling, but the game does not calculate that.',
+      'Das kalte Gesenk entzieht dem Teil Wärme, darum hält man es unten nicht fest. Auch die Füllung hängt von der Geschwindigkeit ab, doch das Spiel berechnet das nicht.']),
+  N('start.compare', ['Один бреше, інші видають', 'One lies, the others tell', 'Einer lügt, andere verraten ihn'],
+    ['Поодинці сигнали схожі на правду. Несправність видно, коли їх порівняти: робот уже вийшов, а сигналу про це немає.',
+      'Taken one by one, the signals look true. The fault shows when you compare them: the robot is already out, but no signal says so.',
+      'Einzeln sehen die Signale richtig aus. Die Störung zeigt sich im Vergleich: Der Roboter ist schon draußen, aber kein Signal meldet es.']),
+  N('start.force', ['Чому впала сила', 'Why the force dropped', 'Warum die Kraft sank'],
+    ['Гарячіша сталь м\'якша, тому сила впала на п\'яту частину, а на пірометрі та сама температура. Отже, метал насправді гарячіший, ніж показує прилад.',
+      'Hotter steel is softer, so the force dropped by a fifth while the pyrometer reads the same. So the metal is really hotter than the instrument shows.',
+      'Heißerer Stahl ist weicher, darum sank die Kraft um ein Fünftel, während das Pyrometer dasselbe zeigt. Das Metall ist also heißer, als das Gerät anzeigt.'])
 ];
 const BY = new Map(NOTES.map(n => [n.id, n]));
 export const noteOf = id => BY.get(id) ?? null;
@@ -159,6 +199,10 @@ const SCHEMES = {
   neutral: () => ln('M58 72H150A56 56 0 0 0 206 16V8M58 46H150A30 30 0 0 0 180 16V8M58 72V46') + ln('M58 59H150A43 43 0 0 0 193 16V8', hot + ' stroke-dasharray="7 5"') + tx(200, 68, '+', 'text-anchor="middle"') + tx(150, 34, '−', 'text-anchor="middle"'),
   path: () => ln('M62 6V78M120 6V78M178 6V78M236 6V78', 'stroke-width="1" opacity=".45" stroke-dasharray="4 4"') + ln('M40 72H258') + ln('M40 68H62L120 50L178 32L236 14H258', hot),
   spring: () => ln('M114 12L108 60Q108 70 118 70H182Q192 70 192 60L186 12', hot + ' stroke-dasharray="6 5"') + ln('M94 12L104 62Q106 73 117 73H183Q194 73 196 62L206 12') + arrow(112, 20, 98) + arrow(188, 20, 202),
+  scan: () => { const d = 'M150 12A74 30 0 0 1 224 42M224 42A74 30 0 0 1 150 72M150 72A74 30 0 0 1 76 42M76 42A74 30 0 0 1 150 12'; return ln(d, hot) + ln('M217 34L224 43L230 33M160 67L149 72L160 77M70 51L76 41L83 50', hot) + '<rect x="132" y="2" width="36" height="20" rx="3" fill="var(--note-bg,#efe9d8)"/><rect x="206" y="32" width="36" height="20" rx="3" fill="var(--note-bg,#efe9d8)"/><rect x="58" y="32" width="36" height="20" rx="3" fill="var(--note-bg,#efe9d8)"/>' + dot(144, 12, 3) + dot(156, 12, 3) + tx(224, 47, '&amp;', 'text-anchor="middle"') + ln('M70 42l5 5l9 -10'); },
+  offset: () => ln('M50 6V76H256', 'stroke-width="1.4"') + ln('M50 18H250', 'stroke-dasharray="6 5" stroke-width="1.4"') + ln('M50 72C78 72 84 34 118 34H250', hot) + ln('M210 20V32M206 24L210 19L214 24M206 28L210 33L214 28', 'stroke-width="1.4"'),
+  overshoot: () => ln('M50 6V76H256', 'stroke-width="1.4"') + ln('M50 34H250', 'stroke-dasharray="6 5" stroke-width="1.4"') + ln('M50 72C74 72 82 10 108 10C132 10 136 42 164 40C182 38 190 34 250 34', hot),
+  servo: () => ln('M50 6V76H256', 'stroke-width="1.4"') + ln('M50 48H250', 'stroke-width="1" opacity=".5" stroke-dasharray="4 4"') + ln('M58 10C120 14 150 44 176 74', 'stroke-dasharray="6 5"') + ln('M58 10H84L108 48L196 74', hot),
   depth: () => cone(82, 14) + cone(218, 24.5) + tx(82, 22, '60 HRC', 'text-anchor="middle"') + tx(218, 22, '30 HRC', 'text-anchor="middle"')
 };
 /** Схема факту як рядок SVG ('' – схеми немає). lang – лише для десяткової коми */

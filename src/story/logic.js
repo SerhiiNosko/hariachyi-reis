@@ -17,8 +17,8 @@ export function episodeOf(orderId, done) {
   if (done.includes(orderId)) return 0; const k = SECOND.indexOf(orderId); if (k < 0) return STORY.includes(orderId) ? doneCount(done) + 1 : 0;
   return doneCount(done) === STORY.length && SECOND.slice(0, k).every(id => done.includes(id)) ? STORY.length + 1 + k : 0;
 }
-/** Берег у Світловодську: 0 – нічого, 1 – пірс і човен під брезентом, 2 – човен синій, 3 – щогла, вітрило, стіл. Нове видно вже на під'їзді, як і стіл у дворі кузні */
-export const shoreOf = (done, trip = null) => (trip?.stage === 'toCustomer' && (trip.ep === 6 || trip.ep === 8) ? trip.ep - 5 : SECOND.filter(id => done.includes(id)).length);
+/** Берег у Світловодську: 0 – нічого, 1 – пірс і човен під брезентом, 2 – човен синій, 3 – щогла, вітрило, стіл. Пірс видно вже на під'їзді в шостому рейсі, а вітрило й стіл – лише коли здано восьмий: фінал не розкриваємо раніше */
+export const shoreOf = (done, trip = null) => (trip?.stage === 'toCustomer' && trip.ep === 6 ? 1 : SECOND.filter(id => done.includes(id)).length);
 export const stageOf = done => Math.min(MAX_STAGE, doneCount(done));
 export const townOf = siteId => (siteId ?? '').split('_')[0];
 /** Сліди сюжету у світі й кабіні: лише з того, що здано, тож вимкнена рація на них не впливає */

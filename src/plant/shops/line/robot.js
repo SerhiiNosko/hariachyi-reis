@@ -28,7 +28,9 @@ export function createRobot(parent, kit, { x, z }) {
   B(b => { b.add(cylC(0.065, 0.11, 24, 0.008), 'steel', STEEL, [0, 0, 0], X); b.add(cylC(0.062, 0.12, 24, 0.008), 'enamel', DARK, [0, 0.1, 0]); b.add(cylC(0.13, 0.012, 32, 0.003), 'steel', 0xc4cbcd, [0, 0.17, 0]); b.add(box(0.13, 0.12, 0.07, 0.012), 'enamel', DARK, [0, 0.24, 0]); }).build(hand);
   jaw.forEach((j, i) => { const s = i ? 1 : -1; j.position.set(s * 0.03, 0.27, 0); B(b => { b.add(box(0.026, 0.5, 0.034, 0.005), 'steel', 0x8a9195, [s * 0.012, 0.23, 0]); b.add(box(0.02, 0.1, 0.045, 0.004), 'steel', 0x6e7579, [s * 0.006, 0.52, 0]); for (const q of [-1, 1]) b.add(box(0.018, 0.075, 0.03, 0.003), 'steel', 0x6e7579, [s * 0.016, 0.59, q * 0.012], [0, 0, 0]); }).build(j); });
   tip.position.y = TOOL;
-  root.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  // тінь кидає лише найбільша деталь кожної ланки: болти й кільця її не змінюють, а малювати їх удруге дорого
+  for (const n of [root, turret, upper, fore, hand]) { const m = n.children.filter(o => o.isMesh), big = Math.max(...m.map(o => o.geometry.attributes.position.count)); m.forEach(o => { o.castShadow = o.geometry.attributes.position.count === big; }); }
+  for (const j of jaw) j.children.forEach(o => { o.castShadow = false; });
 
   const st = { az: 0, r: 1.3, y: 1.3, grip: 1 }, clamp = v => Math.max(-1, Math.min(1, v));
   function apply() {

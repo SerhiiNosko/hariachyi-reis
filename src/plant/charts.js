@@ -21,7 +21,7 @@ export function lineChart(cv, o) {
   const keep = [INK2, GRID, BG]; if (o.paper) [INK2, GRID, BG] = ['#3d5269', '#b7c3c4', '#e8ede9'];
   const H = o.h ?? 170, { x, w, h } = setup(cv, H), l = 42, r = 12, t = 10, b = 24, pw = w - l - r, ph = h - t - b;
   const lx = v => (o.log ? Math.log10(Math.max(v, 1e-3)) : v), [x0, x1] = o.x.map(lx), X = v => l + (lx(v) - x0) / (x1 - x0) * pw, Y = v => t + (1 - (v - o.y[0]) / (o.y[1] - o.y[0])) * ph;
-  for (const k of o.bands ?? []) { x.fillStyle = 'rgba(99,185,138,.17)'; x.fillRect(l, Y(k.hi), pw, Y(k.lo) - Y(k.hi)); x.fillStyle = INK2; x.fillText(L(k.label), l + 6, Y(k.hi) + 14); }
+  x.textAlign = 'left'; x.textBaseline = 'alphabetic'; for (const k of o.bands ?? []) { x.fillStyle = 'rgba(99,185,138,.17)'; x.fillRect(l, Y(k.hi), pw, Y(k.lo) - Y(k.hi)); x.fillStyle = INK2; x.fillText(L(k.label), l + 6, Y(k.hi) + 14); }
   x.lineWidth = 1; x.textBaseline = 'middle';
   for (const v of ticks(...o.y, 4)) { x.strokeStyle = GRID; x.beginPath(); x.moveTo(l, Math.round(Y(v)) + 0.5); x.lineTo(w - r, Math.round(Y(v)) + 0.5); x.stroke(); x.fillStyle = INK2; x.textAlign = 'right'; x.fillText(loc(v), l - 6, Y(v)); }
   x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.fillStyle = INK2;

@@ -1,7 +1,7 @@
 // Припарковані машини вздовж міських вулиць: стоять правим боком біля бордюру, групами з проміжками. Без THREE і DOM.
 import { KINDS, rng } from './sim.js';
 export const CURB = 5.05, KEEP_OFF = 45, BUS_IN = 78;   // м від осі до центра машини; м до перехрестя, воріт, переходу чи зупинки; м перед зупинкою, де автобус уже з'їжджає на узбіччя
-/** net.towns = [{ s, half, village }]. Повертає список того самого вигляду, що й sim.cars: x, y, z, heading, pitch, kind, color, k, v = 0 */
+/** net.towns = [{ s, half, village }]; net.park = [{ x, z, heading }] – готові місця на стоянках закладів (у списку мають lot: true; висоту дає index.js). Повертає список того самого вигляду, що й sim.cars: x, y, z, heading, pitch, kind, color, k, v = 0 */
 export function parkedCars(net, { seed = 5, share = 0.45, max = 260 } = {}) {
   const L = net.length, r = rng(seed * 31 + 7), out = [], P = {}, wrap = d => { d = ((d % L) + L) % L; return d > L / 2 ? d - L : d; };
   const busy = (s, dir) => net.controls.some(c => Math.abs(wrap(c.s - s)) < c.half + KEEP_OFF) || (net.stops ?? []).some(z => { const d = wrap(z.s - s) * dir; return Math.abs(d) < KEEP_OFF || z.side === dir && d > 0 && d < BUS_IN; }) || (net.bridges ?? []).some(b => Math.abs(wrap(b.s - s)) < b.half + 15);
@@ -14,5 +14,7 @@ export function parkedCars(net, { seed = 5, share = 0.45, max = 260 } = {}) {
       d += 2 * k.hl + 1.1 + r() * 1.6;
     }
   }
+  // стоянки закладів: далеко від осі, тож s – лише найближча точка дороги (project так далеко не бачить)
+  for (const q of net.park ?? []) { let s = 0, best = 1e18; for (let i = 0; i < L; i += 8) { net.at(i, P); const d = (P.x - q.x) ** 2 + (P.z - q.z) ** 2; if (d < best) { best = d; s = i; } } net.at(s, P); const lat = (q.x - P.x) * Math.cos(P.heading) - (q.z - P.z) * Math.sin(P.heading), van = r() < 0.15; out.push({ id: 1000 + out.length, kind: van ? 'van' : 'car', k: van ? KINDS.van : KINDS.car, dir: Math.sign(lat) || 1, s, lat, v: 0, acc: 0, blink: 0, roll: 0, pitch: 0, color: Math.floor(r() * 8), x: q.x, z: q.z, y: q.y ?? P.y, heading: q.heading, lot: true }); }
   return out;
 }

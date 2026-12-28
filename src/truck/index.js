@@ -19,7 +19,7 @@ export function createTruck({ scene, world, quality, audioCtx = null }) {
   const bus = createBus(), sim = createSim(), pose = {}, colliders = [];
   const env = { heightAt: (x, z) => world.heightAt(x, z), surfaceAt: (x, z) => world.surfaceAt(x, z), trackAt: (x, z) => world.trackAt?.(x, z) ?? 0, wetness: 0, snow: 0, colliders, nColliders: 0 };
   const model = buildTruck({ scene, quality, world }), object3D = model.root; object3D.rotation.order = 'YXZ'; scene.add(object3D);
-  const state = { x: 0, z: 0, y: 0, heading: 0, speed: 0, trailerHeading: 0, rpm: 0, gear: 1, fuel: 1, damage: 0, cargoStress: 0, dents: [], lights: false, offroad: false, massKg: totalMass(sim), cruiseKmh: 0, brakeTemp: 20, pitch: 0 };
+  const state = { x: 0, z: 0, y: 0, heading: 0, speed: 0, trailerHeading: 0, rpm: 0, gear: 1, fuel: 1, damage: 0, cargoStress: 0, dents: [], lights: false, offroad: false, massKg: totalMass(sim), cruiseKmh: 0, brakeTemp: 20, pitch: 0, holeHit: null };   // holeHit: { k, t } – останній відчутний удар тягача в ямі: сила 0…1 і час вантажівки, с; новий удар – новий t
   const box = {}, tbox = {}, evt = { impulse: 0, kind: '', target: null, speed: 0, part: 0, x: 0, z: 0, nx: 0, nz: 0, half: 0, local: { x: 0, z: 0, dx: 0, dz: 0 } };
   const cameras = createCameras({ truck: model, world }), wind = createSway(), holes = createHoles(world.network), wheelsAt = {};
   const audio = createAudio(audioCtx);
@@ -46,10 +46,11 @@ export function createTruck({ scene, world, quality, audioCtx = null }) {
     model.trailerBody.rotation.set(0, 0, pose.leanT + wind.trailer); model.trailerBody.position.y = wind.trailerHeave;
   }
 
-  /** Ями: поштовх підвіски й звук; вище 40 км/год – трохи напруги у вантажі. Рух машини не змінюється. */
+  const FELT = 0.4;   // слабший удар у кабіні майже непомітний
+  /** Ями: поштовх підвіски й звук (зменшений рух у системі – поштовх у 2,5 раза слабший); вище 40 км/год – трохи напруги у вантажі. Рух машини не змінюється. */
   function bumps() {
     const w = wheelsAt; w.rx = sim.rx; w.rz = sim.rz; w.psi = sim.psi; w.psiT = sim.psiT; w.hx = sim.rx - Math.sin(sim.psi) * DIM.hitch; w.hz = sim.rz - Math.cos(sim.psi) * DIM.hitch;
-    for (const h of holes.step(w, sim.v)) { wind.bump(h.part, h.side, h.k); audio.bump(h.k, h.part, sim.cargoKg > 0, ctx.cargo); if (sim.cargoKg > 0) sim.stress = Math.min(1, sim.stress + stressOf(h.k, sim.v)); }
+    for (const h of holes.step(w, sim.v)) { wind.bump(h.part, h.side, CALM ? h.k * 0.4 : h.k); if (h.part !== 'trailer' && h.k >= FELT) state.holeHit = { k: h.k, t: time }; audio.bump(h.k, h.part, sim.cargoKg > 0, ctx.cargo); if (sim.cargoKg > 0) sim.stress = Math.min(1, sim.stress + stressOf(h.k, sim.v)); }
   }
 
   /** Точка тягача чи причепа у світі. */

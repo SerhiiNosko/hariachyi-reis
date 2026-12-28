@@ -15,7 +15,7 @@ function leg(save, radio, ep, from, { v = 14, sea = 'right', towns = aheadAt, se
 test('друга історія: лише по черзі й після п\'ятої партії; вітряк на неї не зважає', () => {
   assert.equal(episodeOf('pierst3', STORY.slice(0, 4)), 0); assert.equal(episodeOf('armgear40x', STORY), 0, 'завчасно'); SECOND.forEach((id, k) => { const d = after(k).done; assert.equal(episodeOf(id, d), 6 + k); assert.equal(stageOf(d), 5); assert.equal(shoreOf(d), k); });
   assert.equal(episodeOf('boatgear40x', after(3).done), 0); assert.equal(episodeOf('washer45', after(1).done), 0);
-  assert.equal(traces(after(0)).paper, false); assert.equal(traces(after(1)).paper, true); assert.equal(traces(after(2), { ep: 8, stage: 'toForge' }).boat, 2); assert.equal(traces(after(2), { ep: 8, stage: 'toCustomer' }).boat, 3, 'вітрило видно вже на під\'їзді'); assert.equal(traces(after(1), { ep: 7, stage: 'toCustomer' }).boat, 1);
+  assert.equal(traces(after(0)).paper, false); assert.equal(traces(after(1)).paper, true); assert.equal(traces(after(2), { ep: 8, stage: 'toForge' }).boat, 2); assert.equal(traces(after(2), { ep: 8, stage: 'toCustomer' }).boat, 2, 'на під\'їзді вітрила й стола ще немає'); assert.equal(traces(after(3), { ep: 8, stage: 'done' }).boat, 3); assert.equal(traces(after(0), { ep: 6, stage: 'toCustomer' }).boat, 1); assert.equal(traces(after(1), { ep: 7, stage: 'toCustomer' }).boat, 1);
 });
 test('дорога до Світловодська: кожна репліка на своєму місці, пауза ≥ 75 с, море – з того боку, де вода', () => {
   const a = leg(after(0), createRadio(after(0)), 6, -2300); assert.deepEqual(a.map(g => g.id), ['b6.8', 'b6.9']); assert.ok(a[0].m > -420 && a[0].m < 580, 'тролейбус – у самому місті'); assert.ok(a[1].m > 4150 && a[1].side === 'right');

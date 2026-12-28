@@ -66,10 +66,10 @@ export function loopVerdict(job, p, i) {
 /** touch – швидкість у мить дотику, мм/с (crank – як у кривошипного преса); dwell – витримка внизу, с */
 export const LAW = { touch: [100, 300, 'crank'], dwell: [0, 0.5, 1] };
 export const CRANK = { stroke: 300, rpm: 56 };
-const stockOf = job => DIE_PARTS[job.spec.part].massKg * 1.16;
+export const stockOf = job => DIE_PARTS[job.spec.part].massKg * 1.16;
 /** Шлях повзуна від дотику до низу, мм: та сама геометрія заготовки, що в simulateDieForging */
 export function travel(job) { const g = DIE_PARTS[job.spec.part], d = g.D * 0.62; return stockOf(job) / (MATERIALS[job.material].rho * 1e-9) / (Math.PI * d * d / 4) - flashOf(job); }
-const flashOf = job => Math.round(DIE_PARTS[job.spec.part].hRec * 10) / 10;
+export const flashOf = job => Math.round(DIE_PARTS[job.spec.part].hRec * 10) / 10;
 /** Кривошип: s = R(1 − cos φ), φ – кут до нижньої точки */
 export function crankAt(h) { const R = CRANK.stroke / 2, w = CRANK.rpm * Math.PI / 30, f = Math.acos(1 - h / R); return { v: R * w * Math.sin(f), t: f / w }; }
 export const touchOf = (job, touch) => (touch === 'crank' ? crankAt(travel(job)).v : touch);
@@ -80,13 +80,17 @@ export function strokeAt(job, { touch, dwell }, t) {
   if (t < 0) return Math.min(CRANK.stroke, S - t * 760); if (t < down) return S - touch * t; return up > 0 ? Math.min(CRANK.stroke, up * 760) : 0;
 }
 /** Хід преса з температури T: сила, заповнення, поковка після витримки. Штрафи – за удар і за холод */
+/** Спільна модель радить змінити місток облою, а тут його не змінюють: порада – те, що справді є на лінії */
+const OWN = { 'df.stall': DEFECT.stall, 'df.nearLimit': DEFECT.near };
 export function pressRun(job, T, { touch, dwell }) {
   const mat = MATERIALS[job.material], g = DIE_PARTS[job.spec.part], S = travel(job), v = touchOf(job, touch), contact = touch === 'crank' ? crankAt(S).t : S / touch;
   const r = simulateDieForging({ material: job.material, part: job.spec.part, press: job.spec.press, T0: T, stockMassKg: stockOf(job), flashT: flashOf(job), transfer: TERMS.transfer, ...(touch === 'crank' ? {} : { v: touch }) });
   let Te = r.Tend; for (let t = 0; t < dwell - 1e-9; t += 0.01) Te -= contactRate(Te, g.D * 0.8, Math.max(g.depth * 0.6, 12), mat, contact + t) * 0.01;
   const vars = { v: (v / 1000).toFixed(2), lim: (TERMS.touch / 1000).toFixed(1), T: Math.round(Te), endT: TERMS.endT, x: Math.round((v / TERMS.touch) ** 2) }, extra = [];
-  if (v > TERMS.touch * 1.01) extra.push({ key: 'hit', penalty: TERMS.penalty, vars, text: DEFECT.hit }); if (Te < TERMS.endT && !r.scrap) extra.push({ key: dwell ? 'chill' : 'slow', penalty: TERMS.penalty, vars, text: dwell ? DEFECT.chill : DEFECT.slow });
-  const defects = [...r.defects, ...extra]; return { ...r, defects, quality: r.scrap ? 0 : Math.max(0, r.quality - extra.length * TERMS.penalty), v, contact, touchTime: contact + dwell, Tdie: Te, press: DIE_PRESSES[job.spec.press] };
+  if (v > TERMS.touch * 1.01) extra.push({ key: 'hit', penalty: TERMS.penalty, vars, text: DEFECT.hit }); if (Te < TERMS.endT && !r.scrap) { // той самий рух за правильної температури дав би тепліший метал – отже, винен нагрів, а не повзун
+    const cold = T < TERMS.set - TERMS.band && pressRun(job, TERMS.set, { touch, dwell }).Tdie >= TERMS.endT, key = cold ? 'cold' : dwell ? 'chill' : 'slow'; extra.push({ key, penalty: TERMS.penalty, vars: { ...vars, T0: Math.round(T), set: TERMS.set }, text: DEFECT[key] });
+  }
+  const defects = [...r.defects.map(d => (OWN[d.key] ? { ...d, text: OWN[d.key], vars: { ...d.vars, set: TERMS.set, F: (r.Fpeak / 1e6).toFixed(1), max: Math.round(DIE_PRESSES[job.spec.press].F / 1e6) } } : d)), ...extra]; return { ...r, defects, quality: r.scrap ? 0 : Math.max(0, r.quality - extra.length * TERMS.penalty), v, contact, touchTime: contact + dwell, Tdie: Te, press: DIE_PRESSES[job.spec.press] };
 }
 
 // ---------- 5. пуск і діагностика ----------
@@ -96,21 +100,24 @@ export const faultOf = job => FAULTS[job.run % FAULTS.length];
 const C2 = 14387.75; // мкм·К
 /** Справжня температура за брудного скла: 1/T = 1/Tпоказ + (λ/C2)·ln τ, наближення Віна */
 export const trueT = (shown, tau = TERMS.glass, lambda = TERMS.lambda) => 1 / (1 / (shown + 273.15) + lambda / C2 * Math.log(tau)) - 273.15;
-export const CYCLE = 8; // с, такт лінії на екрані
+/** Такт лінії, с: робот кладе заготовку, відходить, прес б'є, робот забирає поковку. Ті самі миті беруть і сигнали, і сцена */
+export const CYCLE = 10, BEAT = { put: 2, clear: 3, stop: 3.6, hit: 4.2, back: 5.9, take: 6.85, drop: 8 };
 /** Сигнали лінії. fault = null – як має бути. Лінія чекає, доки умова ходу не виконана: з несправним датчиком прес не рушає */
-export function signals(job, law, fault = null, cycles = 2) {
-  const T = fault === 'glass' ? trueT(TERMS.set) : TERMS.set, F = pressRun(job, T, law).Fpeak / 1e6, S = CRANK.stroke, down = 4.2, out = {}, n = cycles * CYCLE * 20; for (const k of SIGNALS) out[k] = [];
-  const stop = fault === 'flag' || fault === 'curtain', lag = travel(job) / touchOf(job, law.touch);
+export function signals(job, law, fault = null, shown = TERMS.set) {
+  const T = fault === 'glass' ? trueT(shown) : shown, r = pressRun(job, T, law), F = r.Fpeak / 1e6, S = CRANK.stroke, down = BEAT.hit, out = {}, n = CYCLE * 20; for (const k of SIGNALS) out[k] = [];
+  const stop = fault === 'flag' || fault === 'curtain', lag = r.contact, top = Math.round((down + lag) * 20);   // точка top стоїть точно в кінці ходу, інакше пік сили губиться між відліками
   for (let k = 0; k <= n; k++) {
-    const t = k / 20, c = stop ? Math.min(t, 3.6) : t % CYCLE, inDie = c >= 2 && c < 6.4, robot = c >= 1 && c < 3, h = c < down - 0.6 || c > down + lag + law.dwell + 1.2 ? S : Math.min(S, strokeAt(job, law, c - down)), work = c >= down && c <= down + lag;
-    const put = (key, y) => out[key].push({ x: t, y }); put('part', inDie ? 1 : 0); put('out', robot || fault === 'flag' ? 0 : 1); put('free', fault === 'curtain' ? 0 : 1); put('slide', h); put('force', work ? F * ((c - down) / lag) ** 3 : 0); put('temp', TERMS.set);
+    const t = k === top ? down + lag : k / 20, c = stop ? Math.min(t, BEAT.stop) : t, inDie = c >= BEAT.put && c < BEAT.take, away = c >= BEAT.clear && c < BEAT.back, h = c < down - 0.6 || c > down + lag + law.dwell + 1.2 ? S : Math.min(S, strokeAt(job, law, c - down)), work = c >= down && c <= down + lag + law.dwell;
+    const put = (key, y) => out[key].push({ x: t, y }); put('part', inDie ? 1 : 0); put('out', away && fault !== 'flag' ? 1 : 0); put('free', fault === 'curtain' ? 0 : 1); put('slide', h); put('force', work ? F * Math.min(1, (c - down) / lag) ** 3 : 0); put('temp', shown);
   }
-  return { ...out, F, T, stop, time: cycles * CYCLE };
+  return { ...out, F, T, stop, time: CYCLE };
 }
 /** Які сигнали відрізняються від справної лінії */
 export function odd(job, law, fault) { const a = signals(job, law), b = signals(job, law, fault), tol = { part: 0.5, out: 0.5, free: 0.5, slide: 5, force: 1, temp: 5 }; return SIGNALS.filter(k => a[k].some((p, i) => Math.abs(p.y - b[k][i].y) > tol[k])); }
 export const repair = (fault, fix) => fix === fault;
 
+/** Який крок переробити: спершу нагрів, якщо він не в нормі, далі рух повзуна */
+export function repairs(job, sel, r) { if (!r.defects.length) return []; const out = []; if (!loopVerdict(job, sel.p, sel.i).ok) out.push('loop'); if (r.defects.some(d => ['hit', 'chill', 'slow'].includes(d.key)) || !out.length) out.push('stroke'); return out; }
 /** Підсумок партії: метал і закон руху. Датчики, умова й несправність балів не знімають: без них лінія просто не йде */
 export const lineResult = (job, { p, i, touch, dwell }) => pressRun(job, loopVerdict(job, p, i).T, { touch, dwell });
 export { rejected };

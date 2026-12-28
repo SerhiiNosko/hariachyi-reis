@@ -13,7 +13,7 @@ import { mapSvg, mapList, NAMES } from './core/bigmap.js';
 import { placeCard, jobsAt } from './core/placecard.js';
 import { brakeTip } from './truck/brakes.js';
 import { COURSES, PASS, passed, isPassed, missing, lesson, finish } from './core/knowledge.js';
-import { deptSheet } from './core/department.js';
+import { deptSheet, LINE } from './core/department.js';
 import { OBJECTS, stateOf } from './core/objects.js';
 import { createTraffic } from './traffic/index.js';
 import { createClearway } from './traffic/clearway.js';
@@ -63,7 +63,7 @@ const site = id => world.sites.find(s => s.id === id);
 /** Замовлення там, де його виконуватимуть: уже здане кузня віддає у власний цех, якщо він куплений і двір є у світі */
 const sited = o => { const v = siteFor(save, o); return placed(o, site(v) ? v : o.via); };
 /** Сліди сюжету у світі й кабіні: лише зі зданих замовлень */
-let cinema = null, story = null, regions = null, fauna = null; function marks() { const k = story.traces(trip); world.setMill?.(k.mill); world.setBoat?.(k.boat); world.setForgeYard?.({ shelf: k.rack, table: k.table }); truck.setKeepsakes?.({ mug: k.mug, cord: k.cord, drawing: k.drawing, paper: k.paper }); }
+let cinema = null, story = null, regions = null, fauna = null, holeHit = null; function marks() { const k = story.traces(trip); world.setMill?.(k.mill); world.setBoat?.(k.boat); world.setForgeYard?.({ shelf: k.rack, table: k.table }); truck.setKeepsakes?.({ mug: k.mug, cord: k.cord, drawing: k.drawing, paper: k.paper }); }
 
 // ---------- екрани ----------
 function screen(html) { $('#map').hidden = true; $('#screen').innerHTML = html; $('#map').innerHTML = ''; $('#hud').hidden = !!html || mode === 'plant' || mode === 'campus'; $('#screen button:not(:disabled)')?.focus({ preventScroll: true }); }
@@ -102,7 +102,7 @@ function bigmap(show = $('#map').hidden, keep = false) {
   const from = trip && { toForge: order.from, toCustomer: order.via }[trip.stage], to = trip && targetSite(trip, order), rem = route && remaining(route.points, truck.state.x, truck.state.z).left;
   $('#map').hidden = !show; if (show) $('#map').innerHTML = `<h2>${t('bigmap')}<button data-close>${t('close')}</button></h2>${chart(to, from ? { from, to, k: 1 - rem / Math.max(rem, trip.ev?.total || rem) } : null)}<p>${t('mapPick')} ${t('mapNote')}</p>`;
 }
-let wasPlant = false;
+let wasPlant = false, atLine = false;   // atLine – у цеху йде заняття з кафедри, а не замовлення
 function menu(tab = 'jobs') {
   dusk();
   if (tab !== 'map') picked = null;
@@ -112,7 +112,7 @@ function menu(tab = 'jobs') {
   const shop = Object.entries(PARTS).map(([id, p]) => { const o = offer(save, id), l = save.upgrades[id];
     return `<article class="part"><b>${esc(L(p.title))}</b><span class="lv" aria-label="${t('level')} ${l}">${[1, 2].map(i => `<i class="${i <= l ? 'on' : ''}"></i>`).join('')}</span><p>${esc(L(p.text(o ? o.level : l)))}</p><button data-buy="${id}" ${o?.can ? '' : 'disabled'}>${o ? money(o.price) : t('maxed')}</button></article>`; }).join('');
   const album = OPEN.map(id => [id, PLACES[id]]).map(([id, [n, f]]) => save.seen.includes(id) ? `<li class="on"><b>${esc(L(n))}</b><span>${esc(L(f))}</span></li>` : `<li title="${esc(t('albumHint'))}"><b>?</b></li>`).join('');
-  const on = trip && trip.stage !== 'done', resume = on ? `<div class="row now"><button class="go" data-do="resume">${t('cont')}</button><span>${esc(L(order.title))}</span></div>` : '';
+  const study = atLine && wasPlant, on = trip && trip.stage !== 'done', resume = study || on ? `<div class="row now"><button class="go" data-do="resume">${t(study ? 'toLesson' : 'cont')}</button><span>${esc(L(study ? LINE.title : order.title))}</span></div>` : '';
   const tourRow = trip?.tour && on ? '' : `<div class="row tour"><button data-do="tour">${t('tour')}</button><span>${t('tourHint')}</span></div>`;
   const setup = `<div class="row"><span>${t('graphics')}:</span>${['auto', 'low', 'medium', 'high'].map(q => `<button data-q="${q}" aria-pressed="${q === (save.quality ?? 'auto')}">${t(q)}<small>${t(q + 'Hint')}</small></button>`).join('')}
     ${['uk', 'en', 'de'].map(l => `<button data-lang="${l}" aria-pressed="${l === getLang()}">${l.toUpperCase()}</button>`).join('')}</div>
@@ -141,7 +141,7 @@ $('#map').addEventListener('mousedown', e => e.preventDefault());   // фоку�
 $('#map').addEventListener('click', e => { if (e.target.closest('[data-close]')) return bigmap(false); if (onMap(e, () => bigmap(true, true))) return; const j = e.target.closest('[data-job]'); if (j && sure(j)) start(ORDERS.find(o => o.id === j.dataset.job)); });
 $('#screen').addEventListener('click', e => {
   if (onMap(e, () => { menu('map'); })) return; const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
-  if ('dept' in d) return dept(); if (d.lesson) return attend(d.lesson); if (d.study) return research(d.study);
+  if ('dept' in d) return dept(); if ('line' in d) return mechatronics(); if (d.lesson) return attend(d.lesson); if (d.study) return research(d.study);
   if (d.grow) {
     if (!buyGrowth(save, d.grow)) return; persist(); const q = s => $('#screen').querySelector(s);
     if (GROWTH.find(i => i.id === d.grow).group === 'lab') { dept(); q(`[data-study=${d.grow}]`)?.focus(); } else { menu('garage'); (q('[data-grow]:not(:disabled)') ?? q('[data-tab=garage]'))?.focus({ preventScroll: true }); } return;
@@ -149,7 +149,7 @@ $('#screen').addEventListener('click', e => {
   if (d.tab) { menu(d.tab); $('#screen').querySelector(`[data-tab=${d.tab}]`)?.focus({ preventScroll: true }); }
   else if (d.job) { if (sure(b)) start(ORDERS.find(o => o.id === d.job)); }
   else if (d.do === 'tour') { if (sure(b)) tour(); }
-  else if (d.do === 'resume') { if (trip.stage === 'forge' && !trip.plant && wasPlant) { mode = 'plant'; screen(''); $('#plantUi').hidden = false; } else { mode = 'drive'; screen(''); } } else if (d.do === 'menu') menu();
+  else if (d.do === 'resume') { if (wasPlant && (atLine || (trip.stage === 'forge' && !trip.plant))) { mode = 'plant'; screen(''); $('#plantUi').hidden = false; } else { mode = 'drive'; screen(''); } } else if (d.do === 'menu') menu();
   else if (d.buy) { if (buy(save, d.buy)) { truck.setUpgrades?.(save.upgrades); persist(); menu('garage'); $('#screen').querySelector(`[data-buy=${d.buy}]`)?.focus({ preventScroll: true }); } }
   else if (d.do === 'copy') copyText(b.dataset.text).then(() => { b.textContent = t('copied'); });
   else if (d.q) { save.quality = d.q === 'auto' ? null : d.q; persist(); location.search = ''; if (!location.search) location.reload(); }
@@ -250,6 +250,8 @@ async function research(id) {
   audioCtx?.resume?.(); try { campus ??= (await load('campus')).createCampus({ renderer: view.renderer, quality, uiRoot: $('#campusUi'), audioCtx, bus }); } catch (e) { console.error(e); return; }
   mode = 'campus'; screen(''); campus.enter({ study: id }); persist();
 }
+/** Заняття з мехатроніки: зала автоматичної лінії без рейсу й оплати; вихід – назад до кафедри */
+function mechatronics() { audioCtx?.resume?.(); atLine = true; mode = 'plant'; screen(''); $('#hud').hidden = true; $('#plantUi').hidden = false; plant.enter({ shop: 'line', study: true, notes: save.facts, seen: save.notes }); }
 bus.on('campus:study', r => {
   const g = study(save, r.id), i = GROWTH.find(q => q.id === r.id); if (g) news = L(GROW.got).replace('{g}', money(g)).replace('{what}', L(i.gives)); persist();
 });
@@ -283,7 +285,7 @@ function act() {
   if (mode !== 'drive' || $('#act').hidden) return; if (evLive) { evWant = true; return; }
   if (trip.stage === 'free') return arrived();
   if (trip.stage === 'toForge') { trip.road = closeLeg(trip.ev, trip.road); trip.ev = null; advance(trip, order); truck.setCargo(null); retarget(); }
-  if (trip.stage === 'forge' && !trip.plant) { if (coach >= 0) { coach = -1; save.coached = true; $('#coach').hidden = true; } return story.stop('before', { trip, order }, () => { mode = 'plant'; $('#hud').hidden = true; $('#plantUi').hidden = false; plant.enter({ job: { ...jobOf(order), ...shopJob(save, order.via) }, notes: save.facts, seen: save.notes, hints: opened(save), resume: trip.plantState ?? null, onStep: st => { if (trip) { trip.plantState = st; persist(); } } }); }); }
+  if (trip.stage === 'forge' && !trip.plant) { if (coach >= 0) { coach = -1; save.coached = true; $('#coach').hidden = true; } return story.stop('before', { trip, order }, () => { atLine = false; mode = 'plant'; $('#hud').hidden = true; $('#plantUi').hidden = false; plant.enter({ job: { ...jobOf(order), ...shopJob(save, order.via) }, notes: save.facts, seen: save.notes, hints: opened(save), resume: trip.plantState ?? null, onStep: st => { if (trip) { trip.plantState = st; persist(); } } }); }); }
   if (trip.stage === 'toCustomer') {
     const run = { ...trip.plant, home: ownBonus(save, order.via), own: ownShare(trip), streak: save.clean.trips, damage: billed(trip, truck.state.damage), cargoStress: truck.state.cargoStress, fines: (trip.fines ?? []).reduce((a, f) => a + f.sum, 0), nFines: trip.fines?.length ?? 0, road: closeLeg(trip.ev, trip.road), t: trip.t, par: trip.par };
     const res = settle(order, run), grade = rankOf(run), best = save.best[order.id]; if (!best || grade.score > best.score) save.best[order.id] = { score: grade.score, rank: grade.rank, t: Math.round(trip.t) };
@@ -300,7 +302,7 @@ function night(h) { hours = h; nightT = NIGHT; const box = $('#night'); box.text
 $('#act').addEventListener('click', act);
 bus.on('note:seen', ({ id }) => { if (!save.notes.includes(id)) { save.notes.push(id); persist(); } });
 bus.on('plant:done', r => { trip.plant = r; trip.plantState = null; });
-bus.on('plant:exit', () => { plant.leave(); mode = 'drive'; $('#plantUi').hidden = true; $('#hud').hidden = false; retarget(); if (trip.plant) story.stop('after', { trip, order }, () => { marks(); persist(); }); });
+bus.on('plant:exit', r => { plant.leave(); atLine = false; if (r?.study) { $('#plantUi').hidden = true; return dept(); } mode = 'drive'; $('#plantUi').hidden = true; $('#hud').hidden = false; retarget(); if (trip.plant) story.stop('after', { trip, order }, () => { marks(); persist(); }); });
 
 // ---------- HUD ----------
 let actWas = ''; function actText(s, key = 'E') { if (actWas === s + key + getLang()) return; actWas = s + key + getLang(); $('#act').innerHTML = esc(s) + keyHint(key); }
@@ -326,7 +328,7 @@ function hud(dt) {
   const hot = brakeTip(s.brakeTemp, s.pitch, s.cruiseKmh > 0, tip); if (hot && hot !== 'brakeCool' && !led() && (!tip || (hot === 'brakeOver' && tip !== hot))) say('brakeHot', 4); tip = hot;   // коротко й один раз на спуск
   showOffers(watch.step(0.1, { kmh, limit: road?.limitKmh ?? 0, cruise: s.cruiseKmh, cut: cutT > 0, offroad: s.offroad && !dock?.inside && !!road && road.dist > 9, lost: !trip.tour && rem?.off > 60, gas, damage: s.damage, auto: led() })); saidT -= 0.1;
   $('#warn').textContent = saidT > 0 ? t(said) : over && !trip.tour && kmh > road.limitKmh + 12 ? t('over') : dock?.inside && !dock.stopped && !led() ? t('dockHint') : cutT > 0 && !led() ? t('cutIn') : rem?.off > 60 && !trip.tour ? t('offroute') : view.struggling && quality.id !== 'low' ? (byItself && save.auto?.level === quality.id && (save.auto = { level: lowerLevel(quality.id), was: [], fixed: true }), t(byItself ? 'slowAuto' : 'slow')) : '';
-  story.update(0.1, { trip, order, s, road, left: rem?.left, herd: fauna && { gate: fauna.gate, phase: fauna.herd.phase }, card: !$('#place').hidden || fineT > 0, note: ['#coach', '#place', '#fine', '#event', '#act'].some(q => !$(q).hidden) || !$('#map').hidden || !!$('#warn').textContent || cutT > 0 || !!dock?.inside || evDoneT > 0 });
+  story.update(0.1, { trip, order, s, road, left: rem?.left, herd: fauna && { gate: fauna.gate, phase: fauna.herd.phase }, hole: s.holeHit !== holeHit ? (holeHit = s.holeHit)?.k : undefined, card: !$('#place').hidden || fineT > 0, note: ['#coach', '#place', '#fine', '#event', '#act'].some(q => !$(q).hidden) || !$('#map').hidden || !!$('#warn').textContent || cutT > 0 || !!dock?.inside || evDoneT > 0 });
   const c = mini, k = 0.16; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, 220, 220); c.translate(110, 140); c.rotate(s.heading); c.scale(k, k); c.translate(-s.x, -s.z);
   c.lineJoin = c.lineCap = 'round';
   if (route) { c.beginPath(); for (let i = 0; i < route.points.length; i += 2) c.lineTo(route.points[i], route.points[i + 1]); c.strokeStyle = '#6d7a82'; c.lineWidth = 58; c.stroke(); c.strokeStyle = '#f2c230'; c.lineWidth = 34; c.stroke(); }

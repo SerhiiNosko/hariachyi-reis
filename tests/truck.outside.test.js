@@ -5,6 +5,9 @@ import * as THREE from 'three';
 import { Kit, LAMP } from '../src/truck/model/kit.js';
 import { headlamp, grille, fairing, backWall, tailLamp, TAIL, board, HOSE } from '../src/truck/model/outside.js';
 import { createHoses } from '../src/truck/model/hoses.js';
+import { shieldAt } from '../src/truck/model/glasses.js';
+import { decode } from '../src/people/index.js';
+import { PEOPLE } from '../src/people/data.js';
 
 /** Частка площі, де обхід трикутника збігається з нормалями вершин; заодно ловить NaN. */
 const facing = kit => { let good = 0, all = 0; const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), N = new THREE.Vector3();
@@ -17,4 +20,9 @@ test('шланги: кінці стоять на головках за будь-
   const tractor = new THREE.Group(), trailer = new THREE.Group(), h = createHoses({ tractor, trailer, material: new THREE.MeshBasicMaterial() }), a = h.mesh.geometry.attributes.position, one = a.count / HOSE.from.length, mid = (s, n) => { const v = new THREE.Vector3(); for (let j = 0; j < n; j++) v.add(new THREE.Vector3().fromBufferAttribute(a, s + j)); return v.divideScalar(n); };
   for (const deg of [0, 25, -60]) { trailer.rotation.y = deg * Math.PI / 180; h.update(); for (let i = 0; i < HOSE.from.length; i++) { const to = new THREE.Vector3().fromArray(HOSE.to[i]).applyMatrix4(trailer.matrix); assert.ok(mid(i * one, 6).distanceTo(new THREE.Vector3().fromArray(HOSE.from[i])) < 0.004); assert.ok(mid((i + 1) * one - 6, 6).distanceTo(to) < 0.004); } }
   const v = a.version; h.update(); assert.equal(a.version, v); trailer.rotation.y = 0.4; h.update(); assert.ok(a.version > v); h.dispose();
+});
+
+test('окуляри водія: у моделі людини щиток там, де його знімає glasses.js', () => {
+  const d = decode(PEOPLE.driver, 0), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(d.position, 3)); g.setIndex(new THREE.BufferAttribute(d.index, 1));
+  assert.ok(shieldAt(g), 'модель водія перезібрано: онови SHIELD у src/truck/model/glasses.js'); assert.ok(!shieldAt(g, [7950, 8322]) && !shieldAt(g, [7956, 8325]), 'щиток займає рівно цей відрізок');
 });

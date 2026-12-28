@@ -14,6 +14,7 @@ import { createKeepsakes } from './keepsakes.js';
 import { gridGeometry, stitches, shade, binnacle, console_, dashDetails, column, pillar, door, ceiling } from './dash.js';
 import { createWindscreen } from './screen.js';
 import { createPerson, sit } from '../../people/index.js';
+import { wearGlasses } from './glasses.js';
 
 const DX = -0.56, PI = Math.PI, K = { soft: 0x373533, hard: 0x42403d, deep: 0x171615, tan: 0x6a4630, light: 0x7d776c, seat: 0x3a3330, satin: 0xb9bdc0, thread: 0xc98a3c, glove: 0x7d4f2b, gloveD: 0x4c2f1b, sleeve: 0x22304a, sleeveD: 0x18223a, amber: 0xff9a3a };
 const WHEEL = new THREE.Vector3(DX, 1.93, -4.16), TILT = -PI / 4, RIM = 0.225, GRIP = 0.0165, TURNS = 13;
@@ -90,9 +91,9 @@ export function createCabin({ cab, mats, quality, world, scene }) {
   // ---- руки
   const hands = createHands({ group, wheel, mats: M, quality, RIM, R: GRIP, DX });
   // водій видно лише ззовні
-  const man = hi ? createPerson({ kind: 'driver', quality, light: 1.8 }) : null, driver = new THREE.Group(); group.add(driver);
+  const man = hi ? createPerson({ kind: 'driver', quality, light: 1.8 }) : null, driver = new THREE.Group(); let eyewear = null; group.add(driver);
   if (man) {
-    sit(man, { lean: -0.05 }); man.setArms(false); man.mesh.position.set(DX, 0.735, -3.475); man.mesh.castShadow = false; driver.add(man.mesh);
+    sit(man, { lean: -0.05 }); man.setArms(false); man.mesh.position.set(DX, 0.735, -3.475); man.mesh.castShadow = false; driver.add(man.mesh); eyewear = wearGlasses(man);
     // пройма куртки: рукави дає hands.js, вони починаються трохи попереду плеча, тож отвір закриває підкладка
     for (const m of [-1, 1]) kit.add('cloth', new THREE.CapsuleGeometry(0.074, 0.17, 5, 20).rotateX(-0.30).rotateZ(m * 0.10), 0x26344c, { at: [DX + m * 0.178, 2.075, -3.515] }); kit.build(driver, M, { cast: [] });
   }
@@ -131,6 +132,6 @@ export function createCabin({ cab, mats, quality, world, scene }) {
     },
     /** Поверхня лобового скла: на ній малюємо тріщину */
     windscreen: wg, setKeepsakes: o => keep.set(o),
-    dispose() { man?.dispose(); mirrors?.dispose(); inside.dispose(); hands.dispose(); screenGlass?.dispose(); for (const s of [cl, nv]) { s.t.dispose(); s.m.material.dispose(); } paper.dispose(); rain.material.dispose(); }
+    dispose() { eyewear?.dispose(); man?.dispose(); mirrors?.dispose(); inside.dispose(); hands.dispose(); screenGlass?.dispose(); for (const s of [cl, nv]) { s.t.dispose(); s.m.material.dispose(); } paper.dispose(); rain.material.dispose(); }
   };
 }

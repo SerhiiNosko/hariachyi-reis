@@ -65,8 +65,8 @@ export function buildBoat(stage, detail = 'hi') {
 }
 /** Брезент горбом, зі складками, по борту шнур */
 function tarp(m, lo) {
-  const n = lo ? 8 : 34, k = lo ? 4 : 14, p = (i, j) => { const t = Math.min(0.985, i / n), v = j / k * 2 - 1, w = half(t) + 0.05, fold = lo ? 0 : 0.028 * Math.sin(i * 1.9 + v * 2) * (1 - Math.abs(v) * 0.4) + 0.02 * Math.sin(v * 13 + i * 0.7), ridge = 0.62 * Math.sin(Math.PI * (0.2 + 0.62 * t)); return Math.abs(v) > 0.999 ? [Math.sign(v) * (w + 0.02), sheer(t) - 0.24 + fold, zOf(t)] : [v * w * 1.08, sheer(t) + 0.03 + ridge * (1 - Math.pow(Math.abs(v), 1.35)) + fold, zOf(t)]; };
-  for (let i = 0; i < n; i++) for (let j = 0; j < k; j++) m.quad(p(i, j), p(i, j + 1), p(i + 1, j + 1), p(i + 1, j), m.tint(C.tarp, 0.05)); for (let j = 0; j < k; j++) m.quad(p(0, j + 1), p(0, j), [p(0, j)[0], sheer(0) - 0.22, zOf(0) + 0.01], [p(0, j + 1)[0], sheer(0) - 0.22, zOf(0) + 0.01], C.tarp);
+  const n = lo ? 8 : 34, k = lo ? 4 : 14, p = (i, j) => { const t = Math.min(0.985, i / n), v = j / k * 2 - 1, w = half(t) + 0.05, fold = lo ? 0 : 0.028 * Math.sin(i * 1.9 + v * 2) * (1 - Math.abs(v) * 0.4) + 0.02 * Math.sin(v * 13 + i * 0.7), ridge = 0.6 * Math.pow(Math.sin(Math.PI * Math.min(1, 0.03 + 0.87 * t)), 0.75); return Math.abs(v) > 0.999 ? [Math.sign(v) * (w + 0.02), sheer(t) - 0.24 + fold, zOf(t)] : [v * w * 1.08, sheer(t) + 0.03 + ridge * (1 - Math.pow(Math.abs(v), 1.35)) + fold, zOf(t)]; };
+  for (let i = 0; i < n; i++) for (let j = 0; j < k; j++) m.quad(p(i, j), p(i, j + 1), p(i + 1, j + 1), p(i + 1, j), m.tint(C.tarp, 0.05)); for (let j = 0; j < k; j++) { const f = q => { const a = p(0, q); return [a[0], sheer(0) - 0.27 - (lo ? 0 : 0.035 * Math.sin(q * 2.3)), zOf(0) + 0.05 + (lo ? 0 : 0.03 * Math.sin(q * 1.7))]; }; m.quad(p(0, j + 1), p(0, j), f(j), f(j + 1), m.tint(C.tarp, 0.05)); }
   if (!lo) for (const s of [0, k]) for (let i = 0; i < n; i++) { const a = p(i, s), b = p(i + 1, s); a[1] += 0.05; b[1] += 0.05; a[0] *= 1.01; b[0] *= 1.01; m.beam(a, b, 0.018, 0.018, C.rope); }
 }
 /** Щогла, гік, грот із ледь помітним пузом, стаксель, ванти */

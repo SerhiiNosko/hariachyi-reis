@@ -5,16 +5,16 @@ import { bridge, net, put, ride, wall } from '../dev/audit/jam.mjs'; import { AS
 const clean = (r, msg) => { assert.equal(r.touch.length, 0, msg); assert.equal(r.damage, 0, msg); assert.deepEqual(r.fines, [], msg); };
 
 test('Самара: трактор попереду, ремінь послабився біля кінця мосту – ніхто нікого не торкається й ніхто не стоїть', () => {
-  for (const [s0, seed, gap] of [[1560, 1, 10], [1580, 1, 10], [1600, 2, 10], [1660, 1, 22], [1680, 2, 22]]) { const r = bridge(s0, seed, gap), msg = `подія на ${s0}, сід ${seed}: ${JSON.stringify(r)}`; clean(r, msg); assert.equal(r.events, '1/1', msg); assert.ok(r.worst < 5, msg); assert.ok(r.min < 4, msg); }
+  for (const [s0, seed, gap] of [[60, 1, 10], [80, 1, 10], [100, 2, 10], [160, 1, 22], [180, 2, 22]]) { const r = bridge(s0, seed, gap), msg = `подія за ${s0} м від середини мосту, сід ${seed}: ${JSON.stringify(r)}`; clean(r, msg); assert.equal(r.events, '1/1', msg); assert.ok(r.worst < 5, msg); assert.ok(r.min < 4, msg); }
 });
 test('перешкода впритул: за 5 с автопілот від\'їжджає назад і об\'їжджає', () => {
   for (const [gap, lat, kind] of [[0.3, 4.1, 'tractor'], [1.5, 1.9, 'truck'], [4, 3, 'car'], [20, 1.9, 'tractor']]) { const r = wall(gap, lat, 0, 2, { kind }), msg = `${kind} за ${gap} м, lat ${lat}: ${JSON.stringify(r)}`; clean(r, msg); assert.ok(r.worst < 40 && r.min < 3, msg); if (gap < 2) assert.ok(r.reversed > 2, msg); }
 });
 test('увесь рейс із трактором попереду й подією дорогою: доїжджає без дотиків', () => {
-  for (const [a, b, s0, snow] of [['dnipro_metal', 'kharkiv_forge', 1620, false], ['poltava_agro', 'dnipro_metal', 12700, true]]) { const r = ride(a, b, 3, { tractor: 40, events: [s0], snow }), msg = `${a} → ${b}: ${JSON.stringify(r)}`; clean(r, msg); assert.ok(r.done && r.worst < 15, msg); }
+  for (const [a, b, s0, snow] of [['dnipro_metal', 'kharkiv_forge', 0.08, false], ['poltava_agro', 'dnipro_metal', 0.85, true]]) { const r = ride(a, b, 3, { tractor: 40, events: [s0 * net.length], snow }), msg = `${a} → ${b}: ${JSON.stringify(r)}`; clean(r, msg); assert.ok(r.done && r.worst < 15, msg); }
 });
 test('трактор пропускає колону лише там, де вміщається поза смугою і не торкається відбійника', () => {
-  const S = {}, H = {}, P = {}, out = []; let stops = 0; for (const seed of [1, 2, 3, 4]) for (const s0 of [1400, 3560, 8950, 13200]) {
+  const S = {}, H = {}, P = {}, out = []; let stops = 0; for (const seed of [1, 2]) for (let s0 = 700; s0 < net.length; s0 += 1900) {
     const sim = createTrafficSim(net, { count: 1, seed, tractors: 1, solids: colliders.near }), c = sim.cars[0], pl = { on: true, s: s0, lat: LANE_C, tail: LANE_C, dir: 1, v: 9, front: 3, rear: 13, hw: 1.27, cross: false, gateS: null }; put(sim, c, s0 + 25, 1);
     for (let t = 0; t < 90; t += 1 / 30) { const d = sim.wrap(c.s - pl.s); if (d > 18) pl.s += 9 / 30; sim.update(1 / 30, pl.s, pl); if (!c.active) break; if (c.mode !== 'halt' || c.v > 0.05) continue; stops++; assert.ok(Math.abs(c.lat) > ASIDE - 0.2, `s ${c.s.toFixed(0)}: став на lat ${c.lat.toFixed(2)}`); assert.equal(roads.bridgeAt(c.s) ?? null, null);
       Object.assign(S, { x: c.x, z: c.z, heading: c.heading, hw: 1.25, hl: 5.2 }); const n = colliders.near(c.x, c.z, 7, out); for (let i = 0; i < n; i++) assert.ok(!obbHit(S, out[i], H), `s ${c.s.toFixed(0)}: торкається ${out[i].kind}`); break; }
