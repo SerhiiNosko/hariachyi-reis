@@ -1,4 +1,5 @@
 // Усі об'єкти карти: куди їздити й що це. Новий об'єкт = рядок тут; двір для нього дає світ (world.sites з тим самим id).
+import { READY, OWN_SITE } from './growth.js';
 const X = (uk, en, de) => ({ uk, en, de });
 export const KINDS = {
   metalbase: X('Метал', 'Metal stock', 'Stahllager'), forge: X('Кузня', 'Forge', 'Schmiede'), plant: X('Цех', 'Shop', 'Werk'),
@@ -42,7 +43,10 @@ export const OBJECTS = [
   { id: 'frankivsk_tools', city: 'frankivsk', region: 'west', kind: 'customer', name: X('Завод інструментів', 'Tool works', 'Werkzeugfabrik'),
     about: X('Замовник поковок для ручного інструменту.', 'The customer for hand-tool forgings.', 'Der Kunde für Schmiedeteile für Handwerkzeuge.') },
   { id: 'yaremche_rescue', city: 'yaremche', region: 'west', kind: 'customer', name: X('Гірські рятувальники', 'Mountain rescue', 'Bergrettung'),
-    about: X('Рятувальникам потрібні міцні поковки для лебідок і гаків.', 'Rescuers need strong forgings for winches and hooks.', 'Die Bergretter brauchen feste Schmiedeteile für Winden und Haken.') }
+    about: X('Рятувальникам потрібні міцні поковки для лебідок і гаків.', 'Rescuers need strong forgings for winches and hooks.', 'Die Bergretter brauchen feste Schmiedeteile für Winden und Haken.') },
+  // buy – місце треба купити; доки приміщення не ввімкнено в READY, на карті його немає
+  ...(READY.includes('hall') ? [{ id: OWN_SITE, city: 'kharkiv', region: 'east', kind: 'forge', buy: 'hall', name: X('Власний цех', 'Your own shop', 'Eigene Werkhalle'),
+    about: X('Твоє приміщення з піччю, молотом, гартуванням, відпуском і контролем. Повторні замовлення виконуєш тут.', 'Your own premises with a furnace, hammer, quenching, tempering and inspection. Repeat jobs are done here.', 'Deine eigene Halle mit Ofen, Hammer, Härten, Anlassen und Prüfung. Wiederholte Aufträge erledigst du hier.') }] : [])
 ];
 /** Афішу кінотеатру видно з карти й без будівлі, тож він завжди open. open – можна їхати; study – спершу курс; soon – місця ще немає у світі. built – id сайтів, які вже збудовано */
-export const stateOf = (o, built, courses = []) => (o.kind === 'cinema' ? 'open' : !built.includes(o.id) ? 'soon' : o.course && !courses.includes(o.course) ? 'study' : 'open');
+export const stateOf = (o, built, courses = []) => (o.kind === 'cinema' ? 'open' : !built.includes(o.id) ? 'soon' : o.buy && !courses.includes(o.buy) ? 'sale' : o.course && !courses.includes(o.course) ? 'study' : 'open');

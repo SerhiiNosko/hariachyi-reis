@@ -1,6 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { TERMS, ITEMS, READY, OWN_SITE, growOf, has, stateOf, buy, study, list, opened, kitAt, missingKit, ownBonus } from '../src/core/growth.js';
-import { newSave, loadSave, writeSave } from '../src/core/save.js'; import { ORDERS, settle } from '../src/core/orders.js'; import { BASIC, missing } from '../src/core/knowledge.js'; import { DIE_PRESSES } from '../src/sim/dieforging.js'; import { PRICES } from '../src/core/garage.js';
+import { TERMS, ITEMS, READY, OWN_SITE, growOf, has, stateOf, buy, study, list, opened, kitAt, missingKit, ownBonus, shopJob, siteFor, placed, shopBlock } from '../src/core/growth.js';
+import { newSave, loadSave, writeSave } from '../src/core/save.js'; import { ORDERS, settle } from '../src/core/orders.js'; import { BASIC, missing } from '../src/core/knowledge.js'; import { DIE_PRESSES, DIE_PARTS, simulateDieForging as sim } from '../src/sim/dieforging.js'; import { PRICES } from '../src/core/garage.js';
 const ALL = ITEMS.map(i => i.id), LAB = ITEMS.filter(i => i.group === 'lab').map(i => i.id), rich = (money = 1e7) => ({ ...newSave(), money });
 const store = text => ({ text, getItem() { return this.text; }, setItem(_, v) { this.text = v; } });
 
@@ -82,4 +82,53 @@ test('з нуля до всього доходиш без глухого кут�
 });
 test('останні гроші, віддані за цех чи гараж, не заводять у глухий кут: перше замовлення нічого не коштує', () => {
   const s = rich(TERMS.hall.price); buy(s, 'hall', ALL); assert.equal(s.money, 0); assert.equal(missing(ORDERS[0].ops, s), null); assert.ok(settle(ORDERS[0], { quality: 50, scrap: false }).total > 0); assert.ok(Object.values(PRICES).flat().every(p => p > 0));
+});
+
+// ---------- власний цех: що обладнання міняє в розрахунку ----------
+import * as O from '../src/core/orders.js'; import * as P from '../src/plant/logic.js'; import { MATERIALS } from '../src/ported/sim/materials.js'; import { simulateHeatTreat, HT } from '../src/sim/heattreat.js';
+const owner = (...ids) => { const s = { ...rich(), done: ORDERS.map(o => o.id) }; for (const id of ['hall', ...ids]) assert.ok(buy(s, id, ALL), id); return s; }, near = (a, b, m) => assert.ok(Math.abs(a - b) < 1e-3, `${m}: ${a} замість ${b}`);
+const die = o => sim({ material: 'st40x', part: 'gear', T0: 1100, stockMassKg: DIE_PARTS[o.part ?? 'gear'].massKg * 1.2, flashT: 1.8, press: 'crank40', ...o });
+/** Нагріта заготовка першого замовлення й удари; tune – поправки цеху */
+function forge(blows, tune = {}) {
+  const p = P.newPiece('st45', { d: 40, h: 63 }), spec = { h: 20, tol: 1 }; if (tune.clean) p.clean = true; p.T = p.Tpeak = 1150; P.finishHeat(p);
+  const heat = P.heatVerdict(p, spec), scale = blows.map(e => P.strike(p, e).scale), v = P.hammerVerdict(p, spec), of = q => q.defects.map(d => [d.key, d.penalty]); return { p, spec, heat: of(heat), scale, h: p.h, quality: v.quality, defects: of(v) };
+}
+test('у чужу кузню не передаємо нічого; у власному цеху – лише те, що дає куплене', () => {
+  const all = owner('inductor', 'press40', 'robot'); for (const s of [newSave(), owner(), all]) for (const id of ['kharkiv_forge', 'poltava_profile', undefined]) assert.deepEqual(shopJob(s, id), {});
+  assert.deepEqual(shopJob(owner(), OWN_SITE), { own: true, kit: [], tune: {} }); assert.deepEqual(shopJob(owner('inductor'), OWN_SITE).tune, { clean: true }); assert.deepEqual(shopJob(owner('robot'), OWN_SITE).tune, { transfer: 2 });
+  assert.deepEqual(shopJob(all, OWN_SITE), { own: true, kit: ['inductor', 'press40', 'robot'], tune: { clean: true, presses: ['crank40'], transfer: 2 } }); for (const id of shopJob(all, OWN_SITE).tune.presses) assert.ok(DIE_PRESSES[id], id);
+});
+test('де виконувати: перший раз і без цеху – там, де написано; здане – у власному, штампування – лише зі своїм пресом', () => {
+  const by = id => ORDERS.find(o => o.id === id), w = by('washer45'), g = by('gear40x'), t = by('tentpost'); assert.equal(siteFor({ ...rich(), done: ['washer45'] }, w), 'kharkiv_forge');
+  const s = owner(); assert.equal(siteFor(s, w), OWN_SITE); assert.equal(siteFor(s, g), 'kharkiv_forge'); assert.equal(siteFor(s, t), t.via); assert.equal(siteFor({ ...s, done: [] }, w), 'kharkiv_forge'); assert.equal(siteFor(owner('press40'), g), OWN_SITE);
+  assert.equal(placed(w, w.via), w); assert.equal(placed(w, undefined), w); assert.deepEqual(placed(w, OWN_SITE), { ...w, via: OWN_SITE }); assert.equal(w.via, 'kharkiv_forge', 'саме замовлення не змінилося');
+});
+test('блок покупок: порожній, доки нічого не готово; спершу приміщення, потім обладнання', () => {
+  const L = o => o.uk, m = n => `${n} ₴`, ids = h => [...h.matchAll(/data-grow="(\w+)"/g)].map(q => q[1]); if (!READY.some(id => !LAB.includes(id))) assert.equal(shopBlock(rich(), L, m), '');
+  assert.deepEqual(ids(shopBlock(rich(), L, m, ALL)), ['hall']); assert.match(shopBlock(newSave(), L, m, ALL), /disabled/); assert.deepEqual(ids(shopBlock(owner(), L, m, ALL)), ['inductor', 'press40', 'robot']); assert.deepEqual(ids(shopBlock(owner('robot'), L, m, ['hall', 'robot'])), []);
+});
+test('у звичайній кузні все як було: числа зняті 28.12.2026 до появи власного цеху', () => {
+  for (const [part, press, T0, k, flashT, T, F, fill, q] of [['gear', 'crank25', 1150, 1.24, 2.4, 1134.418, 22.198, 1, 100], ['gear', 'crank40', 1100, 1.2, 1.8, 1086.229, 32.939, 1, 100], ['gear', 'crank25', 950, 1.1, 1.2, 940.762, 25, 0.961, 0], ['flange', 'crank40', 1000, 1.22, 2, 988.18, 27.962, 1, 100]])
+    for (const own of [{}, shopJob(owner('robot'), 'kharkiv_forge').tune ?? {}, { transfer: undefined }]) { const r = die({ part, press, T0, stockMassKg: DIE_PARTS[part].massKg * k, flashT, ...own }); near(r.Tstart, T, 'початкова температура'); near(r.Fpeak / 1e6, F, 'сила'); near(r.fill, fill, 'заповнення'); assert.equal(r.quality, q); }
+  assert.deepEqual(P.SCALE, { light: 0.4, penalty: 4 }); const a = forge([1, 1, 1, 1]), b = forge([0.36, 1, 1, 1]);
+  assert.deepEqual([a.heat, a.scale, a.quality, a.defects], [[['scale', 5]], ['pits', null, null, null], 36, [['tooTall', 60], ['pits', 4]]]); near(a.h, 29.6, 'висота'); assert.deepEqual([b.heat, b.scale, b.quality, b.defects], [[['scale', 5]], ['off', null, null, null], 40, [['tooTall', 60]]]); near(b.h, 33.2, 'висота');
+});
+// Доки вставок із docs/review/growth/cherha-v.md немає, ці перевірки чекають. Щойно READY не порожній – вони обов'язкові
+const wired = die({ transfer: 2 }).Tstart !== die({}).Tstart && !!O.FLANGE, later = { skip: !wired && !READY.length && 'чекає вставок черги В' };
+test('робот: заготовка гарячіша на початку ходу, режим не гірший у жодній точці', later, () => {
+  let better = 0; for (const part of ['gear', 'flange']) for (const press of ['crank25', 'crank40']) for (let T0 = 900; T0 <= 1200; T0 += 50) for (const k of [1.06, 1.14, 1.22, 1.3]) for (const flashT of [1.2, 1.8, 2.4]) {
+    const o = { part, press, T0, stockMassKg: DIE_PARTS[part].massKg * k, flashT }, a = die(o), b = die({ ...o, ...TERMS.robot.tune }), dT = b.Tstart - a.Tstart; assert.ok(dT > 3 && dT < 20, `${dT}`); assert.ok(b.quality >= a.quality, JSON.stringify(o)); if (b.quality > a.quality) better++;
+  }
+  assert.ok(better > 0);
+});
+test('індуктор: сильний перший удар не лишає ямок; угар і осідання ті самі', later, () => {
+  const a = forge([1, 1, 1, 1]), b = forge([1, 1, 1, 1], TERMS.inductor.tune); assert.deepEqual(b.scale, [null, null, null, null]); assert.ok(!b.p.pits); assert.equal(b.quality, a.quality + P.SCALE.penalty); assert.equal(b.h, a.h); assert.deepEqual(b.heat, a.heat);
+  P.finishHeat(b.p); assert.equal(b.p.heats, 2); P.strike(b.p, 1); assert.ok(!b.p.pits); P.finishHeat(b.p); P.finishHeat(b.p); assert.equal(b.p.heats, 3, 'повернення без удару – той самий нагрів');
+});
+test('фланець: лише у власному цеху з пресом 40 МН, розв\'язний, вантаж на фуру, надбавка в розрахунку', later, () => {
+  const o = O.FLANGE, s = owner('press40'); assert.equal(missingKit(o, owner()), 'press40'); assert.equal(missingKit(o, s), null); assert.equal(o.via, OWN_SITE); assert.equal(ORDERS.includes(o), READY.includes('press40')); assert.equal(missing(o.ops, s), 'die');
+  let q = 0, h = 0; for (const k of [1.14, 1.18, 1.22, 1.26]) for (const flashT of [1.4, 1.8, 2.2]) q = Math.max(q, die({ part: 'flange', T0: 1100, stockMassKg: DIE_PARTS.flange.massKg * k, flashT, press: TERMS.press40.tune.presses[0] }).quality);
+  for (let T = 160; T <= 660; T += 20) h = Math.max(h, simulateHeatTreat({ material: o.material, d: o.spec.section, Taust: HT[o.material].Taust[0] + 15, soakMin: o.spec.section * 1.1, medium: 'oil', Ttemper: T, temperH: 1, target: { hrc: o.spec.hrc } }).quality);
+  assert.ok(q >= 90 && h >= 90, `${q} ${h}`); const t = o.count * o.unitKg / 1000; assert.ok(t > 6 && t * 1.2 <= 25, `${t} т`); assert.ok(MATERIALS[o.material]);
+  const a = settle(o, { quality: 90 }), b = settle(o, { quality: 90, home: ownBonus(s, OWN_SITE) }), line = b.lines.find(l => l.key === 'home'); assert.equal(line.sum, Math.round(a.lines[0].sum * TERMS.ownBonus)); assert.ok(b.total > a.total); assert.ok(!settle(o, { quality: 90, home: ownBonus(s, 'kharkiv_forge') }).lines.some(l => l.key === 'home')); assert.equal(settle(o, { quality: 0, scrap: true, home: 0.15 }).total, 0);
 });

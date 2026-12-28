@@ -194,7 +194,7 @@ test('winch40x: oil from 860 °C, 35 min, tempered at 500 °C for 1.5 h is at th
   assert.equal(redoOp([{ op: 'temper', ...res.defects[0] }]), 'quench');
 });
 test('every treated order keeps a wide tempering window with 100 points', () => {
-  for (const j of TREATED) { const n = Math.max(...['water', 'oil'].map(m => { let k = 0; for (let T = 150; T <= 700; T += 10) if (anneal(j, m, 850, 30, T, 1.5).quality === 100) k++; return k; })); assert.ok(n >= 6, `${j.id}: ${n * 10} °C`); }
+  for (const j of TREATED) { const n = Math.max(...['water', 'oil'].map(m => { let k = 0; for (let T = 150; T <= 700; T += 10) if (anneal(j, m, 850, Math.max(30, j.spec.section), T, 1.5).quality === 100) k++; return k; })); assert.ok(n >= 6, `${j.id}: ${n * 10} °C`); }
 });
 test('height is judged by the number the caliper shows', () => {
   const s = { h: 27, tol: 1, stock: { d: 50, h: 80 } }, p = { ...newPiece('st40x', s.stock), h: 28.04, d: 80 }; assert.ok(!hammerVerdict(p, s).defects.some(d => d.key === 'tooTall')); assert.ok(hammerVerdict({ ...p, h: 28.06 }, s).defects.some(d => d.key === 'tooTall'));

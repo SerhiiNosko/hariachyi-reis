@@ -20,6 +20,7 @@ export function scan(net, sim, pl, route = null) {
   for (const c of sim.cars) if (c.active && Math.abs(c.lat - own) < 2.4) { const g = sim.wrap(c.s - pl.s) * pl.dir - pl.front - c.k.hl; if (g > -2 && g < 260 && (!leader || g < leader.gap)) leader = { gap: Math.max(0.3, g), v: c.v * c.dir * pl.dir }; }
   for (const l of sim.lights) { const d = sim.wrap(l.s - pl.s) * pl.dir - l.half - pl.front; if (d > -1 && d < 260 && (l.state === 'red' || (l.state === 'yellow' && pl.v ** 2 / 4 < d) || (l.state === 'green' && late(sim, l, d, pl.v)))) stop = Math.min(stop ?? 1e9, Math.max(0.3, d)); }
   for (const w of sim.walks) if (w.busy && sim.inWay(w, pl.dir)) { const d = sim.wrap(w.s - pl.s) * pl.dir - w.half - pl.front; if (d > -0.5 && d < 120) stop = Math.min(stop ?? 1e9, Math.max(0.3, d - 0.8)); }
+  if (sim.herd?.on) { const h = sim.herd, d = sim.wrap(h.s - pl.s) * pl.dir - h.half - h.stop - pl.front; if (d > -h.stop && d < 300) stop = Math.min(stop ?? 1e9, Math.max(0.3, d + 2)); }   // череда переходить дорогу
   const turn = leftTurn(net, route); if (turn && turn.dir === pl.dir && !sim.lets) {   // lets – зустрічний уже став і пропускає
     const d = sim.wrap(turn.s - pl.s) * pl.dir - pl.front;
     if (d > -1 && d < 70) for (const c of sim.cars) if (c.active && c.dir !== pl.dir) { const a = sim.wrap(turn.s - c.s) * c.dir; if (a > -(c.k.hl + 12) && a < 30 + c.v * 10 && !yields(c, a)) { stop = Math.min(stop ?? 1e9, Math.max(0.3, d - 1)); break; } }

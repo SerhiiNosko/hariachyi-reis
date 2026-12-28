@@ -41,6 +41,6 @@ export function mapSvg(text, { at = null, goal = null, built = Object.keys(SITE_
 /** Перелік об'єктів поруч із картою. say – { study, soon, goal } готові підписи, course – id курсу → назва */
 export function mapList(text, { built, courses = [], goal = null, say, course }) {
   return Object.keys(REGIONS).map(r => `<section><h3>${text(REGIONS[r])}</h3><ul>${OBJECTS.filter(o => o.region === r).map(o => {
-    const s = stateOf(o, built, courses), note = o.id === goal ? say.goal : s === 'soon' ? say.soon : s === 'study' ? `${say.study}: ${course(o.course)}` : text(KINDS[o.kind]);
+    const s = stateOf(o, built, courses), note = o.id === goal ? say.goal : s === 'soon' ? say.soon : s === 'sale' ? say.sale : s === 'study' ? `${say.study}: ${course(o.course)}` : text(KINDS[o.kind]);
     return `<li class="${s}${o.id === goal ? ' aim' : ''}"><button data-ob="${o.id}">${icon(o.kind)}<b>${text(o.name)}</b><span>${text(NAMES[o.city])} · ${note}</span></button></li>`; }).join('')}</ul></section>`).join('');
 }

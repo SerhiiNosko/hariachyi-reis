@@ -1,10 +1,11 @@
 // Цехи: контракт plant (docs/ARCHITECTURE.md). Який цех відкрити, вирішує маршрут замовлення; гра бачить один об'єкт plant.
 import { createForge } from './forge.js';
 import { createProfileShop } from './shops/profile/index.js';
+import { createLineShop } from './shops/line/index.js';
 export { NOTES, noteOf, noteScheme } from './notes.js';
 
 /** Новий цех = новий рядок: операція в job.ops → хто його будує */
-const SHOPS = { profile: createProfileShop };
+const SHOPS = { profile: createProfileShop, line: createLineShop };
 export const shopOf = job => (job?.ops ?? []).find(op => SHOPS[op]) ?? 'forge';
 
 export function createPlant(opts) {

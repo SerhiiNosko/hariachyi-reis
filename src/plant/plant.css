@@ -113,3 +113,13 @@ figure.pl-chart{margin:0}
 @media (max-height:700px){.pl-body{gap:9px;padding:9px 14px}.pl-foot{padding:9px 14px 11px}}
 @media (prefers-reduced-motion:reduce){.pl-stamp,.pl-fact{animation:none}}
 .pl:has(.pl-review) .pl-note{display:none}
+
+/* дільниця мехатроніки: датчики, картки умови, таблиця станів */
+.pl-kv dt.now{color:var(--safety);font-weight:600}.pl h3.pl-ask{font-size:17px;font-weight:600;line-height:1.25}
+.pl-picks{display:grid;gap:6px}.pl-picks button{display:flex;align-items:center;gap:12px;min-height:42px;padding:6px 12px;border:1px solid var(--rim);border-radius:5px;background:#182322;font-weight:600;text-align:left}
+.pl-picks svg{flex:none;color:var(--ink2)}.pl-picks button:hover:not(:disabled),.pl-cards button:hover:not(:disabled){background:#364a47}.pl-picks button:disabled{opacity:.42;cursor:default}.pl-picks .on{border-color:var(--ink);opacity:1!important}.pl-picks .on.no{border-color:var(--bad)}
+.pl-read{min-height:21px;color:var(--ink2)}.pl-read b{color:var(--ink)}
+.pl-slots{display:grid;gap:5px}.pl-slots .slot{min-height:40px;border:1px dashed var(--rim);border-radius:5px;background:none;color:var(--ink2)}.pl-slots .full{border:1px solid var(--safety);background:#3a3413;color:var(--ink);font-weight:600}.pl-slots .full:hover:not(:disabled){background:#4a4218}.pl button.slot:disabled{cursor:default}.pl-slots .slot{position:relative}.pl-slots i{position:absolute;right:12px;font-style:normal;color:var(--ink2)}
+.pl-op{display:flex;justify-content:center;gap:4px}.pl-op button{min-width:62px;min-height:28px;border:1px solid var(--rim);border-radius:14px;background:none;font-size:13px;font-weight:600;color:var(--ink2)}.pl-op [aria-pressed=true]{background:var(--ink);color:#16201f;border-color:var(--ink)}
+.pl-cards{display:flex;flex-wrap:wrap;gap:6px}.pl-cards button{flex:1 1 auto;min-height:36px;padding:5px 10px;border:1px solid var(--rim);border-radius:5px;background:var(--enamel2);font-weight:600;font-size:14px}.pl-cards button:disabled{opacity:.42;cursor:default}
+.pl-truth{width:100%;border-collapse:collapse;font-size:13px;line-height:1.2;text-align:center}.pl-truth th{font-weight:400;color:var(--ink2);padding:2px 0 4px}.pl-truth td{padding:2px 0;border-top:1px solid #33443f;color:var(--ink2)}.pl-truth td:last-child{font-weight:700;color:var(--ink)}.pl-truth .now td{background:#33443f;color:var(--ink)}.pl-truth .go td{color:var(--ok)}.pl-truth .go td:last-child{color:var(--ok)}.pl-truth .bad td{background:#5a231b;color:#fff!important}

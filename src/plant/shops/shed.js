@@ -4,9 +4,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Batch, box, cyl, cylC, canvasTexture, noiseTile } from '../build.js';
 
 const cl = v => Math.min(1, Math.max(0, v));
-/** o: { hw, z0, z1, eave, accent – колір смуги на стінах, lane:[x0, x1] – прохід, props(batch, detail) } */
+/** o: { hw, z0, z1, eave, accent – колір смуги на стінах, lane:[x0, x1] – прохід, laneZ – де він починається (типово від дальньої стіни), props(batch, detail) } */
 export function createShed(scene, kit, quality, o) {
-  const { hw, z0, z1, eave = 6, accent = 0x2a6f9e, lane = [0, 2.6] } = o, len = z1 - z0, zc = (z0 + z1) / 2, group = new THREE.Group(), own = [], keep = x => { own.push(x); return x; }, M4 = new THREE.Matrix4(); scene.add(group);
+  const { hw, z0, z1, eave = 6, accent = 0x2a6f9e, lane = [0, 2.6], laneZ = z0 } = o, len = z1 - z0, zc = (z0 + z1) / 2, group = new THREE.Group(), own = [], keep = x => { own.push(x); return x; }, M4 = new THREE.Matrix4(); scene.add(group);
   const rep = t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 16; return keep(t); }, S = quality.id === 'low' ? 512 : 1024;
 
   // ---- підлога: сірий наливний полімер, трохи витертий ----
@@ -15,7 +15,7 @@ export function createShed(scene, kit, quality, o) {
   const joint = (x, y) => (Math.min(x, S - x, y, S - y) < S / 420 ? 1 : 0), fm = paint((x, y) => { const k = (0.36 + 0.07 * (px(a, x, y) - 0.5) + 0.03 * (px(b, x, y) - 0.5)) * (1 - 0.4 * joint(x, y)); return [k * 0.98, k, k * 1.01]; }, true), fr = paint((x, y) => [0, 0.42 + 0.35 * (px(a, x, y) - 0.4) + 0.14 * px(b, x, y), 0]);
   const floor = new THREE.Mesh(keep(new THREE.PlaneGeometry(hw * 2, len)), keep(new THREE.MeshStandardMaterial({ map: fm, roughnessMap: fr, roughness: 1, metalness: 0 }))); floor.rotation.x = -Math.PI / 2; floor.position.z = zc; floor.receiveShadow = true; group.add(floor);
   const flat = (x, z, w, d, y) => { const g = new THREE.PlaneGeometry(w, d); g.rotateX(-Math.PI / 2); g.translate(x, y, z); return g; }, tint = (g, c) => { const k = new THREE.Color(c), n = g.attributes.position.count, q = new Float32Array(n * 3); for (let i = 0; i < n; i++) q.set([k.r, k.g, k.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(q, 3)); return g; };
-  const marks = [tint(flat((lane[0] + lane[1]) / 2, zc, lane[1] - lane[0], len - 0.6, 0.002), 0x3f6b58)]; for (const x of lane) marks.push(tint(flat(x, zc, 0.09, len - 0.6, 0.004), 0xe2ab09)); for (let i = 0; i < 7; i++) marks.push(tint(flat(-2.1 + i * 0.7, z1 - 1.1, 0.36, 1.3, 0.005), 0xe8e8e0));
+  const ll = z1 - laneZ - 0.6, lz = (z1 + laneZ) / 2, marks = [tint(flat((lane[0] + lane[1]) / 2, lz, lane[1] - lane[0], ll, 0.002), 0x3f6b58)]; for (const x of lane) marks.push(tint(flat(x, lz, 0.09, ll, 0.004), 0xe2ab09)); for (let i = 0; i < 7; i++) marks.push(tint(flat(-2.1 + i * 0.7, z1 - 1.1, 0.36, 1.3, 0.005), 0xe8e8e0));
   const lines = new THREE.Mesh(keep(mergeGeometries(marks)), keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughnessMap: fr, roughness: 0.95, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2 }))); lines.receiveShadow = true; group.add(lines); marks.forEach(g => g.dispose());
 
   // ---- стіни: панелі з вертикальним рифленням, смуга кольору цеху ----

@@ -1,7 +1,14 @@
 // Замовлення v1. Кожне проходить увесь ланцюг і розв'язне (tests/orders.test.js перебирає параметри).
 import { DIE_PARTS } from '../sim/dieforging.js';
 import { cleanBonus } from './handsfree.js';
+import { READY, OWN_SITE } from './growth.js';
 const X = (uk, en, de) => ({ uk, en, de });
+/** Замовлення для власного преса 40 МН (kit). У списку з'являється, коли прес увімкнено в READY; узяти можна після купівлі. Плата – пропозиція, в погодженій таблиці її немає */
+export const FLANGE = { id: 'flange40x', title: X('Фланці з маточиною', 'Hub flanges', 'Nabenflansche'),
+  why: X('Для приводу сівалок. Штампування на твоєму пресі 40 МН.', 'For seed drill drives. Forged on your own 40 MN press.', 'Für Sämaschinenantriebe. Geschmiedet auf deiner 40-MN-Presse.'),
+  material: 'st40x', part: 'flange', ops: ['heat', 'die', 'quench', 'temper', 'inspect'], count: Math.round(12000 / DIE_PARTS.flange.massKg / 100) * 100, unitKg: DIE_PARTS.flange.massKg, pay: 110000,
+  from: 'dnipro_metal', via: OWN_SITE, to: 'poltava_agro', kit: 'press40',
+  spec: { finish: 'die', part: 'flange', section: 42, hrc: [27, 34] } };
 export const ORDERS = [
   { id: 'washer45', title: X('Заготовки опорних шайб', 'Thrust washer blanks', 'Rohlinge für Druckscheiben'),
     why: X('Перше замовлення, для комбайнів: осадка на молоті й поліпшення сталі 45.', 'First job, for combines: hammer upsetting and quench-and-temper of C45.', 'Erster Auftrag, für Mähdrescher: Stauchen am Hammer und Vergüten von C45.'),
@@ -27,7 +34,8 @@ export const ORDERS = [
     why: X('Пружинна сталь: висока твердість без тріщин.', 'Spring steel: high hardness without cracking.', 'Federstahl: hohe Härte ohne Risse.'),
     material: 's65g', part: 'point', ops: ['heat', 'hammer', 'quench', 'temper', 'inspect'], count: 40000, unitKg: 0.41, pay: 118000,
     from: 'dnipro_metal', via: 'kharkiv_forge', to: 'poltava_agro', needs: 2,
-    spec: { finish: 'hammer', stock: { d: 32, h: 65 }, h: 15, tol: 1, section: 15, hrc: [38, 45] } }
+    spec: { finish: 'hammer', stock: { d: 32, h: 65 }, h: 15, tol: 1, section: 15, hrc: [38, 45] } },
+  ...(READY.includes('press40') ? [FLANGE] : [])
 ];
 export const jobOf = o => ({ id: o.id, title: o.title, material: o.material, part: o.part, ops: o.ops, spec: o.spec });
 
@@ -38,10 +46,11 @@ export const qualityShare = q => (q < 50 ? q / 100 : 0.5 + (q - 50) * 0.013);
  * own – частка шляху за кермом (решту вів автопілот), streak – чистих рейсів поспіль до цього;
  * t і par – час їзди й орієнтир, с. Підсумок ніколи не від'ємний.
  */
-export function settle(order, { quality, scrap, damage = 0, cargoStress = 0, fines = 0, attempts = 1, t = Infinity, par = 0, road = null, own = 1, streak = 0 }) {
+export function settle(order, { quality, scrap, damage = 0, cargoStress = 0, fines = 0, attempts = 1, t = Infinity, par = 0, road = null, own = 1, streak = 0, home = 0 }) {
   const lines = [], add = (key, sum) => { sum = Math.round(sum); if (sum) lines.push({ key, sum }); }, base = scrap ? 0 : order.pay * qualityShare(quality), clean = fines === 0 && damage < 0.01 && own >= 0.5;
   lines.push({ key: 'work', sum: Math.round(base) });
   if (cargoStress < 0.08) add('careful', base * 0.08); else add('cargo', -base * Math.min(0.3, cargoStress * 0.3));
+  if (home) add('home', base * home);   // частка надбавки за роботу у власному цеху
   if (clean) add('cleanRun', base * 0.07);
   if (clean && t <= par) add('fast', base * 0.05);
   if (clean) add('streak', base * cleanBonus(streak));
