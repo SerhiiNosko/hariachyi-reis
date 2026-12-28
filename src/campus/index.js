@@ -1,4 +1,4 @@
-// Кафедра в ХПІ: контракт campus (docs/ARCHITECTURE.md, «Версія 2»). Лекція → дослід → запитання → залік. Тут лише хід заняття, камера і світло.
+// Кафедра в ХПІ: контракт campus (docs/ARCHITECTURE.md, «Версія 2»). Лекція → дослід → запитання → залік; дослід на приладі кафедри (enter({ study })) – сама лабораторія. Тут лише хід заняття, камера і світло.
 import * as THREE from 'three';
 import { createKit } from './kit.js';
 import { createAuditorium, createLabRoom, createEnvironment, sunPatches } from './rooms.js';
@@ -6,7 +6,7 @@ import { createPerson } from './people.js';
 import { createScreen } from './schemes/index.js';
 import { RIGS, createMonitor } from './rigs/index.js';
 import { ease } from './schemes/draw.js';
-import { labOf } from './labs.js';
+import { labOf, studyOf } from './labs.js';
 import { createSession } from './logic.js';
 import { createUi } from './ui.js';
 import { UI, OPENS } from './texts.js';
@@ -18,11 +18,11 @@ import { NAMES } from '../core/bigmap.js';
 
 const NONE = { steer: 0, pressed: new Set() }, LOOK = { die: 0, extrude: 0, roll: 1, draw: 2, deep: 3, profile: 4 }, LAB_HEAD = 2, STAGE_Y = 0.14;
 const SEAT = { pos: [0.35, 1.72, 6.5], at: [0.2, 1.98, 0], fov: 40 }, DOOR = { pos: [3.1, 2.5, 11.2], at: [-0.9, 2.1, 1.5], fov: 54 };
-const SLIDES = [SEAT, { pos: [0.75, 1.74, 5.7], at: [0.6, 2.02, 0], fov: 39 }, { pos: [0.55, 1.72, 5.3], at: [0.75, 2.05, 0], fov: 41 }], QUIZ = { pos: [0.6, 1.74, 5.6], at: [0.62, 1.86, 0], fov: 40 }, SPOT = [-0.32, -0.12, -0.42];
+const SLIDES = [SEAT, { pos: [0.75, 1.74, 5.7], at: [0.6, 2.02, 0], fov: 39 }, { pos: [0.55, 1.72, 5.3], at: [0.75, 2.05, 0], fov: 41 }], QUIZ = { pos: [0.6, 1.74, 5.6], at: [0.62, 1.86, 0], fov: 40 }, SPOT = [-0.32, -0.12, -0.42], MONITOR = [[0.86, 1.5, -0.12], -0.38];
 
 export function createCampus({ renderer, quality, uiRoot, audioCtx = null, bus }) {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(45, 1, 0.05, 60); scene.background = new THREE.Color(0xdfe8ee);
-  const audio = createAudio(audioCtx, { room: 0.035 }), ui = createUi(uiRoot, { leave: exit, next, back, preview: v => R.rig.preview(v), test, again, toQuiz, answer, nextQ, retake, exit });
+  const audio = createAudio(audioCtx, { room: 0.035 }), ui = createUi(uiRoot, { leave: exit, next, back, preview, test, again, toQuiz, answer, nextQ, retake, exit });
   let R = null, on = false, course = null, s = null, d = null, proto = null, t = 0, slideT = 0, odd = 0, steer = 0, swap = null, sent = false, intro = 0;
   const look = new THREE.Vector3(), wantP = new THREE.Vector3(), wantL = new THREE.Vector3(), tmp = new THREE.Vector3(), foc = new THREE.Vector3(); let shot = DOOR, fov = 50, snap = true, ox = 0, oy = 0, speedK = 2.2;
 
@@ -32,11 +32,11 @@ export function createCampus({ renderer, quality, uiRoot, audioCtx = null, bus }
     const sun = new THREE.DirectionalLight(0xffedcf, quality.shadows ? 3.6 : 0.7), sky = new THREE.HemisphereLight(0xe6eef6, 0x8d6f50, 0.75), glow = new THREE.PointLight(0xe4ecff, 2.2, 7, 1.8), dir = new THREE.Vector3(0.66, -0.66, -0.28).normalize(); glow.position.set(1.5, 2.3, 1.3);
     sun.position.copy(dir).multiplyScalar(-13).add(tmp.set(-1, 1, 5)); sun.target.position.set(-1, 1, 5); if (quality.shadows) { sun.castShadow = true; sun.shadow.mapSize.setScalar(quality.shadowMap); Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 7, bottom: -7, near: 1, far: 28 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.025; sun.shadow.radius = 2.5; }
     const patches = quality.shadows ? [] : [hall, lab].map(r => { const m = sunPatches(r, dir); r.group.add(m); return m; }); scene.add(hall.group, lab.group, sun, sun.target, sky, glow); lab.group.visible = false;
-    return { kit, env, hall, lab, lights: [sun, sky, glow], patches, screen: createScreen(hall.screen.canvas), monitor: createMonitor(lab.group, kit, [0.86, 1.5, -0.12], -0.38), head: createPerson(lab.group, kit, LAB_HEAD, { quality }), teacher: null, teacherLook: -1, rig: null, kind: null };
+    return { kit, env, hall, lab, lights: [sun, sky, glow], patches, screen: createScreen(hall.screen.canvas), monitor: createMonitor(lab.group, kit, ...MONITOR), head: createPerson(lab.group, kit, LAB_HEAD, { quality }), teacher: null, teacherLook: -1, rig: null, kind: null };
   }
-  function cast() {                                          // викладач і стенд цього курсу
-    const lk = LOOK[course.id] ?? 0; if (R.teacherLook !== lk) { R.teacher?.dispose(); R.teacher = createPerson(R.hall.group, R.kit, lk, { stick: true, quality }); R.teacherLook = lk; }
-    if (R.kind !== course.lab.kind) { R.rig?.dispose(); R.rig = RIGS[course.lab.kind]?.(R.lab.group, R.kit, { ...d.setup, start: d.start }) ?? null; R.kind = course.lab.kind; }
+  function cast() {                                          // викладач і стенд цього курсу; у досліді на приладі викладача немає
+    const lk = LOOK[course.id] ?? 0; if (!course.study && R.teacherLook !== lk) { R.teacher?.dispose(); R.teacher = createPerson(R.hall.group, R.kit, lk, { stick: true, quality }); R.teacherLook = lk; }
+    if (R.kind !== course.lab.kind) { R.rig?.dispose(); R.rig = RIGS[course.lab.kind]?.(R.lab.group, R.kit, { ...d.setup, start: d.start }) ?? null; R.kind = course.lab.kind; R.monitor.place(...(R.rig?.monitor ?? MONITOR)); }
   }
   const room = lab => { R.hall.group.visible = !lab; R.lab.group.visible = lab; };
 
@@ -45,17 +45,21 @@ export function createCampus({ renderer, quality, uiRoot, audioCtx = null, bus }
   function next() { if (swap || !s?.next()) return; audio.click(); if (s.stage === 'lab') go(openLab); else showSlide(s.slide); }
   function back() { if (!swap && s?.back()) { audio.click(); showSlide(s.slide); } }
   function openLab() {
-    room(true); ui.header(course.title, UI.lab, true); proto = ui.lab(d, s); R.rig?.reset(); R.rig?.preview(d.start); R.head.place(-0.86, 0, 0.02, Math.PI - 0.32); R.head.talk(5); shot = R.rig?.cam.wide ?? SEAT; snap = true; blankMonitor(); proto.setup();
+    room(true); ui.header(course.title, UI.lab, true); proto = ui.lab(d, s); R.rig?.reset(); R.rig?.preview(d.start); R.head.place(-0.86, 0, 0.02, Math.PI - 0.32); R.head.talk(5); shot = R.rig?.cam.wide ?? SEAT; snap = true; blankMonitor(); live(d.start); proto.setup();
   }
   const blankMonitor = () => { const x = R.monitor.canvas.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = '#e8ede9'; x.fillRect(0, 0, 1e4, 1e4); R.monitor.refresh(); };
+  /** Прилад зі своєю картинкою (rig.live) показує зразок ще до випробування */
+  const paint = (u, v) => { const c = R.monitor.canvas, x = c.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); R.rig.screen(x, c.width, c.height, u, v); R.monitor.refresh(); }, live = v => { if (R.rig?.live) paint(0, v); };
+  function preview(v) { R.rig.preview(v); live(v); }
   const curves = n => s.trials.slice(0, n).map(q => q.data).filter(Boolean);
   function test(v, guess) {
     if (!R.rig || R.rig.busy || !guess || !s.canTry) return; const q = d.run(v), ch = d.chart(q), trial = s.trial(v, guess, q.outcome); if (!trial) return; trial.row = q.row; const prev = ch.upto == null ? curves(s.trials.length - 1).slice(-2) : []; if (ch.upto == null) trial.data = ch.data;
     proto.running(ch, prev); shot = R.rig.cam.close; speedK = 2.6; audio.press(); let n = 0;
-    R.rig.start(q, u => { ui.curve(u); if (n++ % 3 === 0) { const mc = R.monitor.canvas; if (R.rig.screen) { const x = mc.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); R.rig.screen(x, mc.width, mc.height, u, v); } else ui.monitor(R.monitor.canvas, ch, prev, ch.upto != null ? ch.x[0] + (ch.upto - ch.x[0]) * u : ch.x[1] * u); R.monitor.refresh(); } }, () => { if (!on) return; proto.result(q, trial); q.outcome === 'ok' ? audio.stamp() : audio.click(); R.head.talk(4); });
+    R.rig.start(q, u => { ui.curve(u); if (n++ % 3 && u < 1) return; if (R.rig.screen) paint(u, v); else { ui.monitor(R.monitor.canvas, ch, prev, ch.upto != null ? ch.x[0] + (ch.upto - ch.x[0]) * u : ch.x[1] * u); R.monitor.refresh(); } }, () => { if (!on) return; proto.result(q, trial); q.outcome === 'ok' ? audio.stamp() : audio.click(); R.head.talk(4); });
   }
-  function again() { if (R.rig.busy) return; shot = R.rig.cam.wide; R.rig.preview(s.trials.at(-1).value); proto.setup(); }
-  function toQuiz() { if (!swap && s.toQuiz()) go(openQuiz); }
+  function again() { if (R.rig.busy) return; shot = R.rig.cam.wide; preview(s.trials.at(-1).value); proto.setup(); }
+  function toQuiz() { if (swap) return; if (course.study) endStudy(); else if (s.toQuiz()) go(openQuiz); }
+  function endStudy() { if (R.rig?.busy || !s.finish()) return; audio.stamp(); bus?.emit('campus:study', { id: course.study }); exit(); }
   function openQuiz() { room(false); ui.header(course.title, UI.quiz); slideT = 0; R.teacher.place(-0.38, STAGE_Y, 1.35, Math.PI + 0.05); R.teacher.point(null); shot = QUIZ; snap = true; ask(); }
   function ask() { ui.quiz(course.quiz[s.q], s.q, course.quiz.length, s.answers[s.q]); if (!s.answers[s.q]) R.teacher.talk(3); }
   function answer(k) { const ok = s?.answer(k); if (ok == null) return; ok ? audio.stamp() : audio.click(); ask(); R.teacher.talk(5); }
@@ -92,9 +96,9 @@ export function createCampus({ renderer, quality, uiRoot, audioCtx = null, bus }
   }
   return {
     scene, camera, update,
-    /** course – об'єкт із knowledge.js або його id. Незавершене заняття продовжується з того самого місця */
-    enter({ course: c }) {
-      const q = typeof c === 'string' ? COURSES.find(o => o.id === c) : c; if (!q) return; const same = course?.id === q.id && s && !s.sent; if (!same) course = q; d = labOf(course.lab); R ??= build(); cast(); on = true; sent = false; swap = null; ui.setFade(0); ui.show(true); audio.enter(); if (!same) s = createSession(course);
+    /** course – об'єкт із knowledge.js або його id; study – id приладу з core/growth.js: лише дослід. Незавершене продовжується з того самого місця */
+    enter({ course: c, study }) {
+      const q = study ? studyOf(study) : typeof c === 'string' ? COURSES.find(o => o.id === c) : c; if (!q) return; const same = course?.id === q.id && s && !s.sent; if (!same) course = q; d = labOf(course.lab); R ??= build(); cast(); on = true; sent = false; swap = null; ui.setFade(0); ui.show(true); audio.enter(); if (!same) s = createSession(course);
       if (s.stage === 'lab') { openLab(); if (s.trials.length && s.labDone) { const l = s.trials.at(-1), r = d.run(l.value); proto.running(d.chart(r), []); proto.result(r, l); } } else if (s.stage === 'quiz') openQuiz(); else { intro = same ? 0 : 3.4; openHall(); snap = same; } update(0.001, NONE);
     },
     leave() { on = false; R?.rig?.reset(); ui.clear(); ui.show(false); audio.leave(); },

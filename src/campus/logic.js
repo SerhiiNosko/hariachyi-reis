@@ -1,4 +1,4 @@
-// Хід заняття без DOM: слайди → дослід (до 3 залікових спроб) → три запитання → залік.
+// Хід заняття без DOM: слайди → дослід (до 3 залікових спроб) → три запитання → залік. Дослід на приладі (course.study) – лише середина: одразу 'lab', потім 'done'.
 import { PASS, scoreOf } from '../core/knowledge.js';
 export const MAX_TRIALS = 3;
 /** Частка досліду 0…1: 60 % – знайдене вікно (чим раніше, тим краще), 40 % – правильні передбачення. Спроби після першого успіху вільні */
@@ -8,7 +8,7 @@ export function labShare(trials) {
 }
 export function createSession(course) {
   const s = {
-    course, stage: 'slides', slide: 0, trials: [], answers: [], q: 0, sent: false,
+    course, stage: course.study ? 'lab' : 'slides', slide: 0, trials: [], answers: [], q: 0, sent: false,
     next() { if (s.stage !== 'slides') return false; if (s.slide < course.slides.length - 1) s.slide++; else s.stage = 'lab'; return true; },
     back() { if (s.stage !== 'slides' || !s.slide) return false; s.slide--; return true; },
     trial(value, guess, outcome) { if (s.stage !== 'lab' || !guess || !s.canTry) return null; const t = { value, guess, outcome, free: s.found }; s.trials.push(t); return t; },
@@ -16,7 +16,9 @@ export function createSession(course) {
     /** Після успіху можна пробувати далі, скільки цікаво; без успіху – три спроби */
     get canTry() { return s.found ? s.trials.length < 8 : s.trials.length < MAX_TRIALS; },
     get labDone() { return s.found || s.trials.length >= MAX_TRIALS; },
-    toQuiz() { if (s.stage !== 'lab' || !s.labDone) return false; s.stage = 'quiz'; return true; },
+    toQuiz() { if (course.study || s.stage !== 'lab' || !s.labDone) return false; s.stage = 'quiz'; return true; },
+    /** Дослід на приладі завершено: зараховує будь-який вибір, аби спроби були зроблені. true – лише один раз */
+    finish() { if (!course.study || s.stage !== 'lab' || !s.labDone) return false; s.stage = 'done'; return (s.sent = true); },
     answer(i) { const q = course.quiz[s.q]; if (s.stage !== 'quiz' || s.answers.length > s.q || !(i >= 0 && i < q.a.length)) return null; const right = i === q.right; s.answers.push({ i, right }); return right; },
     nextQ() { if (s.stage !== 'quiz' || s.answers.length <= s.q) return false; if (s.q < course.quiz.length - 1) s.q++; else s.stage = 'done'; return true; },
     get right() { return s.answers.filter(a => a.right).length; },

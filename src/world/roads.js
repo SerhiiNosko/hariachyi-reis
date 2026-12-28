@@ -200,6 +200,9 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
   const local = (f, x, z) => { const dx = x - f.o.x, dz = z - f.o.z; loc.u = dx * f.U[0] + dz * f.U[1]; loc.b = dx * f.V[0] + dz * f.V[1]; return loc; };
   const inYard = (u, b, m = 0) => u >= YARD.u0 - m && u <= YARD.u1 + m && b >= YARD.v0 - m && b <= YARD.v1 + m;
 
+  /** Чи заважало б тут дерево: під'їзд і бічна дорога (m – запас від осі), двір */
+  const onBranch = (x, z, m = 6.5) => branches.some(f => { const { u, b } = local(f, x, z); return b > -5 && b < f.len + 6 && Math.abs(u) < m || f.yard && inYard(u, b, 0.5); });
+
   // ── зони обмежень ──
   const zones = [];
   for (const s of sites) { if (!s.main) continue; const [a, b] = map.sites[s.idx].town ?? [-520, 520]; zones.push({ s: mod(s.s + (a + b) / 2, L), half: (b - a) / 2, limit: 50, kind: 'town', name: s.city, site: s, ends: map.sites[s.idx].ends ?? [true, true] }); }
@@ -404,5 +407,5 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
     const f = mod(s, L) / ds, i = Math.floor(f) % n, j = (i + 1) % n, t = f - Math.floor(f), h = lerp(ring.h[i], ring.h[i + 1], t);
     out.x = lerp(ring.x[i], ring.x[j], t) + Math.cos(h) * lat; out.z = lerp(ring.z[i], ring.z[j], t) - Math.sin(h) * lat; out.y = lerp(ring.y[i], ring.y[j], t); out.h = h; out.k = ring.k[i]; return out;
   }
-  return { ring, sites, sides, branches, crossings, controls, network, noPass, zones, bridges, bridgeAt, plazas, plazaAt, plazaLocal, campusAt, reserve, wide, reserved, widen, plazaSkirt: SKIRT, plazaFall: FALL, walkEdge: WALK, paveY: PAVE, L, at, nearestRing, nearestRoad, route, ribbonHeight, walkAt, strips, stripW, bermAt, stripEnd: END, taper: TAPER, wayside, influence, surfaceKind, asphalt: ASPHALT, limitAt, legAt, local, inYard, wrapD, yardPath: YARD_PATH, fc: FC, map, base, rivers, fields, exits, onExit };
+  return { ring, sites, sides, branches, crossings, controls, network, noPass, zones, bridges, bridgeAt, plazas, plazaAt, plazaLocal, campusAt, reserve, wide, reserved, widen, plazaSkirt: SKIRT, plazaFall: FALL, walkEdge: WALK, paveY: PAVE, L, at, nearestRing, nearestRoad, route, ribbonHeight, walkAt, strips, stripW, bermAt, stripEnd: END, taper: TAPER, wayside, influence, surfaceKind, asphalt: ASPHALT, limitAt, legAt, local, inYard, onBranch, wrapD, yardPath: YARD_PATH, fc: FC, map, base, rivers, fields, exits, onExit };
 }

@@ -50,7 +50,7 @@ test('поїздка без вантажу: одна ціль, без ванта
   assert.equal(targetSite(tr, o), 'kharkiv_forge'); assert.equal(advance(tr, o), null); assert.equal(tr.stage, 'done'); assert.equal(targetSite(tr, o), null);
 });
 test('кафедра: готові курси мають дослід, перелік показує бал і що відкриває курс', () => {
-  const s = newSave(), uk = q => q.uk ?? q, h = deptSheet(s, uk, k => k); for (const id of READY) { const c = COURSES.find(q => q.id === id); assert.ok(c && LABS[c.lab.kind], id); }
+  const s = { ...newSave(), money: 1e6 }, uk = q => q.uk ?? q, h = deptSheet(s, uk, k => k); for (const id of READY) { const c = COURSES.find(q => q.id === id); assert.ok(c && LABS[c.lab.kind], id); }
   assert.equal((h.match(/data-lesson=/g) ?? []).length, COURSES.length); assert.equal((h.match(/disabled/g) ?? []).length, COURSES.length - READY.length); COURSES.forEach(c => assert.ok(opensAt(c), c.id)); assert.equal(opensAt(COURSES[0]).id, 'kharkiv_forge');
   finish(s, 'die', 85); assert.ok(deptSheet(s, uk, k => (k === 'scoreIs' ? 'бал {s}' : k), 'новина').includes('бал 85'));
 });

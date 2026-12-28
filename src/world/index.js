@@ -58,7 +58,7 @@ export function createWorld({ scene, renderer, quality, region = 'east' }) {
   root.add(ctx.signs.mesh(signMat), ctx.decals.mesh(), ctx.wires.mesh()); const heads = lightHeads(ctx.heads), glow = glowMesh(ctx.lamps), marker = markerMesh(), rainM = rainMesh(quality); root.add(heads.mesh, heads.glow, glow, smokeMesh(ctx.smoke, quality), marker, rainM);
   const busy = new Map(); for (const t of towns.taken) { const k = (t.x >> 6) * 4096 + (t.z >> 6); for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) { const q = k + a * 4096 + b; busy.has(q) ? busy.get(q).push(t) : busy.set(q, [t]); } }
   const blocked = (x, z) => { const a = busy.get((x >> 6) * 4096 + (z >> 6)); if (a) for (const t of a) if ((t.x - x) ** 2 + (t.z - z) ** 2 < (t.r + 2.5) ** 2) return true; return false; };
-  const wood = plantTrees(roads, terrain, land, quality.trees * (quality.id === 'low' ? 3 : 3.4), blocked, towns.garden), trees = createTrees({ renderer, quality, trees: wood, root });
+  const wood = plantTrees(roads, terrain, land, quality.trees * (quality.id === 'low' ? 3 : 3.4), blocked, towns.garden.filter(([x, z]) => !roads.onBranch(x, z))), trees = createTrees({ renderer, quality, trees: wood, root });
   const field = new THREE.Group(); field.name = 'crops'; root.add(field);
   const grass = createGrass({ quality, roads, terrain, land, root }), crops = createCrops({ quality, crops: plantCrops(roads, terrain, { ...land, pine: land.forest }, quality.id === 'high' ? 170 : quality.id === 'low' ? 70 : 120), root: field });
   addTrunks(colliders, roads, wood);

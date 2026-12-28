@@ -7,14 +7,18 @@ import { simulateExtrusion, EX, PRESS as EXPRESS } from '../ported/sim/extrusion
 import { simulateDeepDrawing, blankDiameter } from '../ported/sim/deepdrawing.js';
 import { simulateRollForming, WAVE } from '../sim/rollforming.js';
 import { MATERIALS } from '../ported/sim/materials.js';
+import { simulateHeatTreat } from '../plant/sim.js';
+import { newPiece, coolStep } from '../plant/logic.js';
+import { COURSES } from '../core/knowledge.js';
+import { ITEMS } from '../core/growth.js';
 import { tri as T } from './i18n.js';
 
 const area = p => String(Math.round(p.area / 10) * 10).replace(/(\d)(?=(\d{3})+$)/g, '$1\u202f');
-const MM = T('мм', 'mm', 'mm'), MN = T('МН', 'MN', 'MN'), r1 = v => Math.round(v * 10) / 10, has = (r, ...k) => r.defects.some(d => k.includes(d.key));
+const C1 = T('°C', '°C', '°C'), dec = v => String(v).replace('.', ','), MM = T('мм', 'mm', 'mm'), MN = T('МН', 'MN', 'MN'), r1 = v => Math.round(v * 10) / 10, has = (r, ...k) => r.defects.some(d => k.includes(d.key));
 
 /**
  * run(v) → { outcome, vars, row:[a, b], res, limit }; vars – числа для пояснення, row – два стовпці протоколу.
- * chart(res) → { x:[..], y:[..], data:[{x,y}], ref:{y,label} , xLabel, yLabel }
+ * chart(res) → { x:[..], y:[..], data:[{x,y}], ref:{y,label} або refs:[…], xLabel, yLabel }; комірка row – число або { uk, en, de }
  */
 export const LABS = {
   dieforging: {
@@ -111,9 +115,57 @@ export const LABS = {
     cols: [T('Кут, °', 'Angle, °', 'Winkel, °'), T('За кліть, °', 'Per stand, °', 'Je Gerüst, °')],
     run(v, s) { const res = simulateRollForming({ ...s, stands: v }), a = Math.round(res.alpha * 100) / 100, st = r1(90 / v); return { outcome: has(res, 'wave') ? 'low' : has(res, 'slow') ? 'high' : 'ok', vars: { v, a, st, good: WAVE.good, best: res.best }, row: [a, st], res }; },
     chart(q, s) { const d = []; for (let n = 2; n <= 14; n++) d.push({ x: n, y: simulateRollForming({ ...s, stands: n }).alpha }); return { x: [2, 14], xTicks: [2, 4, 6, 8, 10, 12, 14], y: [0, 5], data: d, upto: q.vars.v, ref: { y: WAVE.good, right: true, label: T('вище – хвиля', 'waves above', 'darüber Wellen') }, xLabel: T('кількість клітей', 'number of stands', 'Anzahl der Gerüste'), yLabel: T('Кут підйому кромки, °', 'Edge climb angle, °', 'Steigung des Randes, °') }; }
+  },
+
+  // ---------- досліди на приладах кафедри (STUDIES нижче), без курсу ----------
+  cooling: {
+    label: T('Висота поковки', 'Forging height', 'Höhe des Teils'), sym: 'h', unit: MM, min: 12, max: 80, step: 4, start: 60, digits: 0,
+    /** reserve – запас до межі кування, °C: умова досліду, а не фізика */
+    setup: { material: 'st40x', d: 50, h: 80, T0: 1150, time: 30, reserve: 80 },
+    given: s => [T(`Заготовка ⌀${s.d} × ${s.h}\u00a0мм, сталь 40Х, нагрів ${s.T0}\u00a0°C`, `Billet ⌀${s.d} × ${s.h}\u00a0mm, steel 40Kh (41Cr4), heated to ${s.T0}\u00a0°C`, `Rohteil ⌀${s.d} × ${s.h}\u00a0mm, Stahl 41Cr4, erwärmt auf ${s.T0}\u00a0°C`), T(`Поковка лежить на бойку ${s.time}\u00a0с, об'єм металу завжди той самий`, `The forging rests on the anvil for ${s.time}\u00a0s; the metal volume never changes`, `Das Teil liegt ${s.time}\u00a0s auf dem Amboss, das Volumen bleibt gleich`)],
+    table: s => { const { Tmin } = MATERIALS[s.material].forge; return T(`Завдання: знайди найнижчу поковку, яку після ${s.time}\u00a0с іще можна кувати (від ${Tmin}\u00a0°C).`, `Task: find the lowest forging that can still be forged after ${s.time}\u00a0s (${Tmin}\u00a0°C or hotter).`, `Aufgabe: Finde das niedrigste Teil, das sich nach ${s.time}\u00a0s noch schmieden lässt (ab ${Tmin}\u00a0°C).`); },
+    guess: { low: T('Охолоне так, що кувати вже не можна', 'It gets too cold to forge', 'Es wird zu kalt zum Schmieden'), ok: T('Кувати ще можна, але запас малий', 'It can still be forged, little to spare', 'Schmieden geht noch, Reserve klein'), high: T('Лишиться гарячою, запас великий', 'It stays hot, with plenty to spare', 'Es bleibt heiß, die Reserve ist groß') },
+    why: {
+      low: T('За {time}\u00a0с поковка охолола до {T}\u00a0°C, а кувати можна від {lim}\u00a0°C. Металу стільки ж, та на бойку лежить {A}\u00a0см² замість {A0}\u00a0см² у заготовки: тепло виходить швидше.', 'In {time}\u00a0s the forging cooled to {T}\u00a0°C, but forging needs at least {lim}\u00a0°C. The metal is the same, yet {A}\u00a0cm² rests on the anvil instead of the billet\'s {A0}\u00a0cm²: heat leaves faster.', 'In {time}\u00a0s kühlte das Teil auf {T}\u00a0°C ab, geschmiedet wird ab {lim}\u00a0°C. Das Metall ist dasselbe, doch auf dem Amboss liegen {A}\u00a0cm² statt {A0}\u00a0cm² beim Rohteil: Die Wärme fließt schneller ab.'),
+      ok: T('Після {time}\u00a0с {T}\u00a0°C: до межі {lim}\u00a0°C лишилося {dT}\u00a0°C. Торець на бойку вже {A}\u00a0см² замість {A0}\u00a0см², тож нижчу поковку треба кувати швидше або підігріти.', 'After {time}\u00a0s it is {T}\u00a0°C, only {dT}\u00a0°C above the {lim}\u00a0°C limit. The face on the anvil is already {A}\u00a0cm² instead of {A0}\u00a0cm², so a lower forging must be worked faster or reheated.', 'Nach {time}\u00a0s sind es {T}\u00a0°C, nur {dT}\u00a0°C über der Grenze von {lim}\u00a0°C. Auf dem Amboss liegen schon {A}\u00a0cm² statt {A0}\u00a0cm²: Ein niedrigeres Teil muss man schneller schmieden oder nachwärmen.'),
+      high: T('Після {time}\u00a0с {T}\u00a0°C, запас {dT}\u00a0°C. На бойку лежить лише {A}\u00a0см², тож тепло виходить повільно. Можна взяти нижчу поковку.', 'After {time}\u00a0s it is {T}\u00a0°C, {dT}\u00a0°C to spare. Only {A}\u00a0cm² rests on the anvil, so heat leaves slowly. You can go lower.', 'Nach {time}\u00a0s sind es {T}\u00a0°C, Reserve {dT}\u00a0°C. Auf dem Amboss liegen nur {A}\u00a0cm², die Wärme fließt langsam ab. Es geht noch niedriger.')
+    },
+    hint: () => T('Що нижча поковка, то більша її площа на бойку й то швидше вона холоне', 'The lower the forging, the larger its face on the anvil and the faster it cools', 'Je niedriger das Teil, desto größer seine Auflage und desto schneller kühlt es ab'),
+    cols: [T('Температура, °C', 'Temperature, °C', 'Temperatur, °C'), T('Запас, °C', 'Margin, °C', 'Reserve, °C')],
+    run(v, s) {
+      const lim = MATERIALS[s.material].forge.Tmin, p = newPiece(s.material, s), curve = [{ x: 0, y: s.T0 }], face = d => r1(Math.PI * d * d / 400); p.h = v; p.d = s.d * Math.sqrt(s.h / v); p.T = s.T0;
+      for (let i = 1; i <= s.time * 10; i++) { coolStep(p, 0.1, true); if (i % 5 === 0) curve.push({ x: i / 10, y: p.T }); }
+      const Te = Math.round(p.T), dT = Te - lim; return { outcome: dT < 0 ? 'low' : dT <= s.reserve ? 'ok' : 'high', vars: { v, T: Te, dT, lim, A: face(p.d), A0: face(s.d), time: s.time }, row: [Te, dT], res: { curve, d: p.d, T: p.T } };
+    },
+    chart: (q, s) => ({ x: [0, s.time], y: [600, 1200], data: q.res.curve, ref: { y: q.vars.lim, label: T('нижче кувати не можна', 'too cold to forge below', 'darunter zu kalt zum Schmieden') }, xLabel: T('час на бойку, с', 'time on the anvil, s', 'Zeit auf dem Amboss, s'), yLabel: T('Середня температура поковки, °C', 'Mean forging temperature, °C', 'Mittlere Temperatur des Teils, °C') })
+  },
+
+  tempering: {
+    label: T('Температура відпуску', 'Tempering temperature', 'Anlasstemperatur'), sym: 'T', unit: C1, min: 160, max: 700, step: 20, start: 300, digits: 0,
+    setup: { material: 'st40x', d: 20, Taust: 850, soakMin: 25, medium: 'oil', temperH: 1.5, hrc: [28, 32] },
+    given: s => [T(`Вал ⌀${s.d}\u00a0мм, сталь 40Х, загартований з ${s.Taust}\u00a0°C в оливі`, `Shaft ⌀${s.d}\u00a0mm, steel 40Kh (41Cr4), quenched in oil from ${s.Taust}\u00a0°C`, `Welle ⌀${s.d}\u00a0mm, Stahl 41Cr4, aus ${s.Taust}\u00a0°C in Öl gehärtet`), T(`Відпуск ${dec(s.temperH)}\u00a0год`, `Tempering ${s.temperH}\u00a0h`, `Anlassen ${dec(s.temperH)}\u00a0h`)],
+    table: s => T(`Завдання: досягни твердості за кресленням, ${s.hrc.join('…\u2060')}\u00a0HRC.`, `Task: reach the hardness on the drawing, ${s.hrc.join('–\u2060')}\u00a0HRC.`, `Aufgabe: Erreiche die Härte laut Zeichnung, ${s.hrc.join('–\u2060')}\u00a0HRC.`),
+    guess: { low: T('Вал лишиться затвердим', 'The shaft stays too hard', 'Die Welle bleibt zu hart'), ok: T('Твердість відповідатиме кресленню', 'The hardness matches the drawing', 'Die Härte entspricht der Zeichnung'), high: T('Вал стане зам\'яким', 'The shaft becomes too soft', 'Die Welle wird zu weich') },
+    why: {
+      low: T('Після відпуску за {v}\u00a0°C твердість {H}\u00a0HRC, а треба не більше {hi}. За такої температури мартенсит розпався не до кінця або карбіди ще дуже дрібні: вал твердий, але в\'язкості йому бракує.', 'After tempering at {v}\u00a0°C the hardness is {H}\u00a0HRC; the limit is {hi}. At this temperature the martensite has not fully decomposed or the carbides are still very fine: the shaft is hard but lacks toughness.', 'Nach dem Anlassen bei {v}\u00a0°C beträgt die Härte {H}\u00a0HRC, erlaubt sind {hi}. Der Martensit ist noch nicht ganz zerfallen, oder die Karbide sind noch sehr fein: Die Welle ist hart, aber nicht zäh genug.'),
+      ok: T('Після відпуску за {v}\u00a0°C твердість {H}\u00a0HRC. Мартенсит розпався на ферит із дрібними карбідами: вал міцний і водночас в\'язкий. Гартування з таким високим відпуском називають поліпшенням.', 'After tempering at {v}\u00a0°C the hardness is {H}\u00a0HRC. The martensite has turned into ferrite with fine carbides: the shaft is strong and tough at once. Hardening plus such high tempering is called quenching and tempering.', 'Nach dem Anlassen bei {v}\u00a0°C beträgt die Härte {H}\u00a0HRC. Der Martensit ist zu Ferrit mit feinen Karbiden zerfallen: Die Welle ist fest und zugleich zäh. Härten mit so hohem Anlassen heißt Vergüten.'),
+      high: T('Після відпуску за {v}\u00a0°C твердість лише {H}\u00a0HRC, а треба щонайменше {lo}. Карбіди укрупнилися й гірше зміцнюють ферит: вал швидко зношуватиметься.', 'After tempering at {v}\u00a0°C the hardness is only {H}\u00a0HRC; at least {lo} is needed. The carbides have coarsened and strengthen the ferrite less: the shaft will wear quickly.', 'Nach dem Anlassen bei {v}\u00a0°C beträgt die Härte nur {H}\u00a0HRC, nötig sind mindestens {lo}. Die Karbide sind gröber geworden und festigen den Ferrit weniger: Die Welle verschleißt schnell.')
+    },
+    hint: () => T('Вали поліпшують: гартують і відпускають за 500…650\u00a0°C', 'Shafts are quenched and then tempered at 500–650\u00a0°C', 'Wellen werden vergütet: gehärtet und bei 500–650\u00a0°C angelassen'),
+    cols: [T('Твердість, HRC', 'Hardness, HRC', 'Härte, HRC'), T('Структура', 'Structure', 'Gefüge')],
+    run(v, s) { const [lo, hi] = s.hrc, res = simulateHeatTreat({ ...s, Ttemper: v, target: { hrc: s.hrc } }), H = r1(res.hrcSurface); return { outcome: H > hi ? 'low' : H < lo ? 'high' : 'ok', vars: { v, H, lo, hi }, row: [H, res.structure], res }; },
+    chart(q, s) { const { max, step } = LABS.tempering, d = []; for (let v = 100; v <= max; v += step) d.push({ x: v, y: LABS.tempering.run(v, s).vars.H }); return { x: [100, max], xTicks: [100, 200, 300, 400, 500, 600, 700], y: [15, 55], data: d, upto: q.vars.v, refs: [{ y: s.hrc[1], left: true, label: T(`за кресленням ${s.hrc.join('…')}`, `drawing: ${s.hrc.join('–')}`, `laut Zeichnung ${s.hrc.join('–')}`) }, { y: s.hrc[0], left: true, label: '' }], xLabel: T('температура відпуску, °C', 'tempering temperature, °C', 'Anlasstemperatur, °C'), yLabel: T('Твердість вала, HRC', 'Shaft hardness, HRC', 'Härte der Welle, HRC') }; }
   }
 };
+/** Досліди на куплених приладах кафедри: id приладу (core/growth.js) → вид досліду. Модель бере готовий дослід курсу «Штампування» */
+export const STUDIES = {
+  model: { kind: 'dieforging', ask: COURSES.find(c => c.lab.kind === 'dieforging').lab.ask },
+  camera: { kind: 'cooling', ask: T('Обери висоту поковки', 'Choose the forging height', 'Wähle die Höhe des Teils') },
+  scope: { kind: 'tempering', ask: T('Обери температуру відпуску', 'Choose the tempering temperature', 'Wähle die Anlasstemperatur') }
+};
+/** Заняття з самого досліду: той самий вигляд, що й курс, але без слайдів, викладача й запитань */
+export function studyOf(id) { const lab = STUDIES[id], item = ITEMS.find(i => i.id === id); return lab && item ? { id: 'study:' + id, study: id, title: item.study, lab, slides: [], quiz: [] } : null; }
 /** Дослід курсу з умовами: lab = { kind, vary, ask, … } із knowledge.js; поля lab.setup перекривають типові */
-export function labOf(lab) { const d = LABS[lab?.kind]; if (!d) return null; const setup = { ...d.setup, ...(lab.setup ?? {}) }; return { ...d, setup, kind: lab.kind, ask: lab.ask ?? d.label, given: d.given(setup), hint: d.hint(setup), run: v => d.run(v, setup), chart: q => d.chart(q, setup), start: lab.start ?? d.start }; }
+export function labOf(lab) { const d = LABS[lab?.kind]; if (!d) return null; const setup = { ...d.setup, ...(lab.setup ?? {}) }; return { ...d, setup, kind: lab.kind, ask: lab.ask ?? d.label, given: d.given(setup), table: typeof d.table === 'function' ? d.table(setup) : d.table, hint: d.hint(setup), run: v => d.run(v, setup), chart: q => d.chart(q, setup), start: lab.start ?? d.start }; }
 export const materialName = id => MATERIALS[id].name;
 export { STANDS };

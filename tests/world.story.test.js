@@ -55,3 +55,9 @@ test('кожен стовбур, до якого доїде вантажівка
   for (let i = 0; i < wood.n; i++) { const o = i * 8, x = wood.d[o], z = wood.d[o + 2]; if (wood.d[o + 4] === 4) continue; const by = R.branches.some(f => { const { u, b } = R.local(f, x, z); return b > 0 && b < f.len && Math.abs(u) < 20; }), r = R.nearestRing(x, z, 60); if (!by && !(r && r.dist < 50)) continue; if (by && !r) lane++; const k = C.near(x, z, 0.1, out); let ok = false; for (let j = 0; j < k; j++) ok ||= Math.hypot(out[j].x - x, out[j].z - z) < 0.01; assert.ok(ok, `стовбур без межі ${x.toFixed(0)} ${z.toFixed(0)}`); }
   assert.ok(lane > 5, `біля під'їздів далі 60 м від кільця: ${lane}`);
 });
+
+test('жодне дерево не росте на дорозі, під\'їзді чи шляху двором – зокрема садове', async () => {
+  const { plantTrees } = await import('../src/world/plants.js'), { n, d } = plantTrees(R, T, land, 40000, () => false, towns.garden), bad = [];
+  for (let i = 0; i < n; i++) { const o = i * 8, q = R.nearestRoad(d[o], d[o + 2]); if (q.dist < 7.9) bad.push(`${d[o].toFixed(0)} ${d[o + 2].toFixed(0)} ${q.roadId} ${q.dist.toFixed(1)}`); } assert.deepEqual(bad.slice(0, 5), []);
+  for (const st of R.sites) { const r = R.nearestRoad(st.dock.x, st.dock.z); assert.ok(r.roadId.startsWith('yard:'), st.id); }
+});

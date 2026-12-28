@@ -29,7 +29,7 @@ import { loadSave, writeSave } from './core/save.js';
 import { t, L, setLang, getLang } from './core/i18n.js';
 import { createCinema } from './cinema/index.js';
 import { createStory, UI as RADIO } from './story/index.js';
-import { buy as buyGrowth, study, ITEMS as GROWTH, UI as GROW } from './core/growth.js';
+import { buy as buyGrowth, study, opened, ITEMS as GROWTH, UI as GROW } from './core/growth.js';
 import { TOOLS, OFFERS, TIPS, createOffers, turnAhead, startHour, shipHour, clockOf, DUSK } from './core/controls.js';
 
 const $ = s => document.querySelector(s), esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -274,7 +274,7 @@ function act() {
   if (mode !== 'drive' || $('#act').hidden) return; if (evLive) { evWant = true; return; }
   if (trip.stage === 'free') return arrived();
   if (trip.stage === 'toForge') { trip.road = closeLeg(trip.ev, trip.road); trip.ev = null; advance(trip, order); truck.setCargo(null); retarget(); }
-  if (trip.stage === 'forge' && !trip.plant) { if (coach >= 0) { coach = -1; save.coached = true; $('#coach').hidden = true; } return story.stop('before', { trip, order }, () => { mode = 'plant'; $('#hud').hidden = true; $('#plantUi').hidden = false; plant.enter({ job: jobOf(order), notes: save.facts, seen: save.notes, resume: trip.plantState ?? null, onStep: st => { if (trip) { trip.plantState = st; persist(); } } }); }); }
+  if (trip.stage === 'forge' && !trip.plant) { if (coach >= 0) { coach = -1; save.coached = true; $('#coach').hidden = true; } return story.stop('before', { trip, order }, () => { mode = 'plant'; $('#hud').hidden = true; $('#plantUi').hidden = false; plant.enter({ job: jobOf(order), notes: save.facts, seen: save.notes, hints: opened(save), resume: trip.plantState ?? null, onStep: st => { if (trip) { trip.plantState = st; persist(); } } }); }); }
   if (trip.stage === 'toCustomer') {
     const run = { ...trip.plant, own: ownShare(trip), streak: save.clean.trips, damage: billed(trip, truck.state.damage), cargoStress: truck.state.cargoStress, fines: (trip.fines ?? []).reduce((a, f) => a + f.sum, 0), nFines: trip.fines?.length ?? 0, road: closeLeg(trip.ev, trip.road), t: trip.t, par: trip.par };
     const res = settle(order, run), grade = rankOf(run), best = save.best[order.id]; if (!best || grade.score > best.score) save.best[order.id] = { score: grade.score, rank: grade.rank, t: Math.round(trip.t) };

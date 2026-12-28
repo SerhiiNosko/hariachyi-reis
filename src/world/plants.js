@@ -30,7 +30,7 @@ export function plantTrees(roads, terrain, land, max, blocked = () => false, gar
     else if (kind === 'shrubs') { if (R() < 0.3) put(14 + R() * 7, S.shrub, 0.6 + R() * 0.9); if (R() < 0.05) put(17 + R() * 5, S.birch, 0.8 + R() * 0.3); }
     else if (R() < 0.022) put(15 + R() * 6, R() < 0.5 ? S.oak : S.birch, 0.8 + R() * 0.45);
   }
-  for (const [x, z, sp, sc] of garden) { const r = roads.nearestRing(x, z, 40); if (!(r && r.dist < 11) && Math.abs(x) < roads.map.half - 20) near.push(x, terrain.gridHeight(x, z) - 0.12, z, sc, sp, R() * 6.283, R(), 0); }
+  for (const [x, z, sp, sc] of garden) { const r = roads.nearestRoad(x, z); if (r.dist >= (r.s === undefined ? 8 : 11) && Math.abs(x) < roads.map.half - 20) near.push(x, terrain.gridHeight(x, z) - 0.12, z, sc, sp, R() * 6.283, R(), 0); }
   // 2. верби й тополі на берегах, гаї
   const W = roads.map.half - 30;
   for (let x = -W; x < W; x += 13) for (let z = -W; z < W; z += 13) {

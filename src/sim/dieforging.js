@@ -31,27 +31,27 @@ export const DIE_PRESSES = {
   crank25: { name: X('Кривошипний прес 25 МН', 'Crank press 25 MN', 'Kurbelpresse 25 MN'), F: 25e6, v: 450 },
   crank40: { name: X('Кривошипний прес 40 МН', 'Crank press 40 MN', 'Kurbelpresse 40 MN'), F: 40e6, v: 420 }
 };
-const TRANSFER = 5; // с, піч → штамп
+const TRANSFER = 5; // с, піч → штамп; p.transfer – інший час, якщо в цеху стоїть робот
 
 export function simulateDieForging(p) {
   const mat = MATERIALS[p.material], part = DIE_PARTS[p.part], press = DIE_PRESSES[p.press], f = mat.forge;
   const defects = [], add = (key, penalty, text, extra = {}) => defects.push({ key, penalty, text, vars: {}, ...extra });
   const rho = mat.rho * 1e-9, burnOff = scaleAt(mat, p.T0), Vm = p.stockMassKg * (1 - burnOff) / rho;
   const d0 = part.D * 0.62, h0 = Vm / (Math.PI * d0 * d0 / 4);
-  let T = p.T0; for (let t = 0; t < TRANSFER; t += 0.1) T -= airRate(T, d0, h0, mat) * 0.1;
+  let T = p.T0; for (let t = 0; t < (p.transfer ?? TRANSFER); t += 0.1) T -= airRate(T, d0, h0, mat) * 0.1;
   const Tstart = T, b = part.land.b;
 
   // метал, потрібний для заповнення: товстий місток слабо тримає, і більше металу йде в облой
   const flashNeed = clamp(0.11 * (p.flashT / part.hRec) ** 1.3 * (1 + 0.5 * clamp((f.Tmin + 150 - Tstart) / 300, 0, 1)), 0.06, 0.5);
   const fillMetal = clamp(Vm / (part.V * (1 + flashNeed)), 0, 1);
 
-  const S = Math.max(h0 - p.flashT, part.depth * 0.4), N = 80, curve = [];
+  const S = Math.max(h0 - p.flashT, part.depth * 0.4), N = 80, curve = [], v = p.v ?? press.v; // мм/с; p.v – сервопрес, де швидкість обирають
   const forceAt = (h, sig) => sig * ((1.5 + b / (2 * h)) * Math.PI * (part.D + b) * b + (1.5 + b / h + 0.08 * part.D / h) * part.area);
   let Fpeak = 0, fill = 0, hEnd = p.flashT, stalled = false, tc = 0;
   for (let i = 0; i <= N; i++) {
-    const x = i / N, dt = S / press.v / N; tc += dt;
+    const x = i / N, dt = S / v / N; tc += dt;
     T -= contactRate(T, part.D * 0.8, Math.max(part.depth * 0.6, 12), mat, tc) * dt;
-    const sig = flowStress(mat, T, 0.3 + x, press.v / Math.max(8, part.depth * (1.2 - x)));
+    const sig = flowStress(mat, T, 0.3 + x, v / Math.max(8, part.depth * (1.2 - x)));
     const up = sig * Math.PI * d0 * d0 / 4 * (1.1 + x), h = p.flashT + (1 - x) * S * 0.25;
     // фази: осаджування → заповнення рівчака → витіснення облою (різке зростання зусилля)
     const close = x < 0.55 ? 0 : ((x - 0.55) / 0.45) ** 3;

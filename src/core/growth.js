@@ -15,7 +15,7 @@ export const TERMS = {
 };
 
 /** Що вже працює у грі. Решта не продається й не показується: за порожнє місце гроші не беремо. Готово – додай id сюди */
-export const READY = [];
+export const READY = ['model', 'camera', 'scope'];
 /** Двір власного цеху у світі (world.sites) */
 export const OWN_SITE = 'own_shop';
 

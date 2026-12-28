@@ -20,5 +20,5 @@ export function createPressFrame(parent, kit) {
 export function createMonitor(parent, kit, at, rotY) {
   const g = new THREE.Group(), b = new Batch(kit); g.position.set(...at); g.rotation.y = rotY; parent.add(g); b.add(box(0.5, 0.33, 0.03, 0.01, 2), 'glossy', 0x23282b, [0, 0, -0.018]); b.add(box(0.05, 0.05, 0.12, 0.006), 'glossy', 0x23282b, [0, 0, -0.08]); b.add(cylC(0.022, at[1], 16, 0.003), 'steel', 0x9aa0a3, [0, -at[1] / 2, -0.13]); b.add(cylC(0.19, 0.03, 32, 0.006), 'enamel', 0x2c3436, [0, -at[1] + 0.015, -0.13]); b.build(g);
   const cv = document.createElement('canvas'); cv.width = 480; cv.height = 312; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter; const m = new THREE.Mesh(new THREE.PlaneGeometry(0.47, 0.3055), new THREE.MeshBasicMaterial({ map: tex })); g.add(m);
-  return { canvas: cv, refresh() { tex.needsUpdate = true; }, dispose() { tex.dispose(); m.material.dispose(); parent.remove(g); g.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); } };
+  return { canvas: cv, place(p, r) { g.position.set(...p); g.rotation.y = r; }, refresh() { tex.needsUpdate = true; }, dispose() { tex.dispose(); m.material.dispose(); parent.remove(g); g.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); } };
 }
