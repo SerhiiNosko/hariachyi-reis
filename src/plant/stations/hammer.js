@@ -7,7 +7,7 @@ import NEAR from '../models/hammer_near.js';
 import FAR from '../models/hammer_far.js';
 import { HAMMER, HEAT, UI, glowName } from '../texts.js';
 import { L, fill } from '../i18n.js';
-import { strike, coolStep, hammerVerdict, forgeAdvice } from '../logic.js';
+import { strike, coolStep, hammerVerdict, forgeAdvice, mm } from '../logic.js';
 import { MATERIALS } from '../../ported/sim/materials.js';
 import { btn, el, num } from '../ui.js';
 
@@ -37,7 +37,7 @@ export function createHammer(ctx, place) {
   function wipe() { cx.clearRect(0, 0, 192, 320); markT.needsUpdate = true; }
   /** Удар лишає темне кільце від торця й дрібну окалину */
   function stamp(R, n) { cx.save(); cx.translate(96, 160); cx.strokeStyle = 'rgba(22,17,16,.20)'; cx.lineWidth = 2.5; cx.beginPath(); cx.arc(0, 0, R * PX, 0, 6.3); cx.stroke(); for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, r = (R + 0.002 + 0.055 * Math.random() ** 2.4) * PX, s = 0.4 + 1.1 * Math.random(); cx.fillStyle = `rgba(${34 + 26 * Math.random() | 0},31,30,${0.4 + 0.35 * Math.random()})`; cx.save(); cx.translate(Math.cos(a) * r, Math.sin(a) * r); cx.rotate(a * 5); cx.fillRect(-s, -s * 0.6, 2 * s, 1.2 * s); cx.restore(); } cx.restore(); markT.needsUpdate = true; }
-  const REST = 1.0; let ui = null, on = false, charge = 0, charging = false, y = REST, vy = 0, fall = null, shown = 0, goal = 0, last = 1, rebound = 0;
+  const REST = 1.0; let ui = null, on = false, charge = 0, charging = false, y = REST, vy = 0, fall = null, shown = 0, goal = 0, last = 1, rebound = 0, T0 = 0;
   const p = () => ctx.piece(), spec = () => ctx.job().spec;
   function shape(h) { const q = p(); shown = h; billet.shape(q.d0 * Math.sqrt(q.h0 / h), h, ctx.barrel(h), q.d0, q.h0); billet.setCrack(q.cracked); billet.setPits(q.pits); }
   /** e – сила удару з кнопки: замах сам дійде до неї; без e замах росте, поки тримають пробіл */
@@ -49,9 +49,12 @@ export function createHammer(ctx, place) {
     const R = p().d / 2000; rebound = (0.014 + 0.05 * (1 - hot)) * e;                         // холодний метал пружний: баба відскакує вище
     if (hot > 0.05) { ctx.fx.sparks(w.x, w.y, w.z, 14 + 70 * e * hot, 0.55 + 0.6 * e, 0.5 + hot); ctx.fx.flakes(w.x, Y + 0.006, w.z, 4 + 12 * e * hot, R, 0.55); ctx.fx.smoke(w.x, w.y, w.z, 0.06); } stamp(R, 10 + 30 * e * hot | 0);
     if (r.scale) { note = r.scale === 'off' ? HAMMER.descaled : HAMMER.pressed; const off = r.scale === 'off'; peel = off ? 0.05 : 0.3; for (let i = 0; i < 6; i++) ctx.fx.flakes(w.x, Y + p().h / 1000 * (0.1 + 0.16 * i), w.z, off ? 14 : 4, R, 1.2); stamp(R, off ? 170 : 40); ctx.audio.click(); } else note = null;
+    if (r.scale) r.scale === 'off' ? ctx.notes.at('hammer.scale', 0.6) : ctx.notes.skip('hammer.scale'); const k = p().h / p().h0; if (k <= 0.75) ctx.notes.at('hammer.barrel', 0.6); if (k <= 0.5) ctx.notes.at('hammer.volume', 0.6);
     last = e; if (r.cracks) ctx.audio.crack(); advise(); refresh();
   }
-  function advise() { if (!ui) return; const q = p(), a = forgeAdvice(q, spec(), last), s = L(q.cracked ? HAMMER.crack : q.T < MATERIALS[q.material].forge.Tmin ? HAMMER.cold : a === 'reheat' ? HAMMER.goBack : q.skin ? HAMMER.first : note ?? (a === 'harder' ? HAMMER.harder : '')); ui.warn.classList.toggle('tip', s === L(HAMMER.first)); ui.warn.classList.toggle('good', !q.cracked && note === HAMMER.descaled && s === L(note)); if (ui.warn.textContent !== s) ui.warn.textContent = s; ui.reheat.classList.toggle('main', a === 'reheat'); }
+  /** Розмір у допуску: головною стає «Поковка готова», а бити далі можна */
+  const sized = q => !q.cracked && Math.abs(mm(q.h - spec().h)) <= spec().tol;
+  function advise() { if (!ui) return; const q = p(), ok = sized(q), a = forgeAdvice(q, spec(), last), s = L(q.cracked ? HAMMER.crack : ok ? HAMMER.inTol : q.T < MATERIALS[q.material].forge.Tmin ? HAMMER.cold : a === 'reheat' ? HAMMER.goBack : q.skin ? HAMMER.first : note ?? (a === 'harder' ? HAMMER.harder : '')); ui.warn.classList.toggle('tip', s === L(HAMMER.first)); ui.warn.classList.toggle('good', ok || (!q.cracked && note === HAMMER.descaled && s === L(note))); if (ui.warn.textContent !== s) ui.warn.textContent = s; ui.reheat.classList.toggle('main', a === 'reheat'); ui.done.classList.toggle('main', ok); ui.blows.forEach(b => b.classList.toggle('hot', !ok)); }
   function refresh() {
     if (!ui) return; const q = p(), s = spec(), k = clamp01((q.h - s.h) / (q.h0 - s.h)); ui.sw.innerHTML = `<span class="pl-swatch" style="background:${glowCss(q.T)}"></span>${L(glowName(q.T))}`;
     ui.h.innerHTML = `${num(q.h, 1)}<i style="font-style:normal;font-size:14px;font-weight:400;color:var(--ink2)"> ${L(UI.mm)}</i>`; ui.bar.style.width = 100 * (1 - k) + '%'; ui.n.textContent = q.blows; ui.w.textContent = q.heats; ui.e.textContent = num(Math.log(q.h0 / q.h), 2);
@@ -67,12 +70,12 @@ export function createHammer(ctx, place) {
       const warn = el('p', 'pl-warn', ''); warn.setAttribute('role', 'status'); const st = el('div', 'pl-blows'), bl = BLOWS.map(([k, e]) => btn(L(HAMMER[k]), () => begin(e), 'hot')), re = btn(L(HAMMER.reheat), () => ctx.reheat()), dn = btn(L(HAMMER.done), done), row = el('div', 'pl-row'); row.append(re, dn);
       st.append(...bl);
       // удар – унизу, де на інших станціях головна кнопка
-      foot.append(warn, row, st); ui = { h: body.querySelector('output'), bar: body.querySelector('.pl-meter i'), sw: dd[0], n: dd[1], w: dd[2], e: dd[3], warn, blows: bl, reheat: re, foot }; note = null; advise(); refresh(); document.activeElement?.blur?.();
+      foot.append(warn, row, st); ui = { h: body.querySelector('output'), bar: body.querySelector('.pl-meter i'), sw: dd[0], n: dd[1], w: dd[2], e: dd[3], warn, blows: bl, reheat: re, done: dn, foot }; note = null; T0 = p().T; ctx.notes.plan('hammer'); if (!p().skin) ctx.notes.skip('hammer.scale'); advise(); refresh(); document.activeElement?.blur?.();
     },
     close() { on = false; charging = false; ui = null; if (billet.mesh.visible && !ctx.flowDone('hammer')) ctx.setHeld(true); billet.mesh.visible = false; wipe(); ctx.fx.ledge(null); ctx.worker.aim(null); ctx.worker.setCarry(ctx.held()); },
     busy: () => !!fall,
     update(dt, t, input) {
-      if (on && !ctx.paused()) { if (input.handbrake) { if (!charging) begin(); } else if (charging && !goal) end(); coolStep(p(), dt, true); }
+      if (on && !ctx.paused()) { if (input.handbrake) { if (!charging) begin(); } else if (charging && !goal) end(); coolStep(p(), dt, true); if (T0 - p().T > 150) ctx.notes.at('hammer.dark'); }
       if (charging) { charge = Math.min(goal || 1, charge + dt / (goal ? 0.42 : 1.1)); if (goal && charge >= goal) end(); }
       const top = Y + (billet.mesh.visible ? shown / 1000 : 0.12);
       if (fall) {

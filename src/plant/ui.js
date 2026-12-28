@@ -5,6 +5,7 @@ import { simulateHeatTreat, HT, MEDIA } from './sim.js';
 import { UI, PASS, OP_NAME, STATION_NAME, DEFECTS, CARDS } from './texts.js';
 import { MATERIALS } from '../ported/sim/materials.js';
 import { drawingSvg, lineChart, HOT } from './charts.js';
+import { noteScheme } from './notes.js';
 
 export const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 export const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
@@ -19,7 +20,7 @@ export function pointsText(n) {
 /** Три частини пояснення дефекту: { what, why, fix } */
 export function defectText(d) {
   const vars = { ...d.vars }; if (d.key === 'wrongDecision') { const n = { accept: 'acceptB', rework: 'rework', reject: 'reject' }; vars.chosenT = L(d.names?.[n[vars.chosen]] ?? vars.chosen); vars.rightT = L(d.names?.[n[vars.right]] ?? vars.right); }
-  const src = d.text ?? DEFECTS[d.key]; if (!src) return { what: d.key };
+  const src = d.text ?? DEFECTS[d.say ?? d.key]; if (!src) return { what: d.key };
   const s = L(fill(src, vars)), [what, why, fix] = (getLang() === 'en' ? s : s.replace(/(\d)\.(\d)/g, '$1,$2')).split('\n'); return { what, why, fix };   // моделі пишуть 2.9, у тексті потрібно 2,9
 }
 
@@ -28,9 +29,9 @@ let learnt = false;                          // пояснення про ход
 /** names – назви операцій, станцій і картки цеху; без них діють назви кузні */
 export function createUi(host, cb, names = { op: OP_NAME, station: STATION_NAME, cards: CARDS }) {
   const root = el('div', 'pl'); host.append(root);
-  const route = el('nav', 'pl-route'), goal = el('div', 'pl-goal'), tools = el('div', 'pl-tools'), acts = el('div', 'pl-acts'), tip = el('div', 'pl-tip'), note = el('div', 'pl-note'), layer = el('div');
-  root.append(route, goal, tools, acts, note, layer, tip); acts.hidden = tip.hidden = true;
-  let lastKey = 0, panel = null, veil = null, review = null, ret = null;
+  const route = el('nav', 'pl-route'), goal = el('div', 'pl-goal'), tools = el('div', 'pl-tools'), acts = el('div', 'pl-acts'), tip = el('div', 'pl-tip'), note = el('div', 'pl-note'), facts = el('div', 'pl-facts'), layer = el('div');
+  root.append(route, goal, tools, acts, note, facts, layer, tip); facts.setAttribute('role', 'status'); acts.hidden = tip.hidden = true;
+  let fact = null, lastKey = 0, panel = null, veil = null, review = null, ret = null;
   // Enter на кнопці дає і click, і 'action' з poll(): позначаємо, щоб не спрацювало двічі
   root.addEventListener('click', e => { if (e.detail === 0) lastKey = performance.now(); }, true);
   root.addEventListener('keydown', e => { if (e.repeat && e.target.tagName === 'BUTTON') e.preventDefault(); if (e.target.tagName === 'INPUT') { if (e.code === 'Enter') { lastKey = performance.now(); api.pressMain(); } else if (e.code === 'Escape') cb.escape(); } });
@@ -55,7 +56,7 @@ export function createUi(host, cb, names = { op: OP_NAME, station: STATION_NAME,
     },
     /** Назва того, на що показує миша */
     tip(text, x, y) { tip.hidden = !text; if (text) { if (tip._t !== text) tip.textContent = tip._t = text; tip.style.transform = `translate(${x + 16}px,${y + 18}px)`; } },
-    walkHud(on) { if (!on) learnt = true; goal.hidden = !on; note.hidden = !on || learnt; tools.classList.toggle('at', !on); route.hidden = !on; if (!on) acts.hidden = tip.hidden = true; },
+    walkHud(on) { if (!on) learnt = true; goal.hidden = !on; note.hidden = !on || learnt; tools.classList.toggle('at', !on); route.hidden = !on; if (!on) acts.hidden = tip.hidden = true; api.placeFact(); },
 
     /** Пульт станції. Повертає { body, foot, close } */
     panel(op) {
@@ -99,12 +100,27 @@ export function createUi(host, cb, names = { op: OP_NAME, station: STATION_NAME,
       lineChart(fig.querySelector('canvas'), { h: 170, paper: true, x: [150, 650], y: [10, 65], series: [{ color: HOT, data }], bands: spec.hrc ? [{ lo: spec.hrc[0], hi: spec.hrc[1], label: PASS.target }] : [], tipX: x => `${x} °C`, yFmt: y => `${Math.round(y)} HRC` });
     },
 
+    // ---- пояснення: аркуш конспекту ліворуч угорі ----
+    /** Показати факт. Зникає сам за 7–8 с (час іде лише в грі: tickFact), миша на аркуші тримає, клік закриває. Фокуса не забирає */
+    fact(n) {
+      api.closeFact(); const e = el('div', 'pl-fact', `<h3>${esc(L(n.title))}</h3>${noteScheme(n, getLang())}<p>${esc(L(n.text))}</p>`), x = el('button', 'pl-factx', '×'); x.type = 'button'; x.setAttribute('aria-label', L(UI.close)); e.prepend(x);
+      fact = { e, left: Math.min(8, Math.max(7, 4 + L(n.text).split(/\s+/).length * 0.17)), hold: false }; const f = fact;
+      e.addEventListener('pointerenter', () => { f.hold = true; }); e.addEventListener('pointerleave', () => { f.hold = false; }); e.addEventListener('click', () => { if (fact === f) api.closeFact(); }); facts.append(e); api.placeFact();
+    },
+    tickFact(dt) { if (fact && !fact.hold && !veil && (fact.left -= dt) <= 0) api.closeFact(); },
+    closeFact() { fact?.e.remove(); fact = null; },
+    /** Під смужкою етапів, коли гравець іде цехом; праворуч від високої картки розбору, якщо вона дістає до аркуша */
+    placeFact() {
+      if (!fact) return; const e = fact.e; e.style.left = e.style.top = ''; const below = !route.hidden ? goal.getBoundingClientRect() : null, R = root.getBoundingClientRect(); if (below) e.style.top = `${Math.max(below.bottom - R.top, 64) + 10}px`;
+      const a = e.getBoundingClientRect(), r = review?.getBoundingClientRect(); if (r && a.bottom + 8 > r.top) { const x = r.right - R.left + 12; if (x + a.width < R.width - 400) { e.style.left = `${x}px`; e.style.top = `${tools.getBoundingClientRect().bottom - R.top + 10}px`; } else api.closeFact(); }
+    },
+
     // ---- розбір ----
     review({ title, res, facts = [], buttons, stamp, lead, pending }) {
       api.closeReview(); const kind = stamp ?? (pending ? 'wait' : res.scrap ? 'bad' : res.defects.length ? 'note' : 'ok');
       const defs = res.defects.map(d => { const t = defectText(d); return `<div class="pl-def ${d.scrap ? 'scrap' : d.penalty ? '' : 'free'}"><h3>${esc(t.what)}<span>${d.scrap ? '' : d.penalty ? esc(pointsText(d.penalty)) : esc(L(UI.noPenalty))}</span></h3>${t.why ? `<dl><dt>${esc(L(UI.why))}</dt><dd>${esc(t.why)}</dd>${t.fix ? `<dt>${esc(L(UI.fix))}</dt><dd>${esc(t.fix)}</dd>` : ''}</dl>` : ''}</div>`; }).join('');
       review = el('div', 'pl-doc pl-review', `<div class="frame"><div class="pl-head"><div><h2>${esc(title)}</h2>${pending ? '' : `<div class="q">${esc(L(UI.quality))} <b>${res.quality}</b> / 100</div>`}</div><div class="pl-stamp is-${kind}">${esc(L(kind === 'wait' ? UI.stampWait : kind === 'bad' ? UI.stampBad : kind === 'reject' ? UI.stampReject : kind === 'rework' ? UI.rework : kind === 'note' ? UI.stampNote : UI.stampOk))}<small>${esc(L(UI.qc))}</small></div></div>${lead ? `<p>${esc(lead)}</p>` : ''}${facts.length ? `<div class="pl-res">${facts.map(([k, v]) => `<span>${esc(L(k))}: <b>${v}</b></span>`).join('')}</div>` : ''}${defs || (pending ? '' : `<p>${esc(L(UI.clean))}</p>`)}</div>`);
-      review.setAttribute('role', 'dialog'); const row = el('div', 'pl-row'); buttons.forEach(b => row.append(b)); review.firstChild.append(row); layer.append(review); row.querySelector('.main')?.focus({ preventScroll: true }); return review;
+      review.setAttribute('role', 'dialog'); const row = el('div', 'pl-row'); buttons.forEach(b => row.append(b)); review.firstChild.append(row); layer.append(review); api.placeFact(); row.querySelector('.main')?.focus({ preventScroll: true }); return review;
     },
     closeReview() { review?.remove(); review = null; },
     q, dispose() { root.remove(); }

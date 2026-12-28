@@ -10,9 +10,9 @@ export const ORDERS = [
     spec: { finish: 'hammer', stock: { d: 40, h: 63 }, h: 20, tol: 1, section: 20, hrc: [30, 37] } },
   { id: 'winch40x', tag: 'zsu', title: X('Для ЗСУ: заготовки шайб лебідок', 'For the Armed Forces: winch washer blanks', 'Für die Streitkräfte: Rohlinge für Windenscheiben'),
     why: X('Лебідками витягують застряглі машини. Сталь 40Х; у Полтаві партію заберуть волонтери.', 'Winches pull out stuck vehicles. 41Cr4 steel; volunteers collect the batch in Poltava.', 'Mit Winden zieht man festgefahrene Fahrzeuge heraus. Stahl 41Cr4; Freiwillige holen das Los in Poltawa ab.'),
-    material: 'st40x', part: 'washer', ops: ['heat', 'hammer', 'quench', 'temper', 'inspect'], count: 9000, unitKg: 1.23, pay: 62000,
+    material: 'st40x', part: 'washer', ops: ['heat', 'hammer', 'quench', 'temper', 'inspect'], count: 12300, unitKg: 0.9, pay: 62000,
     from: 'dnipro_metal', via: 'kharkiv_forge', to: 'poltava_agro', needs: 1,
-    spec: { finish: 'hammer', stock: { d: 50, h: 80 }, h: 27, tol: 1, section: 27, hrc: [32, 39] } },
+    spec: { finish: 'hammer', stock: { d: 45, h: 72 }, h: 27, tol: 1, section: 27, hrc: [32, 39] } },
   { id: 'gear40x', title: X('Заготовки шестерень редуктора', 'Gearbox gear blanks', 'Zahnradrohlinge für Getriebe'),
     why: X('Об\'ємне штампування з облоєм і гартування легованої сталі.', 'Closed-die forging with flash and hardening of an alloy steel.', 'Gesenkschmieden mit Grat und Härten eines legierten Stahls.'),
     material: 'st40x', part: 'gear', ops: ['heat', 'die', 'quench', 'temper', 'inspect'], count: Math.round(12000 / DIE_PARTS.gear.massKg / 100) * 100, unitKg: DIE_PARTS.gear.massKg, pay: 96000,
@@ -25,9 +25,9 @@ export const ORDERS = [
     spec: { web: 60, flange: 30, s: 2, r: 10, dist: 300, tol: 1, length: 2500, count: 2000 } },
   { id: 'share65g', title: X('Наконечники культиваторних лап', 'Cultivator points', 'Grubberspitzen'),
     why: X('Пружинна сталь: висока твердість без тріщин.', 'Spring steel: high hardness without cracking.', 'Federstahl: hohe Härte ohne Risse.'),
-    material: 's65g', part: 'point', ops: ['heat', 'hammer', 'quench', 'temper', 'inspect'], count: 30000, unitKg: 0.55, pay: 118000,
+    material: 's65g', part: 'point', ops: ['heat', 'hammer', 'quench', 'temper', 'inspect'], count: 40000, unitKg: 0.41, pay: 118000,
     from: 'dnipro_metal', via: 'kharkiv_forge', to: 'poltava_agro', needs: 2,
-    spec: { finish: 'hammer', stock: { d: 36, h: 69 }, h: 15, tol: 1, section: 15, hrc: [38, 45] } }
+    spec: { finish: 'hammer', stock: { d: 32, h: 65 }, h: 15, tol: 1, section: 15, hrc: [38, 45] } }
 ];
 export const jobOf = o => ({ id: o.id, title: o.title, material: o.material, part: o.part, ops: o.ops, spec: o.spec });
 

@@ -8,7 +8,7 @@ import { createShell, NONE } from './shell.js';
 import { createWorker } from './worker.js';
 import { createFx } from './fx.js';
 import { createAudio } from './audio.js';
-import { createUi, btn, el, num } from './ui.js';
+import { createUi, btn, el, num, pointsText } from './ui.js';
 import { STATIONS } from './stations/index.js';
 import { timeline } from './stations/base.js';
 import { UI, DROP, HEAT, STATION_NAME, glowName } from './texts.js';
@@ -17,6 +17,7 @@ import { normalizeJob, newPiece, createFlow, packState, fits, summary, rejected,
 import { DIE_PARTS } from './sim.js';
 import { partSize } from './partmesh.js';
 import { MATERIALS } from '../ported/sim/materials.js';
+import { createNotes } from './notes.js';
 
 const TRANSFER = 5;       // с: стільки перенесення вже закладено в simulateDieForging
 
@@ -48,7 +49,7 @@ export function createForge({ renderer, quality, uiRoot, audioCtx = null, bus })
     reheat() { needHeat = true; const s = flow.steps[flow.index]; if (s && s.op !== 'heat') s.res = null; leaveStation(true); go('heat'); }
   };
   const ui = createUi(uiRoot, { action: () => shell.action(), escape: () => shell.escape(), exit: () => ui.reviewOpen && flow?.finished ? leave() : shell.exit(), go: op => { if (!ctx.paused() && !shell.active?.busy()) { leaveStation(true); go(op); } }, drawing: () => showDrawing(), passport: back => ui.passport(job.material, job.spec, typeof back === 'function' ? back : null) });
-  ctx.ui = ui;
+  ctx.ui = ui; const notes = ctx.notes = createNotes({ show: n => ui.fact(n), bus });
   const stations = STATIONS.map(s => s.create(ctx, s)), known = STATIONS.map(s => s.op); stations.find(s => s.op === 'hammer').ownFocus = stations.find(s => s.op === 'hammer').ownKeys = true;
 
   const shell = createShell({ renderer, uiRoot, scene, camera, worker, audio, ui, stations, bounds: HALL, gate: { x: 0, z: HALL.z1 - 1.4 }, walls: [{ x: 6.1, z: 6.06, hx: 0.95, hz: 0.39 }], target: () => target(), finished: () => !!flow?.finished, foreign: op => ui.card(op), inRoute: op => job.ops.includes(op), name: op => STATION_NAME[op],
@@ -94,9 +95,9 @@ export function createForge({ renderer, quality, uiRoot, audioCtx = null, bus })
   function leave() { ui.closeDoc(true); ui.closeReview(); done(); bus?.emit('plant:exit'); }
   function showFinal() {
     const f = finished, bad = rejected(f), b = [btn(L(UI.exitBtn), leave, bad ? '' : 'main')]; if (bad) b.unshift(btn(L(UI.tryAgain), () => redo(redoOp(f.defects)), 'main'));
-    ui.closePanel(); const free = !f.defects.length; ui.review({ title: L(UI.final), res: f, stamp: bad ? 'bad' : free ? 'ok' : 'note', lead: L(bad ? UI.finalBad : UI.finalGood), facts: spoiled ? [[fill(UI.spoiled, { n: '' }), spoiled]] : [], buttons: b });
+    ui.closePanel(); const free = !f.defects.length; ui.review({ title: L(UI.final), res: f, stamp: bad ? 'bad' : free ? 'ok' : 'note', lead: L(bad ? UI.finalBad : UI.finalGood), facts: [...(f.scale ? [[HEAT.loss, pointsText(f.scale)]] : []), ...(spoiled ? [[fill(UI.spoiled, { n: '' }), spoiled]] : [])], buttons: b });
   }
-  function done() { if (sent) return; sent = true; bus?.emit('plant:done', { jobId: job.id, ops: flow.steps.map(({ op, params, res, attempts }) => ({ op, params, res, attempts })), quality: finished.quality, scrap: finished.scrap, defects: finished.defects, attempts: 1 + spoiled }); }
+  function done() { if (sent) return; sent = true; bus?.emit('plant:done', { jobId: job.id, ops: flow.steps.map(({ op, params, res, attempts }) => ({ op, params, res, attempts })), quality: finished.quality, scrap: finished.scrap, defects: finished.defects, scale: finished.scale, attempts: 1 + spoiled }); }
 
   function showDrawing(first) {
     const s = job.spec, d = usesDie(), sz = d ? partSize(job, piece) : { d: s.stock.d * Math.sqrt(s.stock.h / s.h), h: s.h }, m = d ? d.massKg : Math.PI * s.stock.d ** 2 / 4 * s.stock.h * MATERIALS[job.material].rho * 1e-9;
@@ -115,7 +116,7 @@ export function createForge({ renderer, quality, uiRoot, audioCtx = null, bus })
       if (!active && !ctx.paused()) { coolStep(piece, dt); carryTime += dt; if (carryTime > TRANSFER && piece.Tsim) { const T = piece.T; piece.T = piece.Tsim; coolStep(piece, dt); piece.Tsim = piece.T; piece.T = T; } }
       worker.tipWorld(tip); held.position.set(tip.x, tip.y - piece.h / 2000, tip.z); held.rotation.y = worker.state.heading; carried.setT(piece.T); ctx.setHot(tip, piece.T); if (piece.T > 800 && Math.random() < dt * 3) fx.flakes(tip.x, tip.y - 0.03, tip.z, 1, piece.d / 2000);
     } else if (!active) hotT = 20;
-    shell.stationsUpdate(dt, input);
+    shell.stationsUpdate(dt, input); notes.tick(dt); ui.tickFact(dt);
     const [r, g, b] = glowRGB(hotT), I = Math.max(0, Math.min(1, (hotT - 520) / 650)); hot.position.copy(hotAt); hot.position.y += 0.16; if (active) { hot.position.x -= active.side * (active.hotOff ?? 0.34); hot.position.y += active.hotUp ?? 0; } hot.color.setRGB(r || 0.001, g, b); hot.intensity = (active ? 1.1 * (active.hotK ?? 1) : 5) * I ** 1.4 * (1 + 0.03 * Math.sin(shell.time() * 17));
     shell.lod(); hall.update(dt, shell.active ? shell.look : worker.root.position); fx.update(dt, shell.height, shell.fov, shell.viewH); shell.camera(dt);
     // підказки
@@ -127,16 +128,18 @@ export function createForge({ renderer, quality, uiRoot, audioCtx = null, bus })
 
   return {
     scene, camera, update,
-    enter({ job: j, resume, onStep: cb = null }) {
-      onStep = cb;
+    enter({ job: j, resume, onStep: cb = null, notes: tell = true, seen = null }) {
+      onStep = cb; const same = job && flow && !sent && job.id === j.id && resume !== null; notes.start({ notes: tell, seen, fresh: !same });
       // вийшов посеред роботи й повернувся – продовжуємо з того самого місця; resume: null – почати спочатку
-      if (job && flow && !sent && job.id === j.id && resume !== null) { shell.start(); ui.setRoute(flow.steps, flow.index); chill(); pickUp(); return; }
+      if (same) { shell.start(); ui.setRoute(flow.steps, flow.index); chill(); pickUp(); return; }
       job = normalizeJob(j); job.ops = job.ops.filter(o => known.includes(o)); flow = createFlow(job); spoiled = 0; sent = false; finished = null; needHeat = false; afterHeat = null; held.visible = false; freshPiece(false);
       const back = fits(resume, 'forge', job, job.ops); if (back) { const s = structuredClone(resume); flow = createFlow(job, s); Object.assign(piece, s.piece); afterHeat = s.afterHeat; needHeat = !!s.needHeat; spoiled = s.spoiled ?? 0; }
       shell.start(); ui.setTools(); ui.setRoute(flow.steps, flow.index); update(0.001, NONE); if (!back) return showDrawing(true);
       if (flow.finished) next(); else { pickUp(); go(target()); }
     },
-    leave() { shell.stop(); held.visible = false; },
+    leave() { shell.stop(); ui.closeFact(); held.visible = false; },
+    /** Перемикач «Пояснення в цеху» з меню, коли гравець уже в цеху */
+    setNotes(v) { notes.on = v; if (!v) ui.closeFact(); },
     /** Для перевірок: поточний стан без DOM */
     debug: { job: () => job, get state() { return { active: shell.active?.op ?? null, target: target(), piece: piece && { ...piece }, steps: flow?.steps, spoiled }; }, go, open: op => shell.openStation(shell.find(op)), stations, worker, ui, scene },
     dispose() { this.leave(); shell.dispose(); stations.forEach(s => s.dispose?.()); worker.dispose(); fx.dispose(); hall.dispose(); audio.dispose(); ui.dispose(); env.dispose(); kit.dispose(); carried.dispose(); dead = true; sets.forEach(p => p.then(m => m?.dispose())); }

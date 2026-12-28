@@ -6,12 +6,13 @@ export const KINDS = {
 };
 export const REGIONS = {
   east: X('Слобожанщина й Подніпров\'я', 'Sloboda Ukraine and the Dnipro', 'Sloboda-Ukraine und Dniproland'),
+  kyiv: X('Київ', 'Kyiv', 'Kyjiw'),
   west: X('Галичина й Карпати', 'Galicia and the Carpathians', 'Galizien und Karpaten'),
-  south: X('Запоріжжя, степ і Крим', 'Zaporizhzhia, the steppe and Crimea', 'Saporischschja, Steppe und Krim')
+  south: X('Одеса й море', 'Odesa and the sea', 'Odessa und das Meer')
 };
 /** Дороги регіону: кільце міст; links – переїзди між регіонами */
-export const RINGS = { east: ['dnipro', 'kharkiv', 'poltava'], west: ['lviv', 'frankivsk', 'yaremche'], south: ['zaporizhzhia', 'simferopol', 'yalta'] };
-export const LINKS = [['poltava', 'kyiv'], ['kyiv', 'lviv'], ['dnipro', 'zaporizhzhia']];
+export const RINGS = { east: ['dnipro', 'kharkiv', 'poltava'], kyiv: ['kyiv'], west: ['lviv', 'frankivsk', 'yaremche'], south: ['odesa'] };
+export const LINKS = [['poltava', 'kyiv'], ['kyiv', 'lviv'], ['kyiv', 'odesa']];
 /** course – без цього курсу виробництво закрите; about – одне-два речення для картки на карті */
 export const OBJECTS = [
   { id: 'dnipro_metal', city: 'dnipro', region: 'east', kind: 'metalbase', name: X('Металобаза', 'Metal depot', 'Stahllager'),
@@ -30,12 +31,12 @@ export const OBJECTS = [
     about: X('Замовник поковок для сільгосптехніки. Тут здаєш партію, проходиш приймання й отримуєш оплату.', 'The customer for farm machinery forgings. Hand over the batch here, pass inspection and get paid.', 'Der Kunde für Landmaschinen-Schmiedeteile. Hier übergibst du das Los, es wird geprüft und bezahlt.') },
   { id: 'poltava_profile', city: 'poltava', region: 'east', kind: 'plant', op: 'profile', course: 'profile', name: X('Цех гнутих профілів', 'Roll-forming shop', 'Profilierwerk'),
     about: X('Валки кліть за кліттю згинають холодну штабу. Виходять стояки, напрямні й дорожні відбійники.', 'Stand after stand, rolls bend cold strip into posts, channels and road guardrails.', 'Gerüst für Gerüst biegen Rollen kaltes Band zu Pfosten, Schienen und Leitplanken.') },
-  { id: 'zaporizhzhia_alu', city: 'zaporizhzhia', region: 'south', kind: 'plant', op: 'extrude', course: 'extrude', name: X('Цех алюмінієвих профілів', 'Aluminium extrusion shop', 'Aluminium-Strangpresswerk'),
+  { id: 'kyiv_alu', city: 'kyiv', region: 'kyiv', kind: 'plant', op: 'extrude', course: 'extrude', name: X('Цех алюмінієвих профілів', 'Aluminium extrusion shop', 'Aluminium-Strangpresswerk'),
     about: X('Нагріту алюмінієву заготовку продавлюють крізь матрицю. Виходить довгий профіль складного перерізу.', 'A hot aluminium billet is pushed through a die and comes out as a long profile of complex section.', 'Ein heißer Aluminiumbolzen wird durch eine Matrize gepresst. Heraus kommt ein langes Profil mit komplexem Querschnitt.') },
-  { id: 'simferopol_build', city: 'simferopol', region: 'south', kind: 'customer', name: X('Будівельна база', 'Construction depot', 'Baustofflager'),
-    about: X('Будівельники чекають на профілі й прокат.', 'Builders here are waiting for profiles and rolled steel.', 'Hier warten Bauleute auf Profile und Walzstahl.') },
-  { id: 'yalta_trolley', city: 'yalta', region: 'south', kind: 'customer', name: X('Тролейбусне депо', 'Trolleybus depot', 'Obus-Depot'),
-    about: X('Депо найдовшої у світі тролейбусної лінії, Сімферополь – Ялта. Сюди возитимеш поковки для ремонту.', 'A depot on the longest trolleybus line in the world, Simferopol to Yalta. You will bring forgings for repairs.', 'Ein Depot der längsten Obuslinie der Welt, Simferopol–Jalta. Hierher bringst du Schmiedeteile für Reparaturen.') },
+  { id: 'kyiv_bridge', city: 'kyiv', region: 'kyiv', kind: 'customer', name: X('Мостова майстерня', 'Bridge workshop', 'Brückenbauwerkstatt'),
+    about: X('Тут із товстого листа зварюють балки для мостів. Сюди возитимеш прокат і поковки.', 'Bridge girders are welded from thick plate here. You will bring rolled steel and forgings.', 'Hier werden Brückenträger aus Grobblech geschweißt. Hierher bringst du Walzstahl und Schmiedeteile.') },
+  { id: 'odesa_tram', city: 'odesa', region: 'south', kind: 'customer', name: X('Трамвайне депо', 'Tram depot', 'Straßenbahndepot'),
+    about: X('Трамваї тут ходять до самого моря. Сюди возитимеш поковки для ремонту вагонів.', 'The trams here run all the way to the sea. You will bring forgings for car repairs.', 'Die Straßenbahnen fahren hier bis ans Meer. Hierher bringst du Schmiedeteile für die Wagenreparatur.') },
   { id: 'lviv_stamping', city: 'lviv', region: 'west', kind: 'plant', op: 'deep', course: 'deep', name: X('Штампувальний цех', 'Stamping shop', 'Presswerk'),
     about: X('Із листа вирубують заготовки й витягують їх у штампах. Виходять стакани, кришки й корпуси.', 'Blanks are cut from sheet and drawn in dies into cups, covers and housings.', 'Aus Blech werden Platinen geschnitten und zu Bechern, Deckeln und Gehäusen gezogen.') },
   { id: 'frankivsk_tools', city: 'frankivsk', region: 'west', kind: 'customer', name: X('Завод інструментів', 'Tool works', 'Werkzeugfabrik'),

@@ -18,6 +18,7 @@ import { OBJECTS, stateOf } from './core/objects.js';
 import { createTraffic } from './traffic/index.js';
 import { FINES } from './traffic/sim.js';
 import { PLACES, OPEN, seenOf, placeSpots, spotNear } from './core/places.js';
+import { notebook } from './core/notebook.js';
 import { PARTS, offer, buy } from './core/garage.js';
 import { defectText } from './plant/ui.js';
 import { createAutopilot, createPullOver, scan, giveWay } from './core/autopilot.js';
@@ -109,13 +110,14 @@ function menu(tab = 'jobs') {
     <div class="row"><label for="vol">${t('volume')}:</label><input id="vol" type="range" min="0" max="100" step="5" value="${save.muted ? 0 : Math.round(save.volume * 100)}"><span id="volN">${volText()}</span></div>
     <div class="row"><span>${t('steering')}:</span>${[[0.7, 'steerSoft'], [1, 'steerNorm'], [1.35, 'steerSharp']].map(([k, n]) => `<button data-steer="${k}" aria-pressed="${k === save.steer}">${t(n)}</button>`).join('')}</div>
     <div class="row"><span>${esc(L(RADIO.radio))}:</span>${[1, 0].map(v => `<button data-radio="${v}" aria-pressed="${!!v === save.radio}">${esc(L(v ? RADIO.on : RADIO.off))}</button>`).join('')}<span class="hint">${esc(L(RADIO.radioHint))}</span></div>
+    <div class="row"><span>${t('facts')}:</span>${[1, 0].map(v => `<button data-facts="${v}" aria-pressed="${!!v === save.facts}">${t(v ? 'factsOn' : 'factsOff')}</button>`).join('')}<span class="hint">${t('factsHint')}</span></div>
     <p class="toll">${t('keysShort')}</p><details><summary>${t('keysAll')}</summary><p>${esc(t('keys')).replaceAll(' · ', '<br>')}</p></details>`;
   const tabs = `<nav class="row tabs">${['jobs', 'map', 'garage', 'album', 'setup'].map(k => `<button data-tab="${k}" aria-pressed="${k === tab}">${t('tab' + k[0].toUpperCase() + k.slice(1))}</button>`).join('')}</nav>`;
   const body = {
     jobs: () => `${tourRow}<p class="toll">${t('toll')}</p><div class="jobs">${on ? jobs.replaceAll('class="go"', 'class=""') : jobs}</div>`,
     map: () => `<p class="toll">${t('mapPick')}</p><div class="map">${chart(on ? targetSite(trip, order) : null)}</div><p class="toll">${t('osm')}</p>`,
     garage: () => `<div class="parts">${shop}</div>`, setup: () => setup,
-    album: () => `<p class="toll">${seenOf(save.seen)} / ${OPEN.length}</p><ul class="album">${album}</ul>`
+    album: () => `<h2>${t('album')}</h2><p class="toll">${seenOf(save.seen)} / ${OPEN.length}</p><ul class="album">${album}</ul>${notebook(save.notes, { text: L, esc, lang: getLang(), say: { title: t('notebook'), count: t('notesCount'), empty: t('notesEmpty'), more: t('notesMore') } })}`
   }[tab]();
   screen(`<div class="sheet menu ${tab}"><div class="top"><h1>${t('title')}</h1><b>${t('money')}: ${money(save.money)}</b></div><p class="sub">${t('sub')}</p>${resume}${tabs}${body}</div>`);
 }
@@ -141,6 +143,7 @@ $('#screen').addEventListener('click', e => {
   else if (d.q) { save.quality = d.q === 'auto' ? null : d.q; persist(); location.search = ''; if (!location.search) location.reload(); }
   else if (d.steer) { save.steer = +d.steer; steerFeel(); persist(); menu('setup'); $('#screen').querySelector(`[data-steer="${d.steer}"]`)?.focus({ preventScroll: true }); }
   else if (d.radio) { story.set(d.radio === '1'); persist(); menu('setup'); $('#screen').querySelector(`[data-radio="${d.radio}"]`)?.focus({ preventScroll: true }); }
+  else if (d.facts) { save.facts = d.facts === '1'; plant.setNotes?.(save.facts); persist(); menu('setup'); $('#screen').querySelector(`[data-facts="${d.facts}"]`)?.focus({ preventScroll: true }); }
   else if (d.lang) { setLang(d.lang); truck?.setLang?.(d.lang); document.documentElement.lang = d.lang; tools(); persist(); menu('setup'); }
 });
 $('#screen').addEventListener('input', e => { if (e.target.id !== 'vol') return; save.volume = e.target.value / 100; save.muted = save.volume === 0; loud(); persist(); $('#volN').textContent = volText(); });
@@ -193,7 +196,7 @@ async function copyText(s) { try { await navigator.clipboard.writeText(s); } cat
 function result(res, grade) {
   const p = trip.plant ?? { quality: 0, scrap: true, defects: [] }, share = `${t('title')} · ${L(order.title)} · ${t('rank')} ${grade.rank} · ${clock(trip.t)} · ${t('quality')} ${Math.round(p.quality)} · ${t('driving')} ${grade.drive} · ${money(res.total)}`;
   mode = 'result';
-  const notes = p.defects.length ? p.defects.map(d => `<div class="note">${esc(defectText(d).what)}\n${esc(defectText(d).fix ?? '')}</div>`).join('') : `<p class="good">${t('clean')}</p>`;
+  const notes = p.defects.length ? p.defects.map(d => `<div class="note">${esc(defectText(d).what)}\n${esc(defectText(d).fix ?? '')}</div>`).join('') : `<p class="good">${t(p.scale > 0 ? 'cleanScale' : 'clean')}</p>`;
   screen(`<div class="sheet wide"><h1 class="${res.accepted ? 'good' : 'bad'}">${t(res.accepted ? 'accepted' : 'rejected')}</h1><p class="sub">${esc(L(order.title))}</p>
     <dl class="card"><div class="rank r${grade.rank}"><dt>${t('rank')}</dt><dd>${grade.rank}</dd></div><div><dt>${t('quality')}</dt><dd>${Math.round(p.quality)}</dd></div><div><dt>${t('driving')}</dt><dd>${grade.drive}</dd></div><div><dt>${t('time')}</dt><dd>${clock(trip.t)}</dd></div></dl>
     <div class="cols"><div><h2>${t('payout')}</h2><table>${res.lines.map(l => `<tr><td>${t(l.key)}</td><td>${money(l.sum)}</td></tr>`).join('')}<tr><td>${t('total')}</td><td>${money(res.total)}</td></tr></table>${save.clean.m >= 1000 ? `<p class="note">${t('cleanRoad')}: ${dec(save.clean.m / 1000)} ${t('km')}, ${t('record')} ${dec(save.clean.best / 1000)} ${t('km')}</p>` : ''}${ownShare(trip) < 0.5 && save.stats.trips === 1 ? `<p class="note">${t('autoShare')}</p>` : ''}</div>
@@ -268,7 +271,7 @@ function act() {
   if (mode !== 'drive' || $('#act').hidden) return; if (evLive) { evWant = true; return; }
   if (trip.stage === 'free') return arrived();
   if (trip.stage === 'toForge') { trip.road = closeLeg(trip.ev, trip.road); trip.ev = null; advance(trip, order); truck.setCargo(null); retarget(); }
-  if (trip.stage === 'forge' && !trip.plant) { if (coach >= 0) { coach = -1; save.coached = true; $('#coach').hidden = true; } return story.stop('before', { trip, order }, () => { mode = 'plant'; $('#hud').hidden = true; $('#plantUi').hidden = false; plant.enter({ job: jobOf(order), resume: trip.plantState ?? null, onStep: st => { if (trip) { trip.plantState = st; persist(); } } }); }); }
+  if (trip.stage === 'forge' && !trip.plant) { if (coach >= 0) { coach = -1; save.coached = true; $('#coach').hidden = true; } return story.stop('before', { trip, order }, () => { mode = 'plant'; $('#hud').hidden = true; $('#plantUi').hidden = false; plant.enter({ job: jobOf(order), notes: save.facts, seen: save.notes, resume: trip.plantState ?? null, onStep: st => { if (trip) { trip.plantState = st; persist(); } } }); }); }
   if (trip.stage === 'toCustomer') {
     const run = { ...trip.plant, own: ownShare(trip), streak: save.clean.trips, damage: billed(trip, truck.state.damage), cargoStress: truck.state.cargoStress, fines: (trip.fines ?? []).reduce((a, f) => a + f.sum, 0), nFines: trip.fines?.length ?? 0, road: closeLeg(trip.ev, trip.road), t: trip.t, par: trip.par };
     const res = settle(order, run), grade = rankOf(run), best = save.best[order.id]; if (!best || grade.score > best.score) save.best[order.id] = { score: grade.score, rank: grade.rank, t: Math.round(trip.t) };
@@ -280,6 +283,7 @@ function act() {
   trip.road = closeLeg(trip.ev, trip.road); trip.ev = null; const cargo = advance(trip, order); truck.setCargo(cargo); truck.setCover?.(false); happen(); marks(); retarget(); persist();
 }
 $('#act').addEventListener('click', act);
+bus.on('note:seen', ({ id }) => { if (!save.notes.includes(id)) { save.notes.push(id); persist(); } });
 bus.on('plant:done', r => { trip.plant = r; trip.plantState = null; });
 bus.on('plant:exit', () => { plant.leave(); mode = 'drive'; $('#plantUi').hidden = true; $('#hud').hidden = false; retarget(); if (trip.plant) story.stop('after', { trip, order }, () => { marks(); persist(); }); });
 

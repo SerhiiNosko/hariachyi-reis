@@ -1,6 +1,7 @@
 // Цехи: контракт plant (docs/ARCHITECTURE.md). Який цех відкрити, вирішує маршрут замовлення; гра бачить один об'єкт plant.
 import { createForge } from './forge.js';
 import { createProfileShop } from './shops/profile/index.js';
+export { NOTES, noteOf, noteScheme } from './notes.js';
 
 /** Новий цех = новий рядок: операція в job.ops → хто його будує */
 const SHOPS = { profile: createProfileShop };
@@ -17,7 +18,9 @@ export function createPlant(opts) {
     get scene() { return cur.scene; }, get camera() { return cur.camera; }, get debug() { return cur.debug; }, get shop() { return id; },
     /** onStep(state) – після кожної прийнятої операції, повернення до попередньої та виходу посеред роботи; state – простий об'єкт під JSON.
      *  resume: state – продовжити з нього (чужий чи застарілий стан не береться); resume: null – почати спочатку; без resume цех пам'ятає роботу, лише поки відкрита сторінка */
-    enter(o) { cur = pick(o.job); cur.enter(o); }, leave() { cur.leave(); }, update(dt, input) { cur.update(dt, input); },
+    enter(o) { cur = pick(o.job); cur.enter(o); }, leave() { cur.leave(); },
+    /** notes: true|false і seen: [id…] – також у enter(); показане приходить подією bus 'note:seen' { id } */
+    setNotes(v) { cur.setNotes?.(v); }, update(dt, input) { cur.update(dt, input); },
     dispose() { forge.dispose(); other?.dispose(); }
   };
 }

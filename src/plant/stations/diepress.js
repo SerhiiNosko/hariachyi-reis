@@ -74,16 +74,18 @@ export function createDiePress(ctx, place) {
   function go() {
     const q = ctx.piece(), T0 = q.Tsim ?? q.T; ui.lock(true); res = simulateDieForging({ material: q.material, part: ctx.job().spec.part, T0, stockMassKg: mass, flashT, press });
     const V = (mass - (res.burnOffKg ?? 0)) / rho(), d = part.D * 0.62, h0 = V / (Math.PI * d * d / 4), g0 = h0 - (cavity(part, 0, flashT)[0] - cavity(part, 0, flashT)[1]), sEnd = res.curve.at(-1).s, full = res.stalled ? Math.max(sEnd / 0.9, sEnd + 2) : sEnd;
+    // факти про заповнений рівчак – лише коли він справді заповнився
+    const good = !res.stalled && !res.scrap && res.fill > 0.97; ctx.notes.plan('die', good ? undefined : []);
     ctx.worker.setCarry(true); whole.visible = true; heat = q.T; const zA = ZD + 0.75, yW = whole.position.y; let cur = -1;
     tl = ctx.timeline([
       [0.7, u => { const k = ease(u); whole.position.z = zA + (ZD - zA) * k; whole.position.y = yW + 0.08 * (1 - k); }],
       [0.35, u => { ctx.worker.setCarry(false); setGap(OPEN + (g0 / 1000 + 0.03 - OPEN) * ease(u)); if (u > 0.9 && cur < 0) { cur = 0; ctx.audio.press(); } }],
       [2.6, u => {
         whole.visible = false; work.visible = true; const s = sEnd * (1 - (1 - u) ** 1.6), arr = res.curve; while (cur < arr.length - 1 && arr[cur].s < s) cur++; const c = arr[cur], gap = Math.max(0, g0 * (1 - s / full)); heat = c.T; setGap(gap / 1000); setMetal(gap, c.fill, V); plot(s);
-        ui.live(c); if (Math.random() < 0.3) { const w = S.world(0, YP, ZD); ctx.fx.sparks(w.x, w.y, w.z, 1 + 5 * u * u, 0.4 + u * 0.5, 0.8); ctx.fx.smoke(w.x, w.y + 0.05, w.z, 0.07); } if (u > 0.93) ctx.shake(0.012);
+        ui.live(c); if (c.F > 0.6 * res.Fpeak && u > 0.5) ctx.notes.at('die.force', 0); if (Math.random() < 0.3) { const w = S.world(0, YP, ZD); ctx.fx.sparks(w.x, w.y, w.z, 1 + 5 * u * u, 0.4 + u * 0.5, 0.8); ctx.fx.smoke(w.x, w.y + 0.05, w.z, 0.07); } if (u > 0.93) ctx.shake(0.012);
       }],
       [0.25, () => {}],
-      [0.8, u => { setGap(gapNow + (OPEN - gapNow) * ease(u) * 0.35); if (u >= 1) setGap(OPEN); }]
+      [0.8, u => { setGap(gapNow + (OPEN - gapNow) * ease(u) * 0.35); if (u > 0.5) ['die.flash', 'die.fibre', 'die.draft'].forEach(id => ctx.notes.at(id, 0.1)); if (u >= 1) setGap(OPEN); }]
     ], () => { tl = null; plot(); q.T = res.Tend; const s = ctx.job().spec; ctx.complete('die', { stockMassKg: mass, flashT, press, T0: Math.round(T0) }, res, { title: `${L(DIE.fill)}: ${num(res.fill * 100, res.fill < 0.999 ? 1 : 0)} %`, facts: [[DIE.peak, `${num(res.Fpeak / 1e6, 1)} ${L(UI.MN)}`], [DIE.flashOut, `${num(res.flashKg, 2)} ${L(UI.kg)}`], [DIE.tEnd, `${Math.round(res.Tend)} °C`]] }); });
   }
   return Object.assign(S, {

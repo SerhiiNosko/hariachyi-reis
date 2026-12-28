@@ -32,10 +32,10 @@ export function createTemper(ctx, place) {
     ctx.complete('temper', { Ttemper, temperH: hours }, res, { view, pending: inspect && !res.scrap, title: L(res.structure).replace(/^./, c => c.toUpperCase()), facts: inspect ? [] : [[TEMPER.hrc, `${Math.round(res.hrcSurface)} HRC`]], lead: inspect ? L(TEMPER.hidden) : '' });
   }
   function go() {
-    ui.lock(true); const c = temperColour(Tt); film.set(c[1]);
-    tl = ctx.timeline([[0.6, u => { setDoor(ease(u)); }], [0.7, u => setTray(0.95 - 0.95 * ease(u))], [0.4, u => { setDoor(1 - ease(u)); if (u >= 1) ctx.audio.door(); }],
-      [2.4, u => { T = 20 + (Tt - 20) * ease(clamp01(u * 1.6)); gauge(T); ui.time.textContent = `${num(hours * u, 1)} / ${num(hours, 1)} ${L(UI.hour)}`; }],
-      [0.4, u => setDoor(ease(u))], [0.8, u => { setTray(0.95 * ease(u)); wit.material.color.copy(bare).lerp(film, 1); }], [0.7, u => { T = Tt + (Math.min(Tt, 240) - Tt) * u; }]], () => { tl = null; ctx.piece().T = 40; ui.wit.innerHTML = `<span class="pl-swatch" style="background:${c[1]}"></span>${L(c[2])}`; finish(Tt); });
+    ui.lock(true); const c = temperColour(Tt); film.set(c[1]); ctx.notes.plan('temper', [...(Tt >= 200 && Tt < 320 ? ['temper.film'] : Tt > 330 ? ['temper.grey'] : []), ...(Tt >= 200 ? ['temper.carbide'] : []), 'temper.now']);
+    tl = ctx.timeline([[0.6, u => { setDoor(ease(u)); }], [0.7, u => { setTray(0.95 - 0.95 * ease(u)); if (u > 0.5) ctx.notes.at('temper.now', 0); }], [0.4, u => { setDoor(1 - ease(u)); if (u >= 1) ctx.audio.door(); }],
+      [2.4, u => { T = 20 + (Tt - 20) * ease(clamp01(u * 1.6)); gauge(T); if (u > 0.5) ctx.notes.at('temper.carbide', 0); ui.time.textContent = `${num(hours * u, 1)} / ${num(hours, 1)} ${L(UI.hour)}`; }],
+      [0.4, u => setDoor(ease(u))], [0.8, u => { setTray(0.95 * ease(u)); wit.material.color.copy(bare).lerp(film, 1); if (u > 0.8) { ctx.notes.at('temper.film', 0); ctx.notes.at('temper.grey', 0); } }], [0.7, u => { T = Tt + (Math.min(Tt, 240) - Tt) * u; }]], () => { tl = null; ctx.piece().T = 40; ui.wit.innerHTML = `<span class="pl-swatch" style="background:${c[1]}"></span>${L(c[2])}`; finish(Tt); });
   }
   return Object.assign(S, {
     open() {

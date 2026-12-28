@@ -8,6 +8,8 @@ export const OPS = ['heat', 'hammer', 'die', 'quench', 'temper', 'inspect'];
 /** Дж; те саме значення, що E_MAX у src/ported/manual/forge.js (там не експортовано) */
 export const HAMMER_ENERGY = 3150;
 export const SCRAP_PENALTY = 100;
+/** Угар, від якого піч дає зауваження (частка маси). Число за викладачем */
+const SCALE_MAX = 0.02;
 /** НАВЧАЛЬНЕ НАБЛИЖЕННЯ, звірити викладачеві: light – найсильніший перший удар, що ще збиває окалину, а не вбиває її в метал (частка енергії); penalty – бали за ямки після одного нагріву */
 export const SCALE = { light: 0.4, penalty: 4 };
 /** НАВЧАЛЬНЕ НАБЛИЖЕННЯ, звірити викладачеві: бали за заготовку, з якою до розміру не встигнути (low) і яка холодніша за інтервал кування (cold). Після повторного нагріву вони зникають */
@@ -72,6 +74,16 @@ const verdict = defects => {
   return { quality: scrap ? 0 : Math.max(0, 100 - defects.reduce((s, d) => s + d.penalty, 0)), scrap, defects };
 };
 
+const coldForDie = (p, spec, T) => !dieCloses(p.material, spec.part, T), coldForHammer = (p, spec, T) => forgeAdvice(carried({ ...p, T, Tpeak: T }), spec) === 'reheat';
+/** Найкращий нагрів саме цієї заготовки, °C з кроком 5: lo – з нього вистачить тепла на всю операцію, hi – вище починаються зауваження.
+ *  clean: false – чистого вікна немає: поки метал досить гарячий для операції, окалини вже більше за норму */
+export function heatWindow(p, spec) {
+  const mat = MATERIALS[p.material], f = mat.forge, cold = T => (spec.die ? coldForDie : coldForHammer)(p, spec, T), step = 5, a0 = Math.ceil(f.Tmin / step), b0 = Math.floor(f.Tmax / step);
+  let a = a0 - 1, b = b0; while (b - a > 1) { const m = (a + b) >> 1; if (cold(m * step)) a = m; else b = m; }
+  let hi = b0; while (hi >= b && 1 - (1 - (p.loss0 ?? 0)) * (1 - scaleAt(mat, hi * step)) > SCALE_MAX) hi--;
+  return hi >= b ? { lo: b * step, hi: hi * step, clean: true } : { lo: b * step, hi: b0 * step, clean: false };
+}
+
 /** Ключі й штрафи – як у simulateUpsetting, щоб гравець бачив ті самі правила в усій грі.
  *  spec – коли далі молот або прес (die: true): піч питає ту саму модель, тож не похвалить нагріву, з яким там нічого не вийде */
 export function heatVerdict(p, spec = null) {
@@ -80,10 +92,12 @@ export function heatVerdict(p, spec = null) {
   else if (p.Tpeak >= f.Tburn) out.push(defect('burnt', SCRAP_PENALTY, { T, Tburn: f.Tburn }, true));
   else if (p.Tpeak > f.Toverheat) out.push(defect('overheat', 35, { T, Tmax: f.Tmax }));
   else if (p.Tpeak > f.Tmax) out.push(defect('aboveMax', 10, { T, Tmax: f.Tmax }));
-  if (p.scaleLoss > 0.02) out.push(defect('scale', Math.round(p.scaleLoss * 200), { pct: (p.scaleLoss * 100).toFixed(1) }));
+  // порада одна й та сама з обох боків: «замало» й «забагато окалини» називають той самий найкращий режим
+  const w = spec && p.Tpeak < f.Tburn ? heatWindow(p, spec) : null, best = w ? { lo: w.lo, hi: w.hi } : {};
   if (p.T < f.Tmin) out.push(defect('underheat', LOW_HEAT.cold, { T: Math.round(p.T), Tmin: f.Tmin }));
-  else if (spec?.die) { if (p.Tpeak < f.Tburn && !dieCloses(p.material, spec.part, p.T)) out.push(defect('lowHeatDie', LOW_HEAT.low, { T: Math.round(p.T), Tmax: f.Tmax, F: DIE_PRESSES[STRONG].F / 1e6 })); }
-  else if (spec && p.Tpeak < f.Tburn && forgeAdvice(carried(p), spec) === 'reheat') out.push(defect('lowHeat', LOW_HEAT.low, { T: Math.round(p.T), Tmin: f.Tmin, Tmax: f.Tmax }));
+  else if (spec?.die) { if (w && coldForDie(p, spec, p.T)) out.push(defect('lowHeatDie', LOW_HEAT.low, { T: Math.round(p.T), ...best, F: DIE_PRESSES[STRONG].F / 1e6 })); }
+  else if (w && coldForHammer(p, spec, p.T)) out.push(defect('lowHeat', LOW_HEAT.low, { T: Math.round(p.T), Tmin: f.Tmin, ...best }));
+  if (p.scaleLoss > SCALE_MAX) out.push({ ...defect('scale', Math.round(p.scaleLoss * 200), { pct: (p.scaleLoss * 100).toFixed(1), ...best }), say: !w || (p.heats > 1 && !w.clean) ? 'scale' : w.clean ? 'scaleOver' : 'scaleNeed' });   // say – який текст показати, ключ той самий
   return { ...verdict(out), T: Math.round(p.T), Tpeak: T, scaleLoss: p.scaleLoss, heats: p.heats };
 }
 
@@ -105,10 +119,10 @@ export function strike(p, charge, lube = 'dry') {
 
 /** Та сама заготовка біля молота: стільки вона холоне дорогою від печі */
 export function carried(p) { const q = { ...p }; for (let t = 0; t < CARRY.air + CARRY.die - 1e-6; t += 0.1) coolStep(q, 0.1, t >= CARRY.air); return q; }
-/** Чи дійдуть удари до розміру, поки метал не холодніший за нижню межу: перший після печі легкий, решта повні */
+/** Чи дійдуть удари до розміру, поки метал не холодніший за нижню межу: перший після печі легкий, решта повні. Найближчий удар можна зробити одразу, тож через нього не завертаємо */
 function reaches(p, spec) {
   const Tmin = MATERIALS[p.material].forge.Tmin, goal = spec.h + spec.tol, q = { ...p };
-  for (let n = 0; n < 40 && q.h > goal; n++) { for (let k = 0; k < 6; k++) coolStep(q, 0.26, true); if (q.T < Tmin) return false; strike(q, q.skin ? SCALE.light : 1); }
+  for (let n = 0; n < 40 && q.h > goal; n++) { for (let k = 0; k < 6; k++) coolStep(q, 0.26, true); if (n && q.T < Tmin) return false; strike(q, q.skin ? SCALE.light : 1); }
   return q.h <= goal;
 }
 /** Порада під час кування – та сама модель наперед. 'reheat' – до розміру не встигнути, а новий нагрів допоможе; 'harder' – останній замах був замалий; null – усе гаразд.
@@ -220,8 +234,9 @@ export function summary(steps) {
     const k = SAME[d.key] ?? d.key, old = map.get(k);
     if (!old || d.penalty > old.penalty) map.set(k, { ...d, op: s.op });
   }
-  const defects = [...map.values()].sort((a, b) => b.penalty - a.penalty);
+  // про окалину вже сказала піч: бали лишаються, а зауваження в підсумку й розрахунку не повторюємо
+  const all = [...map.values()].sort((a, b) => b.penalty - a.penalty), scale = map.get('scale')?.penalty ?? 0, defects = all.filter(d => d !== map.get('scale'));
   const scrap = steps.some(s => s.res?.scrap);
-  const quality = scrap ? 0 : Math.max(0, Math.round(100 - defects.reduce((q, d) => q + (d.penalty || 0), 0)));
-  return { quality, scrap, defects, spoiled: steps.reduce((n, s) => n + Math.max(0, s.attempts - 1), 0) };
+  const quality = scrap ? 0 : Math.max(0, Math.round(100 - all.reduce((q, d) => q + (d.penalty || 0), 0)));
+  return { quality, scrap, defects, scale, spoiled: steps.reduce((n, s) => n + Math.max(0, s.attempts - 1), 0) };
 }

@@ -199,3 +199,28 @@ test('every treated order keeps a wide tempering window with 100 points', () => 
 test('height is judged by the number the caliper shows', () => {
   const s = { h: 27, tol: 1, stock: { d: 50, h: 80 } }, p = { ...newPiece('st40x', s.stock), h: 28.04, d: 80 }; assert.ok(!hammerVerdict(p, s).defects.some(d => d.key === 'tooTall')); assert.ok(hammerVerdict({ ...p, h: 28.06 }, s).defects.some(d => d.key === 'tooTall'));
 });
+
+// ---------- одна порада печі, зауваження про окалину – один раз ----------
+test('furnace: «too little» and «too much scale» name the same range, and inside it nothing better is asked for', () => {
+  for (const o of ORDERS) {
+    const j = normalizeJob(jobOf(o)); if (!j.ops.includes('hammer')) continue; const f = MATERIALS[j.material].forge, at = T => { const p = newPiece(j.material, j.spec.stock); p.T = p.Tpeak = T; finishHeat(p); return heatVerdict(p, j.spec); };
+    const said = new Set(), q = new Map(); for (let T = f.Tmin; T <= f.Tmax; T += 5) { const v = at(T); q.set(T, v); for (const d of v.defects) if (d.vars.lo) said.add(`${d.vars.lo}–${d.vars.hi}`); else assert.equal(d.key, '', `${o.id} ${T}: зауваження без поради`); }
+    assert.equal(said.size, 1, `${o.id}: ${[...said]}`); const [lo, hi] = [...said][0].split('–').map(Number), best = Math.max(...[...q.values()].map(v => v.quality));
+    for (const [T, v] of q) { if (T >= lo && T <= hi) assert.ok(v.quality >= best - 2 && !v.defects.some(d => d.key.startsWith('low')), `${o.id} ${T}: ${v.quality}`); else assert.ok(v.quality < 100, `${o.id} ${T}`); }
+    if (best < 100) assert.ok(q.get(hi).defects.every(d => d.key === 'scale' && d.say === 'scaleNeed'), `${o.id}: окалина неминуча – так і сказано`);
+  }
+});
+test('summary: scale costs its points but the remark is made only once, at the furnace', () => {
+  const r = summary([{ op: 'heat', attempts: 1, res: { defects: [{ key: 'scale', say: 'scaleNeed', penalty: 5, vars: {} }] } }, { op: 'hammer', attempts: 1, res: { defects: [{ key: 'heightOff', penalty: 4, vars: {} }] } }]);
+  assert.deepEqual([r.quality, r.scale, r.defects.map(d => d.key)], [91, 5, ['heightOff']]); assert.equal(summary([{ op: 'heat', attempts: 1, res: { defects: [] } }]).scale, 0);
+});
+test('scale is called unavoidable only when a cooler billet really cannot be finished in one heat', () => {
+  const spec = { stock: { d: 50, h: 80 }, h: 27, tol: 1 }, v = heatVerdict(heated('st40x', spec, 1190), spec), s = v.defects.find(d => d.key === 'scale'); assert.equal(s.say, 'scaleNeed'); assert.ok(tooCool(heatVerdict(heated('st40x', spec, s.vars.lo - 10), spec)) && !tooCool(heatVerdict(heated('st40x', spec, s.vars.lo + 5), spec)));
+});
+test('every forged order has a clean heat of at least 40 degrees and takes 8 to 14 blows', () => {
+  for (const { id, material, spec } of FORGED) {
+    const f = MATERIALS[material].forge, ok = []; for (let T = f.Tmin; T <= f.Tmax; T += 2) if (heatVerdict(heated(material, spec, T), spec).quality === 100) ok.push(T); assert.ok(ok.length * 2 >= 40, `${id}: ${ok[0]}…${ok.at(-1)}`);
+    const p = heated(material, spec, ok[ok.length >> 1]); wait(p, 2.3); while (p.h > spec.h + spec.tol * 0.8 && p.blows < 40) { const left = p.h - spec.h; strike(p, p.skin ? 0.36 : left > 3 ? 1 : 0.65); wait(p, 1, true); }
+    assert.ok(p.blows >= 8 && p.blows <= 14, `${id}: ${p.blows} blows`); assert.equal(hammerVerdict(p, spec).defects.filter(d => d.key !== 'heightOff').length, 0, id);
+  }
+});
