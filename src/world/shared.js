@@ -1,17 +1,21 @@
 // Спільні уніформи світу й «латка» стандартного матеріалу: повітряна перспектива, тіні хмар, свої вставки GLSL.
 import * as THREE from 'three';
+import { VEIL, VEIL_GL } from './veil.js';
 export const U = {
   uTime: { value: 0 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color(1, 1, 1) }, uFogCol: { value: new THREE.Color(0.6, 0.75, 0.85) }, uFogSun: { value: new THREE.Color(0, 0, 0) },
-  uFogDens: { value: 0.0008 }, uMist: { value: 0 }, uWet: { value: 0 }, uRain: { value: 0 }, uSnow: { value: 0 }, uFall: { value: 0 }, uNight: { value: 0 }, uWind: { value: new THREE.Vector2(1, 0.3) }, uNoise: { value: null }, uStone: { value: null }, uCloudMap: { value: null }, uCloudOff: { value: new THREE.Vector2() }, uCloudShade: { value: 0 },
+  ...VEIL, uFogDens: { value: 0.0008 }, uMist: { value: 0 }, uWet: { value: 0 }, uRain: { value: 0 }, uSnow: { value: 0 }, uFall: { value: 0 }, uNight: { value: 0 }, uWind: { value: new THREE.Vector2(1, 0.3) }, uNoise: { value: null }, uStone: { value: null }, uCloudMap: { value: null }, uCloudOff: { value: new THREE.Vector2() }, uCloudShade: { value: 0 },
   uFocus: { value: new THREE.Vector3() }, uLampMap: { value: null }, uLampK: { value: 0 }, uAmb: { value: new THREE.Color(0.3, 0.4, 0.6) }
 };
 export const AIR = `
 uniform vec3 uFogCol,uFogSun,uSunDir; uniform float uFogDens,uMist;
+${VEIL_GL}
+/** Ранкова й вечірня імла над водою (рівень −11) */
+float mistF(float h){return h<0.?h:(1.-exp(-h*.3))/.3;}
 vec3 airlight(vec3 d){float m=max(dot(d,uSunDir),0.);return uFogCol+uFogSun*(.45*pow(m,5.)+.55*pow(m,40.));}
 vec3 aerial(vec3 c,vec3 wp){vec3 v=wp-cameraPosition;float d=length(v);v/=max(d,1e-3);
  vec3 f=1.-exp(-pow(vec3(d*uFogDens),vec3(1.35))*vec3(.78,1.,1.22));
- if(uMist>.001){float h0=cameraPosition.y+11.,h1=wp.y+11.,k=.3;float a=exp(-max(h0,0.)*k),b=exp(-max(h1,0.)*k),dh=h1-h0;float od=abs(dh)>.1?(a-b)/(k*dh):a;f=1.-(1.-f)*exp(-uMist*od*d*.012);}
- return c*(1.-f)+airlight(v)*f;}`;
+ if(uMist>.001){float h0=cameraPosition.y+11.,h1=wp.y+11.,dh=h1-h0;float od=abs(dh)>.1?(mistF(h1)-mistF(h0))/dh:exp(-max(h0,0.)*.3);f=1.-(1.-f)*exp(-uMist*od*d*.012);}
+ c=c*(1.-f)+airlight(v)*f; return uVeil.x>0.?mix(veilCol(v),c,veilT(v*d,d)):c;}`;
 const LIGHTS = THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n directLight.color *= cloudShade(vWP);');
 let uid = 0;
 // Сніг: лягає на все, що дивиться вгору. sk – покрив 0…1, sc – колір; своє правило матеріалу – h.fSnow (може змінити sk, sc, roughnessFactor, normal)

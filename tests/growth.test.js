@@ -95,8 +95,8 @@ function forge(blows, tune = {}) {
 }
 test('у чужу кузню не передаємо нічого; у власному цеху – лише те, що дає куплене', () => {
   const all = owner('inductor', 'press40', 'robot'); for (const s of [newSave(), owner(), all]) for (const id of ['kharkiv_forge', 'poltava_profile', undefined]) assert.deepEqual(shopJob(s, id), {});
-  assert.deepEqual(shopJob(owner(), OWN_SITE), { own: true, kit: [], tune: {} }); assert.deepEqual(shopJob(owner('inductor'), OWN_SITE).tune, { clean: true }); assert.deepEqual(shopJob(owner('press40', 'robot'), OWN_SITE).tune, { presses: ['crank40'], transfer: 2 });
-  assert.deepEqual(shopJob(all, OWN_SITE), { own: true, kit: ['inductor', 'press40', 'robot'], tune: { clean: true, presses: ['crank40'], transfer: 2 } }); for (const id of shopJob(all, OWN_SITE).tune.presses) assert.ok(DIE_PRESSES[id], id);
+  assert.deepEqual(shopJob(owner(), OWN_SITE), { own: true, kit: [], tune: {} }); assert.deepEqual(shopJob(owner('inductor'), OWN_SITE).tune, { clean: true, scale: 0.3, time: 0.2 }); assert.deepEqual(shopJob(owner('press40', 'robot'), OWN_SITE).tune, { presses: ['crank40'], transfer: 2 });
+  assert.deepEqual(shopJob(all, OWN_SITE), { own: true, kit: ['inductor', 'press40', 'robot'], tune: { clean: true, scale: 0.3, time: 0.2, presses: ['crank40'], transfer: 2 } }); for (const id of shopJob(all, OWN_SITE).tune.presses) assert.ok(DIE_PRESSES[id], id);
 });
 test('де виконувати: перший раз і без цеху – там, де написано; здане – у власному, штампування – лише зі своїм пресом', () => {
   const by = id => ORDERS.find(o => o.id === id), w = by('washer45'), g = by('gear40x'), t = by('tentpost'); assert.equal(siteFor({ ...rich(), done: ['washer45'] }, w), 'kharkiv_forge');

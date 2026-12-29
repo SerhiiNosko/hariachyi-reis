@@ -86,7 +86,7 @@ export function createFurnace(ctx, place) {
       tl?.(dt);
       if (mode === 'in' && !ctx.paused()) { const d = dt * SPEED; heatStep(p(), Tw, d); time += d * (clock ?? 1); const T = p().T; if (T > 620) ctx.notes.at('heat.colour'); if (!ind && T > 960) ctx.notes.at('heat.scale'); if (!ind && T > 300 && Tw > 1000) ctx.notes.at('heat.radiation'); if (time / 60 - hist.at(-1).x > 0.08 * (clock ?? 1)) hist.push({ x: time / 60, y: p().T }); refresh(); }
       if (billet.visible) { metal.setT(p().T); metal.setAir(ind ? 1 : 0.1 + 0.9 * Math.max(0, Math.min(1, (billet.position.z - 0.6) / 0.7))); crust = Math.max(crust, Math.min(1, (p().T - 780) / 300)); metal.setScale(p().clean ? Math.min(0.05, crust) : crust); }          // окалина наростає латками
-      if (tl && billet.visible) ctx.worker.aim(ind ? S.world(0, billet.position.y + p().h / 2000 * Math.cos(billet.rotation.x), billet.position.z + p().h / 2000 * Math.sin(billet.rotation.x)) : S.world(billet.position.x, y0 + 0.012 + p().h / 2000, billet.position.z), p().d / 2000); else if (ctx.active() === S.op) ctx.worker.aim(null);
+      if (tl && billet.visible) ctx.worker.aim(ind ? S.world(0, billet.position.y + p().h / 2000 * Math.cos(billet.rotation.x), billet.position.z + p().h / 2000 * Math.sin(billet.rotation.x)) : S.world(billet.position.x, y0 + 0.012 + p().h / 2000, billet.position.z), p().d / 2000, p().h / 1000); else if (ctx.active() === S.op) ctx.worker.aim(null);
       if (ctx.active() === S.op) { const w = S.world(billet.position.x, y0 + 0.05, billet.visible ? billet.position.z : 0.4); ctx.setHot(w, billet.visible ? p().T : 20); }
     },
     dispose() { metal.dispose(); mate.dispose(); mates.dispose(); bricks.dispose(); link.dispose(); linkM.dispose(); }

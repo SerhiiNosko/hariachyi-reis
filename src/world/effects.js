@@ -44,7 +44,7 @@ export function glowMesh(lamps) {
 }
 /** Лінзи світлофорів: колір екземпляра змінює setLights */
 export function lightHeads(heads) {
-  const g = new THREE.CircleGeometry(0.105, 14), m = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ fog: false }), heads.length), M = new THREE.Matrix4(), c = new THREE.Color(), COL = [[1, 0.05, 0.02], [1, 0.55, 0.02], [0.05, 1, 0.42]], pos = [];
+  const g = new THREE.CircleGeometry(0.105, 14), m = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial(), heads.length), M = new THREE.Matrix4(), c = new THREE.Color(), COL = [[1, 0.05, 0.02], [1, 0.55, 0.02], [0.05, 1, 0.42]], pos = [];
   heads.forEach((h, i) => { M.makeRotationY(h.h).setPosition(h.x, h.y, h.z); m.setMatrixAt(i, M); m.setColorAt(i, c.setRGB(0, 0, 0)); pos.push({ x: h.x, y: h.y, z: h.z, r: 0.85, col: [0, 0, 0] }); }); m.frustumCulled = false;
   const gl = glowMesh(pos); gl.onBeforeRender = (r, s, cam, geo, mt) => { geo.instanceCount = mt === gl.material ? heads.length : 0; }; gl.material.vertexShader = gl.material.vertexShader.replace('float k=uNight*', 'float k=(.16+.84*uNight)*').replace('*smoothstep(.0,.02,uNight)', '').replace('*step(.01,uNight)', '');
   return { mesh: onlyOwnMaterial(m), glow: gl, set(id, state) { const on = { red: 0, yellow: 1, green: 2 }[state]; heads.forEach((h, i) => { if (h.id !== id) return; const lit = h.k === (h.cross ? (on === 0 ? 2 : 0) : on), k = lit ? 4.5 : 0.035, q = COL[h.k]; m.setColorAt(i, c.setRGB(q[0] * k, q[1] * k, q[2] * k)); gl.geometry.attributes.aC.setXYZ(i, ...(lit ? q : [0, 0, 0])); }); m.instanceColor.needsUpdate = true; gl.geometry.attributes.aC.needsUpdate = true; } };

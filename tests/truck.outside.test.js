@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { Kit, LAMP } from '../src/truck/model/kit.js';
+import { Kit, LAMP, createMaterials } from '../src/truck/model/kit.js';
 import { headlamp, grille, fairing, backWall, tailLamp, TAIL, board, HOSE } from '../src/truck/model/outside.js';
 import { createHoses } from '../src/truck/model/hoses.js';
 import { shieldAt } from '../src/truck/model/glasses.js';
@@ -25,4 +25,13 @@ test('шланги: кінці стоять на головках за будь-
 test('окуляри водія: у моделі людини щиток там, де його знімає glasses.js', () => {
   const d = decode(PEOPLE.driver, 0), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(d.position, 3)); g.setIndex(new THREE.BufferAttribute(d.index, 1));
   assert.ok(shieldAt(g), 'модель водія перезібрано: онови SHIELD у src/truck/model/glasses.js'); assert.ok(!shieldAt(g, [7950, 8322]) && !shieldAt(g, [7956, 8325]), 'щиток займає рівно цей відрізок');
+});
+
+test('подряпини, сколи й болото – лише на «Високій»: на «Середній» і «Низькій» шейдери вантажівки їх не мають', () => {
+  const ctx = new Proxy({}, { get: (_, k) => k === 'createImageData' || k === 'getImageData' ? (a, b, w, h) => ({ data: new Uint8ClampedArray((h ? w * h : a * b) * 4), width: w ?? a, height: h ?? b }) : /Gradient$/.test(String(k)) ? () => ({ addColorStop() {} }) : () => {}, set: () => true });
+  const had = globalThis.document, el = () => ({ width: 1, height: 1, style: {}, getContext: () => ctx }); globalThis.document = { createElement: el, createElementNS: el };
+  try {
+    const { vertexShader, fragmentShader } = THREE.ShaderLib.physical, code = (id, k) => { const s = { uniforms: {}, vertexShader, fragmentShader }; createMaterials({ id }).all[k].onBeforeCompile(s); return s; };
+    for (const k of ['paint', 'dark', 'metal']) { for (const id of ['low', 'medium']) { const s = code(id, k); assert.ok(!s.fragmentShader.includes('uMud') && !s.uniforms.uMud, `${id} ${k}`); } const h = code('high', k); assert.ok(h.uniforms.uMud && h.fragmentShader.includes('tkMd') && !h.fragmentShader.includes('PRIME'), k); }
+  } finally { if (had === undefined) delete globalThis.document; else globalThis.document = had; }
 });

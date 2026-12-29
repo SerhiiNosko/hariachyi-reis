@@ -17,6 +17,10 @@ export const TRACTOR = { hl: 5.2, hw: 1.25, a: 0.5, b: 1.8, T: 1.8, v: [1, 1], t
 export const SLOW_ONES = { tractor: { ...TRACTOR, wait: 7, share: 0.45 }, combine: { hl: 4.1, hw: 1.5, a: 0.45, b: 1.8, T: 1.8, v: [1, 1], top: 5.6, wait: 20, share: 0.3 }, old: { hl: 2.05, hw: 0.81, a: 1, b: 2.4, T: 1.7, v: [1, 1], top: 13, wait: 32, share: 0.25 } };
 /** Патрульна машина: їде за правилами, на 5–10 км/год повільніше за знак 90 */
 export const PATROL = { hl: 2.2, hw: 0.9, a: 1.8, b: 2.6, T: 1.7, v: [0.89, 0.94] };
+export const CLOSE = 330;                   // м: ближче цього повільний їде вже «для гравця»: колони не пропускає
+const EARLY = 20;                           // с: а якщо далі довго не буде де стати, то вже після стількох
+const LAST = 56;                            // с: крайній термін. Якщо до нього далі стати ніде (поворот, міст, місто), з'їжджає на останньому вільному місці, хай навіть гравець ще не наздогнав
+export const TRAIL = [30, 42];              // с: стільки гравець тягнеться за повільним, перш ніж той з'їде на узбіччя
 export const ASIDE = 4.95;                 // де стоїть автобус на зупинці чи машина на узбіччі: смуга поруч вільна
 const sideOf = c => Math.max(ASIDE, 3.7 + c.k.hw);   // широкий комбайн стає далі: край не ближче 3,7 м від осі, бо на вигині причіп гравця заходить до 3,4
 export const BRAKE_MAX = 7.5; // м/с², екстрене гальмування
@@ -144,11 +148,18 @@ export function createTrafficSim(net, { count = 8, seed = 7, view = 420, keep = 
     return crash.loose.some(o => o !== c && Math.abs(o.lat - lat) < c.k.hw + o.k.hw + 0.3 && ahead(c, o.s) + o.k.hl > a && ahead(c, o.s) - o.k.hl < b);
   }
   /** Чи вільна зустрічна смуга на час обгону */
-  function oncomingClear(c, need, T) {
+  function oncomingClear(c, need, T, lag = 0) {   // lag – с на розгін: перед гравцем їх рахуємо, щоб він не гальмував через чужий обгін
     const lat = -LANE_C * c.dir;
     for (const o of cars) if (o !== c && o.active && Math.abs(o.lat - lat) < c.k.hw + o.k.hw + 0.5) { const d = ahead(c, o.s); if (d > -25 - o.k.hl - (o.dir === c.dir ? Math.max(0, o.v - c.v) * 5 : 0) && d < need + o.k.hl + (o.dir === c.dir ? 40 : o.v * T + 60)) return false; }
-    if (player?.on && Math.abs(player.lat - lat) < c.k.hw + player.hw + 0.5) { const d = ahead(c, player.s); if (d > -30 && d < need + player.front + Math.max(0, player.v) * T + 80) return false; }
+    if (player?.on && Math.abs(player.lat - lat) < c.k.hw + player.hw + 0.5) { const d = ahead(c, player.s); if (d > -30 && d < need + player.front + Math.max(0, player.v) * (T + lag) + (lag ? 110 : 80)) return false; }
     return !shut(c, lat, -12, need + 20);
+  }
+  /** Обгінник ще не порівнявся з тим, кого обганяє, а до зустрічного вже не встигає: краще відмовитися одразу, ніж змусити його гальмувати */
+  function late(c, o, half, u, a) {
+    const vo = o === player ? player.v : o.v, left = ahead(c, o.s) + half + c.k.hl + 9, dv = Math.max(1, u - vo), now = Math.max(0.5, c.v - vo); if (ahead(c, o.s) < half * 0.5) return false;
+    const gain = Math.max(0, dv * dv - now * now) / (2 * a), T = (gain > left ? (Math.sqrt(now * now + 2 * a * left) - now) / a : Math.max(0, dv - now) / a + (left - gain) / dv) + 1.5, lat = -LANE_C * c.dir, meets = (d, v, hl) => d > 0 && d - hl - c.k.hl < (Math.max(c.v, u * 0.9) + v) * T + 25;
+    if (player?.on && player.dir !== c.dir && Math.abs(player.lat - lat) < 1.6 && meets(ahead(c, player.s), Math.max(0, player.v), player.front)) return true;
+    return cars.some(q => q !== c && q.active && q.dir !== c.dir && q.mode !== 'halt' && Math.abs(q.lat - lat) < 1.2 && meets(ahead(c, q.s), q.v, q.k.hl));
   }
   /** Чи можна стати у свою смугу: є місце і попереду, і позаду з урахуванням різниці швидкостей */
   function roomHome(c, back = 1.6, tight = 5) {
@@ -196,11 +207,15 @@ export function createTrafficSim(net, { count = 8, seed = 7, view = 420, keep = 
   }
   /** Гравець позаду сам стає на узбіччя (або вже там): трактор туди не з'їжджає */
   const pulling = c => { if (!player?.on || player.cross || player.dir !== c.dir || !((player.side ?? 0) > 0.05 || player.lat * c.dir > LANE_C + 0.6)) return false; const d = ahead(c, player.s); return d < 20 && d > -130; };
-  /** Де побитій машині стати на узбіччі: не міст, не перехрестя, не зупинка, ніхто там не стоїть */
+  /** Де стати на узбіччі повільній чи побитій машині: не міст, не перехрестя й не під'їзд до нього, не зупинка, ніхто там не стоїть */
   function sideFree(c, s) {
-    if ([-16, 0, 16].some(d => Math.abs(net.at(s + d, P).k) > 1 / 220) || net.bridges?.some(b => Math.abs(wrap(b.s - s)) < b.half + 15) || net.controls.some(z => Math.abs(wrap(z.s - s)) < z.half + 25) || stops.some(z => Math.abs(wrap(z.s - s)) < 40)) return false; const room = o => Math.abs(wrap(o.s - s)) > o.k.hl + c.k.hl + 45;
+    if ([-16, 0, 16].some(d => Math.abs(net.at(s + d, P).k) > 1 / 220) || net.bridges?.some(b => Math.abs(wrap(b.s - s)) < b.half + 15) || net.controls.some(z => Math.abs(wrap(z.s - s)) < z.half + 25) || stops.some(z => Math.abs(wrap(z.s - s)) < 40) || byNode(net, s, c.dir, c.k.hl)) return false; const room = o => Math.abs(wrap(o.s - s)) > o.k.hl + c.k.hl + 45;
     return !shown.some(f => Math.abs(f.lat) > 2.8 && Math.abs(wrap(f.s - s)) < 40) && !cars.some(o => o !== c && o.active && o.dir === c.dir && Math.abs(o.lat) > 3.2 && !room(o)) && !rest.some(o => o.dir === c.dir && Math.abs(wrap(o.s - s)) < 90 && !room(o)) && bare(c, s);
   }
+  /** Чи буде де з'їхати на відрізку len м від s: щоб повільний не завів гравця в місто, де стати ніде */
+  const refuge = (c, s, len) => { for (let d = 0; d <= len; d += 30) if (sideFree(c, s + d * c.dir)) return true; return false; };
+  /** Гравець за gap м позаду наздожене й протягнеться EARLY–TRAIL[1] с: чи буде там де з'їхати. Немає – повільному тут не місце */
+  const exit = (c, k, s, gap) => refuge(c, s + (42 + k.top * (Math.max(0, gap - 160) / Math.max(4, Math.max(player.v, 17) - k.top) + EARLY)) * c.dir, k.top * (TRAIL[1] - EARLY));
   /** Автопоїзд гравця ось-ось порівняється: автобус дивиться в дзеркало й рушає вже після нього */
   function closing(c) {
     if (!player?.on || player.cross || player.dir !== c.dir || player.v < 1) return false; const d = -ahead(c, player.s) - c.k.hl; return d > -player.rear - 2 * c.k.hl - 2 && d - player.front < 6 + Math.max(player.v, 8) * 4.2;
@@ -210,8 +225,9 @@ export function createTrafficSim(net, { count = 8, seed = 7, view = 420, keep = 
     const d = ahead(c, c.at); if (c.role === 'tractor' && d < 6 && d > -14 && c.lat * c.dir < sideOf(c) - 0.12) return 1.6;   // на півдорозі не стає: доповзає, поки не звільнить смугу повністю
     if (c.dwell > 0 && d > 0.5 && c.v + d > 0.7) return Math.min(v0, Math.sqrt(2 * 1.1 * Math.max(0, d - 0.3)) + 0.3);
     if (c.limp) { if (c.v < 0.2) c.mode = 'park'; return 0; }
-    c.dwell -= dt; if (c.role === 'tractor' && c.dwell <= 0 && c.dwell > -20 && followed(c, 60)) return 0;
-    if (c.dwell <= 0 && !(c.role !== 'tractor' && c.dwell > -40 && closing(c)) && roomHome(c, c.role === 'tractor' ? (c.dwell < -20 ? 5 : 8) : c.dwell < -14 ? 1.6 : 3)) c.mode = 'join'; return 0;   // трактор розганяється довго: йому треба більше вікно
+    c.dwell -= dt; const mine = c.role === 'tractor' && !c.forMe && player?.on && player.dir === c.dir ? -ahead(c, player.s) : -1, soon = mine > 60 && mine < CLOSE + 80 && exit(c, c.k, c.s, mine);   // пропустив колону, а гравець уже недалеко: вертається в смугу, щоб той мав кого обганяти
+    if (c.role === 'tractor' && c.dwell <= 0 && c.dwell > -20 && !soon && followed(c, 60)) return 0;
+    if (c.dwell <= 0 && !(c.role !== 'tractor' && c.dwell > -40 && closing(c)) && roomHome(c, c.role === 'tractor' ? (c.dwell < -20 || soon ? 5 : 8) : c.dwell < -14 ? 1.6 : 3)) c.mode = 'join'; return 0;   // трактор розганяється довго: йому треба більше вікно
   }
   /** Чи стоїть хтось на узбіччі поруч або ближче, ніж місце зупинки: доки його не минув, з'їжджати не можна */
   function taken(c, spare = 1) {
@@ -234,8 +250,14 @@ export function createTrafficSim(net, { count = 8, seed = 7, view = 420, keep = 
     if (c.mode === 'pass') { target = -home; v0 = Math.min(v0 * 1.18, 31); } else if (c.mode === 'abort') target = -home;
     if (c.mode === 'lane' && c.kind === 'bus') { const i = stops.findIndex(z => z.side === c.dir && ahead(c, z.s) > 0 && ahead(c, z.s) < 110); if (i >= 0 && i !== c.stop && ahead(c, stops[i].s) > 45) { c.stop = i; if (!cars.some(o => o !== c && o.active && o.mode === 'halt' && Math.abs(wrap(o.at - stops[i].s)) < 1)) { c.at = stops[i].s; c.dwell = 7 + rnd() * 8; c.mode = 'halt'; } } }   // зупинка зайнята – їде далі
     if (c.role === 'tractor' && pulling(c)) { c.queue = 0; if (c.mode === 'halt' && c.dwell > 0 && ahead(c, c.at) > 8 && Math.abs(c.lat - home) < 2) c.mode = 'join'; }   // обидва на одне узбіччя не стають
-    if (c.mode === 'lane' && c.role === 'tractor') { let w = c.k.wait ?? 7; const my = player?.on && player.dir === c.dir && ahead(c, player.s) < 0 && ahead(c, player.s) > -120; if (w > 7 && my && !c.met) { c.met = true; c.queue = 0; } c.queue = followed(c, 34) ? c.queue + (w > 7 && !my ? dt / 5 : dt) : Math.max(0, c.queue - dt); if (w > 7 && c.queue > 4) for (const d of [120, 240]) { net.at(c.s + d * c.dir, P); if (P.village || P.limitKmh < 70) w = 4; }   // попереду місто: з'їхати ще перед ним, далі узбіччя не буде
-      if (c.queue > w && (c.queue > w + 13 || clearSide(c, c.s, c.dir, 60, true)) && sideFree(c, c.s + 42 * c.dir)) { c.queue = 0; c.at = c.s + 42 * c.dir; c.dwell = 6; c.mode = 'halt'; } }
+    if (c.mode === 'lane' && c.role === 'tractor') {
+      // Повільного має бути кого обганяти: поки гравець його наздоганяє, він їде далі, хай би хто ще був позаду; з'їжджає, коли гравець протягнувся за ним TRAIL секунд. Без гравця – пропускає колону, як звичайно.
+      const back = player?.on && player.dir === c.dir ? -ahead(c, player.s) : -1, near = back > 0 && (back < CLOSE || back < 700 && (back - 160) / Math.max(player.v, 5) < 20), tails = near && back < CLOSE && player.v > 1 && player.v < c.v + 3.5; let w = near ? TRAIL[0] + (c.color / 7) * (TRAIL[1] - TRAIL[0]) : 7;
+      if (near !== c.met) { c.met = near; c.queue = 0; } c.queue = near ? tails ? c.queue + (back < 160 ? dt : dt * 0.35) : Math.max(0, c.queue - dt / 3) : followed(c, 34) ? c.queue + dt : Math.max(0, c.queue - dt);
+      const at = c.s + 42 * c.dir, late = (w - c.queue) * c.v;   // near: далі, коли настане час, стати буде ніде – з'їжджає тут, але не раніше ніж за EARLY секунд
+      const due = near ? c.queue > w || c.queue > EARLY && !refuge(c, at + late * c.dir, 60) : c.queue > w && (c.queue > w + 13 || clearSide(c, c.s, c.dir, 60, true));
+      const meet = c.queue > 0 ? 0 : Math.max(0, back - 120) / Math.max(4, Math.max(player?.v ?? 0, 17) - c.v);   // через скільки секунд гравець його наздожене
+      if ((due || near) && sideFree(c, at) && (due || !refuge(c, at + 30 * c.dir, (meet + LAST - c.queue) * c.v))) { c.queue = 0; c.at = at; c.dwell = near ? 6 : 3; c.mode = 'halt'; c.forMe = near; } }
     if (c.limp) { v0 = Math.min(v0, 8); const at = c.s + (12 + c.v * c.v / 2) * c.dir; if (c.mode === 'lane' && sideFree(c, at)) { c.at = at; c.dwell = 1; c.mode = 'halt'; } }   // побита: повільно до найближчого вільного узбіччя
     if (c.mode === 'halt') { v0 = halting(c, v0, dt); const d = ahead(c, c.at), late = d < 62 && (shoo || Math.abs(c.lat - home) < 1.2) && taken(c); target = d < 62 && !late ? (sideOf(c) + (c.kind === 'bus' ? 0.12 : 0)) * c.dir : home; if (late && !shoo && d < 24 && c.mode === 'halt') { c.mode = 'join'; c.dwell = 0; } }   // на узбіччі ще хтось стоїть: спершу минути його, а ніде стати – їхати далі
     if (c.mode === 'join' && c.role === 'tractor' && Math.abs(c.lat - home) > 2.6 && !roomHome(c, 3)) { c.mode = 'halt'; c.at = c.s; c.dwell = 0; v0 = c.lat * c.dir < sideOf(c) - 0.12 ? 1.6 : 0; target = sideOf(c) * c.dir; }   // ще на узбіччі, а хтось швидко під'їжджає: пропускає
@@ -244,7 +266,8 @@ export function createTrafficSim(net, { count = 8, seed = 7, view = 420, keep = 
     // повз тих, хто стоїть на узбіччі, їдуть трохи лівіше й повільніше; заступив у смугу – ще лівіше, доки не дійде до осьової
     let dodge = null; if (c.mode === 'lane') { const see = (o, d, hl, edge) => {   // edge – борт того, хто стоїть, з боку нашої смуги
       const gap = d - hl - c.k.hl, fit = edge - c.k.hw - 0.3, left = Math.max(Math.min(home * c.dir - 0.45, fit), c.k.hw + 0.02), now = c.lat * c.dir; if (d <= -hl - c.k.hl - 2 || d >= 45) return false;
-      const clash = cars.some(q => q !== c && q.active && q.lat * c.dir < 0.9 && !(q.dir === c.dir && q.v > c.v && ahead(c, q.s) > 0) && Math.abs(q.lat - left * c.dir) < q.k.hw + c.k.hw + (now < left + 0.15 ? 0.3 : 0.6) && ahead(c, q.s) > -20 && ahead(c, q.s) < 60);
+      const clash = cars.some(q => q !== c && q.active && q.lat * c.dir < 0.9 && !(q.dir === c.dir && q.v > c.v && ahead(c, q.s) > 0) && Math.abs(q.lat - left * c.dir) < q.k.hw + c.k.hw + (now < left + 0.15 ? 0.3 : 0.6) && ahead(c, q.s) > -20 && ahead(c, q.s) < 60)
+        || player?.on && !player.cross && player.dir !== c.dir && Math.abs(player.lat - left * c.dir) < player.hw + c.k.hw + 0.9 && ahead(c, player.s) > -20 && ahead(c, player.s) < 90;   // назустріч їде гравець: до осьової не забирають
       if (!clash || gap < 3 && now < left + 0.3) { target = left * c.dir; if (fit >= left && o.mode !== 'join' && (edge - now - c.k.hw > 0.12 || gap > 5 + 1.5 * c.v)) dodge = o; } if (d > 0) v0 *= 0.86; return true; };   // уже поруч – у середину смуги не вертається, доки не мине
       for (const o of aside) if (o !== c && o.dir === c.dir && see(o, ahead(c, o.s), o.k.hl, o.lat * c.dir - wide(o))) break;
       const lets = player?.leave && ahead(c, player.s) - player.rear - c.k.hl > c.v * c.v / (snow ? 2.4 : 4) + 4;   // гравець чекає на виїзд з узбіччя: хто встигає спокійно загальмувати, той пропускає
@@ -297,7 +320,10 @@ export function createTrafficSim(net, { count = 8, seed = 7, view = 420, keep = 
     // хтось їде мені в лоб моєю смугою: гальмувати, блимати, тиснутися до узбіччя
     const gate = player?.on && Math.abs(ahead(c, player.s)) < 160 && (player.cross || gates.some(z => Math.abs(wrap(z.s - player.s)) < z.half + 15));
     const head = A.who && A.v < -1 && A.gap < 140 && !(gate && A.who === player && Math.abs(player.v) < 8.5 && acc > -4);   // біля воріт автопоїзд повертає: досить пригальмувати, якщо встигає
-    if (head) { acc = Math.min(acc, -4.5); c.flash = 1.2; if (c.mode === 'pass') c.mode = 'abort'; else if (c.mode === 'lane') { leader(c, home + 1.5 * c.dir, c.k.hw + 0.25, B); if (B.who === A.who || B.gap > 25) target = home + 1.5 * c.dir; } }
+    // уже порівнявся з тим, кого обганяє, і до зустрічного встигає: довершити обгін безпечніше, ніж гальмувати на зустрічній смузі
+    const over = c.mode !== 'pass' && c.mode !== 'back' || c.must > t ? null : c.over === PLAYER ? player : c.over, past = over && head && over !== A.who && c.v > over.v + 1.5 ? ahead(c, over.s) + (over === player ? player.front : over.k.hl) + c.k.hl + 7 : 99, done = past < 14 && (c.mode === 'back' ? past < 7 : Math.max(0, past) / (c.v - over.v) + 1.2 < A.gap / (c.v - A.v) - 0.8);
+    if (done) acc = idm(c.v, v0, 1e9, 0, K, most);
+    if (head && !done) { acc = Math.min(acc, -4.5); c.flash = 1.2; if (c.mode === 'pass') c.mode = 'abort'; else if (c.mode === 'lane') { leader(c, home + 1.5 * c.dir, c.k.hw + 0.25, B); if (B.who === A.who || B.gap > 25) target = home + 1.5 * c.dir; } }
 
     // притиснутися до узбіччя можна лише до бортів припаркованих машин
     if (c.mode === 'lane' && (target - home) * c.dir > 0.05) for (const o of rest) if (o.dir === c.dir && !o.body) { const d = ahead(c, o.s); if (d > -o.k.hl - c.k.hl - 6 && d < o.k.hl + c.k.hl + 30) target = c.dir * Math.max(home * c.dir, Math.min(target * c.dir, Math.abs(o.lat) - o.k.hw - c.k.hw - 0.5)); }
@@ -309,15 +335,16 @@ export function createTrafficSim(net, { count = 8, seed = 7, view = 420, keep = 
     if (c.mode === 'lane' && !head && A.who && A.gap < 45 && !c.limp && (around || (A.v > 1 && v0 - A.v > 3 && c.k !== KINDS.truck && c.k !== KINDS.bus && c.k !== PATROL))) {
       c.passT -= dt;
       if (c.passT <= 0) {
-        const pl = A.who === player, half = pl ? player.front : A.who.k.hl, len = pl ? player.front + player.rear : 2 * half, dv = Math.max(3, (around ? 7 : v0 * 1.18) - A.v), T = (A.gap + len + c.k.hl * 2 + 22) / dv + (around ? 5 : 2), need = around ? A.gap + len + 40 : v0 * 1.18 * T;
+        const pl = A.who === player, half = pl ? player.front : A.who.k.hl, len = pl ? player.front + player.rear : 2 * half, dv = Math.max(3, (around ? 7 : v0 * 1.18) - A.v), lag = around ? 0 : Math.max(0, v0 * 1.18 - c.v) ** 2 / (1.1 * K.a * dv) + 2, T = (A.gap + len + c.k.hl * 2 + 22) / dv + (around ? 5 : 2), need = around ? A.gap + len + 40 : v0 * 1.18 * T;
         c.passT = 0.8;
-        if (T < (around ? 22 : 13) && roomAhead(c, ahead(c, A.who.s), half) && (around && !herd?.on && !(hold?.on && !hold.arm) || canPassHere(c, need)) && oncomingClear(c, need, T)) { c.mode = 'pass'; c.over = pl ? PLAYER : A.who; c.wait = 0; c.rude = pl && !around && rudeT <= 0 && c.k.hl < 3.2 && c.kind !== 'police' && player.v > 11 && rnd() < RUDE.chance; }
+        if (T < (around ? 22 : 13) && roomAhead(c, ahead(c, A.who.s), half) && (around && !herd?.on && !(hold?.on && !hold.arm) || canPassHere(c, need)) && oncomingClear(c, need, T, lag)) { c.mode = 'pass'; c.over = pl ? PLAYER : A.who; c.wait = 0; c.rude = pl && !around && rudeT <= 0 && c.k.hl < 3.2 && c.kind !== 'police' && player.v > 11 && rnd() < RUDE.chance; }
       }
     } else if (c.mode === 'pass') {
       const o = c.over === PLAYER ? (player?.on ? player : null) : c.over?.active ? c.over : null, half = o === player ? player?.front : o?.k.hl;
+      if (o && !c.must && c.v > 6 && late(c, o, half, v0, K.a)) c.mode = 'abort'; else {
       if (c.v < 2 && A.gap > 0.5) acc = Math.max(acc, 0.9);                              // рушити убік з місця
       c.wait += dt; const cut = c.rude && o === player && player.v > 8 && c.v > player.v + 3.5 && !lights.some(l => { const d = ahead(c, l.s); return d > -20 && d < 160; }) && -ahead(c, o.s) > half + c.k.hl + RUDE.gap && roomHome(c, 0.5, RUDE.gap);
-      if (cut) { c.mode = 'back'; c.tap = RUDE.tap; rudeT = RUDE.rest[0] + rnd() * (RUDE.rest[1] - RUDE.rest[0]); cuts++; } else if ((!o || -ahead(c, o.s) > half + c.k.hl + 7) && roomHome(c)) c.mode = 'back'; else if (c.wait > 16 && c.v > 2) c.mode = 'abort';
+      if (cut) { c.mode = 'back'; c.tap = RUDE.tap; rudeT = RUDE.rest[0] + rnd() * (RUDE.rest[1] - RUDE.rest[0]); cuts++; } else if ((!o || -ahead(c, o.s) > half + c.k.hl + 7) && roomHome(c)) c.mode = 'back'; else if (c.wait > 16 && c.v > 2) c.mode = 'abort'; }
     }
     if (c.mode === 'abort') { acc = Math.min(acc, c.v > 6 ? -3 : c.v < 0.6 && !roomHome(c) ? -0.6 : 0); if (roomHome(c)) { c.mode = 'back'; target = home; } }
     if (c.mode === 'back' && Math.abs(c.lat - home) > 2.4 && !roomHome(c, 1.6, c.rude ? RUDE.gap - 0.5 : 5)) { c.mode = 'abort'; target = -home; }   // смугу встигли зайняти
@@ -332,7 +359,7 @@ export function createTrafficSim(net, { count = 8, seed = 7, view = 420, keep = 
     // з'їжджає чи вертається, а попереду впритул хтось стоїть і ходу немає: вивертає майже на місці, щоб не стояти однією стороною у смузі, коли позаду чекають
     c.boxed = (c.mode === 'join' || c.mode === 'halt') && c.v < 0.4 && A.gap < 8 && Math.abs(A.v) < 0.4 && Math.abs(target - c.lat) > 0.1 ? (c.boxed ?? 0) + dt : 0; const pivot = c.boxed > 2 || shoo && c.v < 1 || must && c.mode === 'join' && c.v < 0.4;
     c.hang = c.mode === 'halt' && (c.kind !== 'bus' || ahead(c, c.at) > 3) && c.v < 0.4 && Math.abs(target - c.lat) > 0.4 && c.lat * c.dir < 4.2 ? (c.hang ?? 0) + dt : 0; if (c.hang > 4 && !shoo) { c.mode = 'join'; c.hang = 0; c.queue = 0; }   // стати на узбіччя не виходить – їде далі смугою
-    const dl = target - c.lat, swing = pivot ? 0.8 : c.k.hl > 5 && c.mode === 'lane' ? Math.min(1.6, c.v * 0.07) : c.k.hl > 5 && c.mode === 'join' ? Math.min(1.6, 0.05 + c.v * 0.13) : 1.6;   // довга машина ухиляється плавно, інакше хвіст виносить на сусідню смугу
+    const dl = target - c.lat, swing = pivot ? 0.8 : c.k.hl > 5 && c.mode === 'lane' ? Math.min(1.6, c.v * 0.07, dl * c.dir > 0 && c.lat * c.dir < LANE_C ? 0.05 + Math.abs(dl) * 0.3 : 9) : c.k.hl > 5 && c.mode === 'join' ? Math.min(1.6, 0.05 + c.v * 0.13) : 1.6;   // довга машина ухиляється плавно, інакше хвіст виносить на сусідню смугу
     const move = clamp(dl * 1.3, -swing, swing) * dt * Math.max(shoo ? 0.6 : pivot ? 0.35 : c.mode === 'back' ? 0.25 : c.mode === 'pass' ? 0.35 : 0, Math.min(1, c.v / 4)); if (Math.abs(dl) < 0.03 || !beside(c, c.lat + move) && !(pivot && graze(c, c.lat + move))) c.lat += move;
     c.brake = c.acc < -0.6 || c.v < 0.3; c.blink = c.mode === 'pass' && Math.abs(dl) > 0.4 ? -1 : c.mode === 'back' && Math.abs(dl) > 0.4 ? (c.rude ? 0 : 1) : c.mode === 'halt' ? (c.dwell > 0 ? (ahead(c, c.at) > 0.6 && ahead(c, c.at) < 80 ? 1 : 0) : -1) : c.mode === 'join' ? -1 : 0; if (c.limp) c.blink = 2; c.flash = Math.max(0, c.flash - dt);
     // кузов повертає не швидше, ніж дозволяє радіус повороту

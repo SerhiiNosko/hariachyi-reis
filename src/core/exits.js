@@ -84,9 +84,19 @@ const near = (hub, p, C) => { const t = unit(C, p), l = hub.legs.filter(q => q.r
 /**
  * Світ із виїздами: world.exits і world.route(), що розуміє id виїзду так само, як id двору, а також старт із бічної дороги.
  * Навігатор, автопілот і маршрут на міні-карті беруть світ, як і раніше.
+ * through [x, z] у даних виїзду – через яку точку кільця вести від нього до двору, хай навіть це довше: у Києві – через Південний міст. Діє лише між виїздом і цією точкою,
+ * тому залежить тільки від місця тягача: хто точку проїхав або поїхав іншим боком, далі має звичайний найкоротший шлях. До виїзду теж веде найкоротший.
  */
 export function openGates(world) {
-  const gates = gatesOf(world.roads), ring = world.route; world.exits = gates; if (!gates.length) return world;
+  const gates = gatesOf(world.roads), plain = world.route; world.exits = gates; if (!gates.length) return world;
+  const { L, nearestRing } = world.roads, mod = q => ((q % L) + L) % L, at = (x, z) => nearestRing(x, z).s, vias = [];
+  for (const g of gates) if (g.through) for (const st of world.roads.sites) {   // бік, у який від виїзду ближче до точки; двір має бути за нею
+    const s = at(...g.through), dir = mod(s - g.arm.s) <= L / 2 ? 1 : -1, far = mod(dir * (s - g.arm.s)); if (mod(dir * (st.s - g.arm.s)) > far) vias.push({ to: st.id, x: g.through[0], z: g.through[1], s0: g.arm.s, dir, far });
+  }
+  const ring = (from, to, step) => {
+    const v = typeof to === 'string' && typeof from !== 'string' && vias.find(q => q.to === to && mod(q.dir * (at(from.x, from.z) - q.s0) + 20) < q.far); if (!v) return plain(from, to, step);
+    const a = pairs(plain(from, v, 2).points), b = pairs(plain(v, to, 2).points); return even([...a, ...b.slice(1)], step);
+  };
   world.route = (from, to, step = 5) => {
     const a = typeof from === 'string' ? null : gates.find(g => onArm(g, from)), b = typeof to === 'string' ? gates.find(g => g.id === to) : null; if (!a && !b) return ring(from, to, step);
     if (a && a === b) return even([lane(b, true, Math.min(local(a, from).b, LINE)), lane(b, true, STOP)], step);

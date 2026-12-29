@@ -14,9 +14,10 @@ Object.assign(ctx, buildRoadside(ctx)); const set = buildSettlements(ctx), all =
 /** Найменша відстань від контуру споруди до осі траси */
 const toAxis = t => { const c = Math.cos(t.h), s = Math.sin(t.h); let m = 1e9; for (let i = 0; i <= 20; i++) for (const e of [-1, 1]) { const a = (i / 20 - 0.5) * t.w, q = e * t.d / 2, r = roads.nearestRing(t.x + c * a + s * q, t.z - s * a + c * q, 90); if (r) m = Math.min(m, r.dist); } return m; };
 
-test('Валки й Берестин мають по дві-три прикмети, і всі вони стоять', () => {
-  assert.deepEqual(MARKED.map(v => v.name.uk).sort(), ['Берестин', 'Валки']); for (const v of MARKED) assert.ok(v.marks.length >= 2 && v.marks.length <= 3, v.name.uk);
-  assert.equal(all.length, 1 + 1 + 3 + 2 + 4); assert.ok(roads.rivers.streams.some(q => q.id === 'stavok_valky'));
+const KINDS = { Самар: { shops: 3, bell: 1 }, Берестин: { tower: 1, uprava: 1, shops: 3 }, Валки: { bazar: 2, stalls: 4 }, Чутове: { paddock: 1, stable: 1 }, Царичанка: { station: 1, church: 1 }, Петриківка: { mural: 20, khata: 1 } };
+test('кожне містечко має свої прикмети, і всі вони стоять', () => {
+  assert.deepEqual(MARKED.map(v => v.name.uk).sort(), Object.keys(KINDS).sort()); assert.equal(MARKED.length, roads.map.villages.length); const got = {}; for (const t of all) { const o = got[t.town.uk] ??= {}; o[t.kind] = (o[t.kind] ?? 0) + 1; }
+  for (const k in KINDS) assert.deepEqual(got[k], KINDS[k], k); assert.ok(roads.rivers.streams.some(q => q.id === 'stavok_valky'));
 });
 test('будинки прикмет – не ближче 12 м до осі, ятки – не ближче 12 м', () => { for (const t of all) assert.ok(toAxis(t) >= 12, `${t.kind} ${t.town.uk}: ${toAxis(t).toFixed(1)} м`); });
 test('садиби не заходять на прикмети', () => { for (const t of all) for (const h of set.homes) { const dx = h.x - t.x, dz = h.z - t.z, c = Math.cos(t.h), s = Math.sin(t.h), a = Math.abs(c * dx - s * dz) - t.w / 2, q = Math.abs(s * dx + c * dz) - t.d / 2; assert.ok(Math.max(a, q) > 5, `${t.kind}: хата за ${Math.max(a, q).toFixed(1)} м`); } });
@@ -26,7 +27,7 @@ test('ставок біля Валок: вода не ближче 30 м до о
   assert.ok(m > 30 && m < 60, `${m.toFixed(1)} м`); assert.ok(m > q.rim, 'рельєф міняється лише біля берега');
 });
 test('біля крамниць, базару й управи є плити: вони не заходять на дорогу, трава крізь них не росте', () => {
-  assert.deepEqual([...new Set(all.paths.map(p => p.kind))].sort(), ['bazar', 'shops', 'stalls', 'uprava']); const free = createLayout('east');
+  assert.deepEqual([...new Set(all.paths.map(p => p.kind))].sort(), ['bazar', 'church', 'khata', 'shops', 'stalls', 'station', 'uprava']); const free = createLayout('east');
   for (const p of all.paths) { const mx = (p.a[0] + p.b[0]) / 2, mz = (p.a[1] + p.b[1]) / 2; assert.equal(roads.surfaceKind(mx, mz), 'yard', p.kind); assert.ok(terrain.heightAt(mx, mz) - free.terrain.heightAt(mx, mz) > 0.05, p.kind); for (const [x, z] of [p.a, p.b]) assert.ok((roads.nearestRing(x, z, 90)?.dist ?? 90) > 5, `${p.kind}: ${roads.nearestRing(x, z, 90)?.dist.toFixed(1)} м до осі`); }
-  for (const v of MARKED) for (let d = -230; d <= 230; d += 2) for (const lat of [-3, 0, 3]) { const o = roads.at(v.s + d, lat, {}); assert.equal(roads.surfaceKind(o.x, o.z), free.roads.surfaceKind(o.x, o.z)); assert.equal(terrain.heightAt(o.x, o.z), free.terrain.heightAt(o.x, o.z)); }
+  for (const v of MARKED) { const s0 = roads.nearestRing(...v.near).s; assert.ok(Number.isFinite(s0), v.name.uk); for (let d = -230; d <= 230; d += 2) for (const lat of [-3, 0, 3]) { const o = roads.at(s0 + d, lat, {}); assert.ok(Number.isFinite(o.x + o.z)); assert.equal(roads.surfaceKind(o.x, o.z), free.roads.surfaceKind(o.x, o.z)); assert.equal(terrain.heightAt(o.x, o.z), free.terrain.heightAt(o.x, o.z)); } }
 });

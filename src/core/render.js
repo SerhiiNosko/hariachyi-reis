@@ -6,6 +6,7 @@ import { createScaler, floorOf, startOf } from './quality.js';
 import { openExposure } from '../render/tone.js';
 import '../render/sheen.js';
 import '../render/edges.js';
+import '../render/shade.js';
 
 // Баланс світла просто неба: сонце сильніше, розсіяне світло слабше – тінь стає видною й холодною
 const OPEN = { sun: 1.3, env: 0.72, key: 0.2, power: 0.42, lo: 0.5, day: 1.12, night: 1.9 }, HALL = { key: 0.16, power: 0.25, lo: 0.8, day: 1.15, night: 1.15 }, step = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };

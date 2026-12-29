@@ -5,13 +5,13 @@ import { MATERIALS, flowStress } from '../../../ported/sim/materials.js';
 import { rejected } from '../../logic.js';
 import { DEFECT, WHY } from './texts.js';
 
-/** УСІ НАВЧАЛЬНІ ЧИСЛА ТУТ: їх має підтвердити викладач. Плата – пропозиція, її погоджує користувач */
+/** УСІ НАВЧАЛЬНІ ЧИСЛА ТУТ. Користувач доручив узяти їх із джерел (29.12.2026): docs/research/rules_numbers.md, розділ 2. Плата – пропозиція, її погоджує користувач */
 export const TERMS = {
   D: 400, stand: 'duo', lube: 'dry', v: 1,       // мм, кліть, без мастила, м/с – швидкість сталої прокатки
   heat: { min: 900, max: 1320, step: 10, start: 1100 },
   dh: 8,                                         // мм: обтиснення, з якого починає повзунок; з 1100 °C увесь розклад по 8 проходить без збою
-  scaleFree: 0,                                  // °C: до цієї температури бали за окалину не знімаємо; 0 – як у моделі
-  enough: 5, extra: 0,                           // скільки проходів вистачає і скільки балів коштує кожен зайвий
+  scaleFree: 1250,                               // °C: до цієї температури бали за окалину не знімаємо: сляби так і гріють, а окалину збивають
+  enough: 5, extra: 2, extraMax: 10,             // скільки проходів вистачає, скільки балів коштує кожен зайвий і скільки всі разом
   crop: 0.03,                                    // частка на обрізь кінців, та сама, що в моделі (cropLoss)
   pay: 90000                                     // ₴ за перше замовлення
 };
@@ -68,7 +68,7 @@ export function rollResult(job, T0, hs) {
   const h = heatOf(job, T0); for (const d of h.defects) put(d, { T: T0, Tmax: h.max, kg: h.scaleKg.toFixed(1) });
   q.raw.forEach((r, i) => { for (const d of r.defects) if (['rlColdFinish', 'rlEdge'].includes(d.key) || (d.key === 'rlCrown' && i === q.raw.length - 1 && done(job, hs))) put(d, { pass: i + 1 }); });
   if (q.fail) put({ key: q.fail.key, penalty: 100, scrap: true }, failVars(job, { pass: q.passes.at(-1) }));
-  const n = q.passes.length, over = Math.max(0, n - TERMS.enough) * TERMS.extra; if (!q.fail && over) put({ key: 'extra', penalty: over, scrap: false }, { n, enough: TERMS.enough });
+  const n = q.passes.length, over = Math.min(TERMS.extraMax, Math.max(0, n - TERMS.enough) * TERMS.extra); if (!q.fail && over) put({ key: 'extra', penalty: over, scrap: false }, { n, enough: TERMS.enough });
   const scrap = out.some(d => d.scrap), quality = scrap ? 0 : Math.max(0, Math.round(100 - out.reduce((a, d) => a + d.penalty, 0)));
   return { passes: q.passes, fail: q.fail, Tend: q.end.T, b: q.end.b, h: q.end.h, Fpeak: Math.max(...q.passes.map(p => p.F)), Ppeak: Math.max(...q.passes.map(p => p.P)), scale: h.scale, scaleKg: h.scaleKg, defects: out, scrap, quality };
 }

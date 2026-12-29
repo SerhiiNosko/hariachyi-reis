@@ -49,7 +49,7 @@ export function createForge({ renderer, quality, uiRoot, audioCtx = null, bus })
     /** Бочкоподібність для вигляду: як у «Слободі», тертя × ступінь деформації */
     barrel(h = piece.h) { return h >= piece.h0 ? 0 : Math.min(0.24, muAt(MATERIALS[piece.material], Math.max(piece.T, 900)) * Math.log(piece.h0 / h) * 0.45); },
     setHot(p, T) { hotAt.copy(p); hotT = T; },
-    setHeld(v) { if (v && !held.visible) { carried.shape(piece.d, piece.h, ctx.barrel(), piece.d0, piece.h0); carried.setScale(piece.skin && !piece.clean ? 1 : 0.05); carried.setPits(piece.pits); carried.setCrack(piece.cracked); worker.setGrip(piece.d / 2000); } held.visible = v; },
+    setHeld(v) { if (v && !held.visible) { carried.shape(piece.d, piece.h, ctx.barrel(), piece.d0, piece.h0); carried.setScale(piece.skin && !piece.clean ? 1 : 0.05); carried.setPits(piece.pits); carried.setCrack(piece.cracked); worker.setGrip(piece.d / 2000, piece.h / 1000); } held.visible = v; },
     complete, reopen(op) { if (flow.current !== op) flow.back(op); else { const s = flow.steps[flow.index]; s.res = null; s.status = 'wait'; } ui.panelOpen && shell.active?.open(); ui.closeReview(); },
     reheat() { needHeat = true; const s = flow.steps[flow.index]; if (s && s.op !== 'heat') s.res = null; leaveStation(true); go('heat'); }
   };

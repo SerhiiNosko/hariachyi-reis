@@ -1,0 +1,22 @@
+# Перевірка пропозицій студентів. Подія pull_request: код із чужої копії працює без секретів і лише з правом читати. На pull_request_target не міняти.
+name: Перевірка містечка
+on: pull_request
+permissions: { contents: read }
+concurrency: { group: 'community-${{ github.event.pull_request.number }}', cancel-in-progress: true }
+jobs:
+  check:
+    name: Містечко, тести, збирання
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - name: Чи справні файли в community
+        run: node dev/community/check.mjs
+      - name: Тести гри
+        run: npm test
+      - name: Збирання гри
+        run: npm run build

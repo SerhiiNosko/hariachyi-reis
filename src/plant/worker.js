@@ -20,6 +20,10 @@ export function createWorker(scene, kit, quality) {
   const tip = new THREE.Object3D(); tip.position.set(0, 0, -0.505); tongs.add(tip); by.chest.add(tongs); tongs.position.set(0.02, -0.2, -0.57); tongs.rotation.x = -0.12;          // кінці важелів – перед фартухом
   const turn = r => (r * 0.92 - 0.0255) / 0.146;                // кут половини, за якого губка торкається круга радіуса r
 
+  // губки низької поковки тонші за неї: інакше верхній бойок бив би по кліщах, а не по металу
+  const JAW = 0.0208 * 0.62, flats = []; let low = 1, lowNow = 1;    // пів висоти губки, м; модель кліщів стиснуто по висоті до 0,62
+  function flatten(k) { lowNow = k; for (const { p, y } of flats) { for (let i = 0; i < p.count; i++) { const u = smooth(0.03, -0.05, p.getZ(i)); p.setY(i, y[i] * (1 + (k - 1) * u)); } p.needsUpdate = true; } }
+
   const st = { x: 0, z: 0, heading: 0, speed: 0, side: 0, phase: 0, carry: 0, carryT: 0, reach: 0, reachT: 0, t: 0, lookY: 0, lean: 0, leanT: 0 };
   const tL = new THREE.Vector3(-0.25, -0.25, -0.35), tR = new THREE.Vector3(0.25, -0.25, -0.35), cL = new THREE.Vector3(), cR = new THREE.Vector3();
   const D = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0), q0 = new THREE.Quaternion(), qx = new THREE.Quaternion(), XA = new THREE.Vector3(1, 0, 0), wantQ = new THREE.Quaternion(), wp = new THREE.Vector3();
@@ -46,13 +50,13 @@ export function createWorker(scene, kit, quality) {
   }
   return {
     root, state: st, tongs, tip, bones: by,
-    /** Навести кліщі на точку світу (центр заготовки) або null – тримати перед собою */
-    aim(v, radius = 0) { if (v) { aimAt.copy(v); aimR = grip = radius; aimOn = true; } else if (aimOn) { aimOn = false; tongs.quaternion.copy(restQ); tongs.position.copy(restP); wrists(); } },
-    /** Радіус заготовки в губках, м: кліщі розкриваються під нього */
-    setGrip(r) { grip = r; },
+    /** Навести кліщі на точку світу (центр заготовки радіуса radius і висоти height, м) або null – тримати перед собою */
+    aim(v, radius = 0, height = 0) { if (v) { aimAt.copy(v); aimR = grip = radius; if (height) low = Math.min(1, Math.max(0.15, height * 0.42 / JAW)); aimOn = true; } else if (aimOn) { aimOn = false; tongs.quaternion.copy(restQ); tongs.position.copy(restP); wrists(); } },
+    /** Радіус і висота заготовки в губках, м: кліщі розкриваються під неї */
+    setGrip(r, height = 0) { grip = r; if (height) low = Math.min(1, Math.max(0.15, height * 0.42 / JAW)); },
     /** Модель кліщів з набору молота: { geo, mat } */
     setModels(M) {
-      jaw.forEach((o, i) => { const m = new THREE.Mesh(i ? M.geo.tongR : M.geo.tongL, M.mat); m.castShadow = m.receiveShadow = true; m.scale.y = 0.62; o.add(m); });   // вузькі губки не закривають бочку
+      jaw.forEach((o, i) => { const m = new THREE.Mesh((i ? M.geo.tongR : M.geo.tongL).clone(), M.mat); flats.push({ p: m.geometry.attributes.position, y: Float32Array.from({ length: m.geometry.attributes.position.count }, (_, k) => m.geometry.attributes.position.getY(k)) }); m.castShadow = m.receiveShadow = true; m.scale.y = 0.62; o.add(m); });   // вузькі губки не закривають бочку
     },
     setCarry(on) { st.carryT = on ? 1 : 0; },
     setEars(on) { earT = on ? 1 : 0; },
@@ -78,9 +82,9 @@ export function createWorker(scene, kit, quality) {
       root.position.set(st.x - step * Math.sin(st.heading), 0, st.z - step * Math.cos(st.heading)); root.rotation.y = st.heading; if (aimOn) aimTongs();
       const sL = -(0.35 + 0.3 * run) * k * Math.sin(st.phase), w = Math.max(st.carry, st.reach);
       arm('L', st.reach > st.carry ? tL : cL, w, sL); arm('R', st.reach > st.carry ? tR : cR, w, -sL);
-      tongs.visible = st.carryT > 0 && st.carry > 0.35; gripNow += (turn(grip) - gripNow) * Math.min(1, dt * 14); jaw[0].rotation.y = gripNow; jaw[1].rotation.y = -gripNow;
+      if (Math.abs(low - lowNow) > 0.02) flatten(low); tongs.visible = st.carryT > 0 && st.carry > 0.35; gripNow += (turn(grip) - gripNow) * Math.min(1, dt * 14); jaw[0].rotation.y = gripNow; jaw[1].rotation.y = -gripNow;
       if (st.carry >= st.reach) { wrists(); for (const [S, s, c] of [['L', -1, cL], ['R', 1, cR]]) hold(by, S, c, D.set(-s * Math.sin(gripNow), 0, -Math.cos(gripNow)).applyQuaternion(tongs.quaternion), st.carry); }   // кулаки – на важелях
     },
-    dispose() { scene.remove(root); for (const j of jaw) j.clear(); person.dispose(); }
+    dispose() { scene.remove(root); for (const j of jaw) { j.traverse(o => o.geometry?.dispose()); j.clear(); } person.dispose(); }
   };
 }

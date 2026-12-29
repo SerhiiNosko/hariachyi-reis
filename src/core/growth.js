@@ -5,6 +5,7 @@ const X = (uk, en, de) => ({ uk, en, de });
 /**
  * УСІ ЧИСЛА ТУТ. Користувач погодив 28.12.2026. price – ціна, grant – грант за дослід на приладі, ₴; ownBonus – надбавка до плати у власному цеху.
  * tune – що обладнання міняє в розрахунку, лише у власному цеху (навчальні спрощення, теж погоджено): clean – окалину не вбивають у метал, перший удар може бути сильним;
+ * scale – угар від пічного, time – множник до часу моделі печі (≈ 60 с на ⌀40): джерела – docs/research/rules_numbers.md, розділ 1;
  * transfer – с від нагріву до штампа замість 5; presses – які преси стоять у цеху. Штрафу за угар (heatVerdict) clean не знімає
  */
 export const TERMS = {
@@ -12,14 +13,14 @@ export const TERMS = {
   camera:   { price: 60000, grant: 90000 },
   scope:    { price: 90000, grant: 135000 },
   hall:     { price: 150000 },
-  inductor: { price: 120000, tune: { clean: true } },
+  inductor: { price: 120000, tune: { clean: true, scale: 0.3, time: 0.2 } },
   press40:  { price: 260000, tune: { presses: ['crank40'] } },
   robot:    { price: 160000, tune: { transfer: 2 } },
   ownBonus: 0.15
 };
 
 /** Що вже працює у грі. Решта не продається й не показується: за порожнє місце гроші не беремо. Готово – додай id сюди */
-export const READY = ['model', 'camera', 'scope', 'hall', 'press40', 'robot'];
+export const READY = ['model', 'camera', 'scope', 'hall', 'inductor', 'press40', 'robot'];
 /** Двір власного цеху у світі (world.sites) */
 export const OWN_SITE = 'own_shop';
 

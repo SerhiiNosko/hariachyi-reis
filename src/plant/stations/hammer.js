@@ -83,7 +83,7 @@ export function createHammer(ctx, place) {
         if (!fall.hit && y <= hitY) { impact(fall.e); fall.hit = 0.0001; } if (fall.hit) { fall.hit += dt; const u = clamp01(fall.hit / 0.06); y = hitY; shape(shown + (p().h - shown) * u); if (fall.hit > 0.06) { const v = (fall.hit - 0.06) / (0.09 + rebound * 1.6); y = hitY + Math.max(0, rebound * 4 * v * (1 - v)); if (v >= 1) { shape(p().h); fall = null; if (on) lockBlows(false); } } }
       } else { const want = Math.max(top + 0.12, REST) + 0.26 * charge; y += (want - y) * Math.min(1, dt * 7); }
       ram.position.y = y; if (ui) { if (Math.floor(t * 5) !== ui.k) { ui.k = Math.floor(t * 5); refresh(); if (ui.k % 5 === 0 && on && !fall) advise(); } }
-      if (billet.mesh.visible) { billet.setT(p().T); if (billet.scale !== peel) { const d = peel - billet.scale; billet.setScale(Math.abs(d) < 0.01 ? peel : billet.scale + d * Math.min(1, dt * 16)); } const w = S.world(0, Y + shown / 2000, Z); ctx.setHot(w, p().T); ctx.worker.aim(w, p().d / 2000); }
+      if (billet.mesh.visible) { billet.setT(p().T); if (billet.scale !== peel) { const d = peel - billet.scale; billet.setScale(Math.abs(d) < 0.01 ? peel : billet.scale + d * Math.min(1, dt * 16)); } const w = S.world(0, Y + shown / 2000, Z); ctx.setHot(w, p().T); ctx.worker.aim(w, p().d / 2000, shown / 1000); }
     },
     dispose() { billet.dispose(); markT.dispose(); markM.dispose(); mark.geometry.dispose(); water.dispose(); stock.dispose(); own.forEach(o => o.dispose()); }
   });

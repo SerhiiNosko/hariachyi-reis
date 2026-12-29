@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startHour, shipHour } from '../src/core/controls.js';
 import { winterTrip } from '../src/core/trip.js';
-import { SITUATIONS, SHARE, fits, planSituation } from '../src/core/situations.js';
+import { READY, SITUATIONS, SHARE, fits, planSituation } from '../src/core/situations.js';
 const all = { ready: SITUATIONS }, day = { ...all, hours: 9 };
 
 test('приблизно дві третини перегонів мають ситуацію, і трапляються всі п’ять', () => {
@@ -23,4 +23,7 @@ test('пора має пасувати: взимку без туману, роб
   for (let i = 1; i < 600; i++) { assert.ok(['', 'bump', 'wedding'].includes(planSituation(i, 'toForge', { ...day, snow: true }))); assert.notEqual(planSituation(i, 'toForge', { ...all, hours: 13 }), 'fog'); }
   assert.ok(fits('fog', { hours: 7 })); assert.ok(!fits('fair', { hours: 8, rain: true })); assert.ok(!fits('works', { hours: 20 }));
 });
-test('поки нічого не зроблено, гра нічого не вибирає', () => { for (let i = 1; i < 100; i++) assert.equal(planSituation(i, 'toForge', { hours: 8 }), ''); });
+test('готові ситуації – справжні; доки готова одна, вона повертається, але не поспіль', () => {
+  assert.ok(READY.length && READY.every(id => SITUATIONS.includes(id))); for (let i = 1; i < 100; i++) assert.equal(planSituation(i, 'toForge', { hours: 8, ready: [] }), '');
+  const past = []; let n = 0; for (let i = 1; i <= 60; i++) { const id = planSituation(i * 31, 'toCustomer', { ready: ['fog'], hours: 7, past }); if (id) { n++; assert.notEqual(id, past.at(-1)); } past.push(id); } assert.ok(n > 4 && n < 20, `${n} із 60`);
+});

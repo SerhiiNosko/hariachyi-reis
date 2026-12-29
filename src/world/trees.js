@@ -78,7 +78,8 @@ const STRAW = 'dot(diffuseColor.rgb,vec3(.33))*vec3(1.75,1.35,.8)';      // бу
 const wide = (sp, turn) => (sp === SPECIES.shrub ? 0.85 + 0.55 * (turn * 3.7 % 1) : 1);
 
 export function createTrees({ renderer, quality, trees, root }) {
-  const hi = quality.id === 'high', lo = quality.id === 'low', NEAR = hi ? 125 : lo ? 44 : 92, FADE = hi ? 14 : 10, CAP = hi ? 1500 : lo ? 160 : 640, SHADE = hi ? 0.65 : 0.55, atlas = leafAtlas(), defs = lo ? DEFS.slice(0, 7) : DEFS, K = defs.length;
+  // few – вбудована карта на «Середній»: дерева з листям і гілками до 60 м, далі – зняті копії; стовбури й місця дерев ті самі
+  const hi = quality.id === 'high', lo = quality.id === 'low', few = !!quality.light && quality.id === 'medium', NEAR = hi ? 125 : lo ? 44 : few ? 60 : 92, FADE = hi ? 14 : 10, CAP = hi ? 1500 : lo ? 160 : 640, SHADE = hi ? 0.65 : 0.55, atlas = leafAtlas(), defs = lo ? DEFS.slice(0, 7) : DEFS, K = defs.length;
   const geos = defs.map((d, i) => treeGeometry(d, 100 + i, hi ? 1.7 : 1));
   const uNear = { uNear: { value: new THREE.Vector2(NEAR, FADE) } };
   const mat = worldMat({ map: atlas, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.95 }, {
@@ -97,6 +98,7 @@ export function createTrees({ renderer, quality, trees, root }) {
     fSnow: 'if(leafK>.5)sk=bare>.5?.12+.3*sk:vT.a>2.5?sk*.3:sk*(.55+.45*smoothstep(.015,.07,diffuseColor.g));',
     fNormal: 'normal=normalize(vLN);', fSpec: `if(leafK>.5){${MATTE}}`, fOut: LEAFLIGHT
   }, uNear);
+  if (few) mat.defines.SHADE_FEW = '';      // render/shade.js: 4 вибірки тіні замість 16
   const near = geos.slice(0, TREES + 1).map((g, k) => {
     const herb = k === TREES, cap = herb ? CAP * 1.5 : CAP, m = new THREE.InstancedMesh(g, mat, cap); g.setAttribute('aVar', new THREE.InstancedBufferAttribute(new Float32Array(cap * 2), 2).setUsage(THREE.DynamicDrawUsage)); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.count = 0; m.castShadow = quality.shadows && !herb; m.receiveShadow = quality.shadows; m.frustumCulled = false; m.name = 'near:' + defs[k].name; root.add(onlyOwnMaterial(m));
     // тінь – зі стовбура й частини карток: дірок не видно, а трикутників майже вдвічі менше

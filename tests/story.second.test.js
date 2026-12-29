@@ -76,7 +76,7 @@ test('перехід біля Самара: репліка про містечк
 });
 test('вільна їзда: мить на дорозі не чекає трьох кілометрів, але й не йде слідом за іншою', () => {
   const s = after(0), t = createTour(s), c = m => ({ dt: 1, seed: 5, m, hours: 12, speed: 16, home: false }); const got = []; for (let m = 0; m < 9000; m += 16) { const at = m > 1200 && m < 1264 || m > 2600 && m < 2700, g = t.step({ ...c(m), ...(at ? herd() : {}) }); if (g) got.push([g.line.id, m]); }
-  assert.deepEqual(got.map(g => g[0]), ['d14', 'd16', 'd15']); assert.ok(got[1][1] - got[0][1] >= SOON); assert.equal(LIVE.filter(l => !SITS[l.when]).length, 6);
+  assert.deepEqual(got.map(g => g[0]), ['d14', 'd16', 'd15']); assert.ok(got[1][1] - got[0][1] >= SOON); assert.equal(LIVE.filter(l => !SITS[l.when] && l.when !== 'jam').length, 6);
 });
 test('рейс через два регіони: у новому регіоні шлях лічимо спочатку, репліки не кажемо на самому виїзді', () => {
   const heard = () => { const s = after(0); storyOf(s).seen.push('b6.1'); return s; };   // про замовлення вже сказано дорогою по метал
@@ -97,4 +97,14 @@ test('дорожня ситуація: Оля озивається щонайб�
 test('можна спинитися на сьогодні: по одній репліці на історію, після цеху, раз', () => {
   const s = newSave(); s.done = ['washer45']; const one = stopLines('after', { ep: 2, order: 'winch40x', to: 'poltava' }, s).map(l => l.id), two = stopLines('after', { ep: 7, order: SECOND[1], to: 'kremenchuk' }, after(1)).map(l => l.id);
   assert.equal(one.at(-1), '2.14'); assert.equal(two.at(-1), 'b7.14'); s.story.seen.push('2.14'); assert.ok(!stopLines('after', { ep: 2, order: 'winch40x', to: 'poltava' }, s).some(l => l.id === '2.14'));
+});
+test('черга біля робіт: одна спокійна репліка на поїздку, по колу, лише коли справді стоїмо', () => {
+  const wait = i => ({ speed: i < 3 ? 6 : 0, situation: { id: 'works', d: 60 } }), s = after(0), said = []; for (let n = 1; n <= 7; n++) { const got = trip(s, n, wait, { n: 90 }).out.filter(g => ['d27', 'd28', 'd29'].includes(g[0])); assert.equal(got.length, 1, `поїздка ${n}`); assert.ok(got[0][1] >= 7, 'не одразу'); said.push(got[0][0]); }
+  assert.deepEqual(said, ['d27', 'd28', 'd29', 'd27', 'd28', 'd29', 'd27']); assert.ok(trip(after(0), 1, wait, { ep: 2, n: 60 }).out.some(g => g[0] === 'd27'), 'у другому рейсі теж');
+  for (const c of [{ speed: 0 }, { speed: 0, situation: { id: 'bump', d: 60 } }, { speed: 0, situation: { id: 'works', d: 900 } }, { speed: 3, situation: { id: 'works', d: 60 } }]) assert.ok(!trip(after(0), 1, () => c, { n: 60 }).out.some(g => ['d27', 'd28', 'd29'].includes(g[0])), JSON.stringify(c));
+});
+test('туман на весь рейс: одна репліка, хай він блимає, триває два перегони чи гру перезавантажено; далі – не раніше ніж через п\'ять поїздок', () => {
+  const fog = i => ({ situation: i % 40 < 33 ? { id: 'fog' } : null }), c = { ep: 0, order: 'washer45', to: 'poltava', speed: 16, x: 9e3, z: 9e3, heading: 0, home: false }, s = after(0), heard = [];
+  for (let seed = 1; seed <= 14; seed++) { let n = 0; for (const leg of ['toForge', 'toCustomer']) for (let part = 0; part < 2; part++) { const r = createRadio(s); for (let i = 0; i < 300; i++) { const g = r.step(1, { ...c, ...fog(i), leg, seed, left: (part ? 4800 : 9600) - i * 16 }); if (g?.line.when === 'fog') { n++; assert.ok(fog(i).situation, 'лише в тумані'); } } } assert.ok(n <= 1, `рейс ${seed}: ${n}`); if (n) heard.push(seed); }
+  assert.equal(heard[0], 1, 'у першому ж тумані'); assert.ok(heard.length >= 2 && heard.every((n, i) => !i || n - heard[i - 1] >= AGAIN), heard.join());
 });

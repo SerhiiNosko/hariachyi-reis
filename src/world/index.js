@@ -4,11 +4,14 @@ import { createLayout } from './layout.js';
 import { addTrunks, createColliders } from './colliders.js';
 import { buildRoadGeometries, buildYardGeometry } from './roadMesh.js';
 import { LOD, buildTerrainChunks } from './terrainMesh.js';
-import { makeNoise, makeStones, roadMaterial, terrainMaterial, yardMaterial } from './ground.js';
+import { makeNoise, makeRelief, makeStones, roadMaterial, terrainMaterial, yardMaterial } from './ground.js';
 import { createSky } from './sky.js';
 import { U } from './shared.js';
 import { createTracks } from './tracks.js';
+import { fogPlaces } from './fogplaces.js';
+import { THICK, TOP } from './veil.js';
 import { createWeather } from './weather.js';
+import { clamp, lerp } from './noise.js';
 import { createWater } from './water.js';
 import { plantCrops, plantTrees } from './plants.js';
 import { createCrops, createGrass } from './grass.js';
@@ -42,9 +45,10 @@ const brakeLines = ({ controls, L }) => { const m = Math.round(L / 12) * 12 / L;
 const HAZE = { low: 0.6, medium: 0.8, high: 1.05 };
 export function createWorld({ scene, renderer, quality, region = 'east' }) {
   const { roads, terrain, land } = createLayout(region), colliders = createColliders(), { root, sun } = createStage(scene, quality);
-  const noise = makeNoise(renderer), stones = quality.id === 'low' ? null : makeStones(renderer), spots = roads.sites.flatMap(t => [[-52, 100], [8, 100], [-52, 156], [8, 156]].map(([u, b]) => { const w = t.world(u, b); return new THREE.Vector3(w.x, t.y, w.z); }));
+  const noise = makeNoise(renderer), stones = quality.id === 'low' ? null : makeStones(renderer), relief = quality.id === 'high' ? null : makeRelief(renderer, noise), spots = roads.sites.flatMap(t => [[-52, 100], [8, 100], [-52, 156], [8, 156]].map(([u, b]) => { const w = t.world(u, b); return new THREE.Vector3(w.x, t.y, w.z); }));
   const sl = roads.map.slabs, sc = sl ? roads.nearestRing(...sl.near).s : 0, slabs = sl ? [sc - sl.half, sc + sl.half] : [0, 0];
-  const mat = { ground: terrainMaterial(roads), road: roadMaterial(slabs, brakeLines(roads), quality.id !== 'low', roads.network.holes.map(h => { const p = roads.at(h.s, h.lat, {}); return { at: new THREE.Vector4(p.x, p.z, h.r, h.depth), on: new THREE.Vector2(h.s * Math.round(roads.L / 12) * 12 / roads.L, h.lat) }; }), roads.streets.flatMap(z => [0, -roads.L, roads.L].map(o => [z.s - z.half + o, z.s + z.half + o]).filter(([a, b]) => b > 0 && a < roads.L).map(q => q.map(s => s * Math.round(roads.L / 12) * 12 / roads.L)))), yard: yardMaterial(spots) };
+  const mat = { ground: terrainMaterial(roads, relief), road: roadMaterial(slabs, brakeLines(roads), quality.id !== 'low', roads.network.holes.map(h => { const p = roads.at(h.s, h.lat, {}); return { at: new THREE.Vector4(p.x, p.z, h.r, h.depth), on: new THREE.Vector2(h.s * Math.round(roads.L / 12) * 12 / roads.L, h.lat) }; }), roads.streets.flatMap(z => [0, -roads.L, roads.L].map(o => [z.s - z.half + o, z.s + z.half + o]).filter(([a, b]) => b > 0 && a < roads.L).map(q => q.map(s => s * Math.round(roads.L / 12) * 12 / roads.L)))), yard: yardMaterial(spots) };
+  if (quality.id === 'medium') for (const m of [mat.ground, mat.road]) m.defines.SHADE_LOD = '';   // render/shade.js: тінь читаємо з явним рівнем, картинка та сама
   const still = m => { m.matrixAutoUpdate = false; m.updateMatrix(); return m; };
   const chunks = buildTerrainChunks(terrain, land.pack).map(g => { const m = still(new THREE.Mesh(g, mat.ground)); m.receiveShadow = true; root.add(m); return m; });
   for (const g of buildRoadGeometries(roads)) { const m = still(new THREE.Mesh(g, mat.road)); m.receiveShadow = true; root.add(m); }
@@ -95,14 +99,20 @@ export function createWorld({ scene, renderer, quality, region = 'east' }) {
       if (s !== best && l.intensity < 1) { l.userData.src = best; if (best) { l.position.set(best.x, best.y, best.z); l.color.setRGB(...(best.fire ? [1, 0.36, 0.1] : best.col)); } }
     }
   }
+  // шар туману: верх на висоті mistY, і він поволі йде за дорогою. under – чи ми в шарі (1) чи над ним (0). Поки туман не почався, кожні 10 м питаємо, чи годиться місце
+  const was = new THREE.Vector3(NaN, 0, 0), spot = {}; let mistY = 0, under = 1, places = null, walked = 0, from = NaN;
+  function mayStart(m) { if (!weather.waiting()) { from = NaN; return false; } if ((walked += m) < 10) return false; walked = 0; const p = roads.nearestRing(was.x, was.z, 15), s = p ? p.s : NaN, d = roads.wrapD(s, from); from = s; return Math.abs(d) < 60 && (places ??= fogPlaces(roads))(s, d); }
+  function mistAt(focus) {
+    const m = Math.hypot(focus.x - was.x, focus.z - was.z); was.copy(focus); if (!(m < 60)) { mistY = focus.y + TOP; from = NaN; } else if (m) { weather.travel(m, mayStart(m)); mistY += (focus.y + TOP - mistY) * Math.min(1, m / 400); } under = clamp(1.6 - (focus.y + TOP - mistY) / 14, 0, 1);
+  }
   const weather = createWeather(); let hours = 15, gloomSky = 0, time = 0, dirty = true, started = false, skyT = 0;
   return {
     roads, sites: roads.sites.map(s => ({ id: s.id, city: s.city, name: s.name, kind: s.kind, spawn: s.spawn, dock: s.dock, door: s.door })),
     heightAt: terrain.heightAt, surfaceAt: roads.surfaceKind, nearestRoad: roads.nearestRoad, route: roads.route, collidersNear: colliders.near,
     network: roads.network, setLights(id, state) { const ok = lights.has(id); if (ok && lights.get(id) !== state) { lights.set(id, state); heads.set(id, state); } return ok; },
     setTime(h) { hours = ((h % 24) + 24) % 24; dirty = true; }, 
-    /** 'clear' | 'rain' | 'snow'. Сніг лягає й тане одразу: вмикати на початку рейсу */
-    setWeather(w) { weather.set(w); if (weather.jump) { weather.jump = false; dirty = true; started = false; } }, isNight: () => U.uNight.value > 0.5, get wetness() { return weather.wet; }, get snow() { return weather.snow; },
+    /** 'clear' | 'rain' | 'snow' | 'fog'. Сніг лягає й тане одразу: вмикати на початку рейсу. Туман сам чекає місця за містом; now = true – густий одразу, де б ми не були (для знімків) */
+    setWeather(w, now) { weather.set(w, now); if (weather.jump) { weather.jump = false; dirty = true; started = false; } }, isNight: () => U.uNight.value > 0.5, get wetness() { return weather.wet; }, /** Туман 0…1: рідшає сам, що далі їдеш */ get fog() { return weather.fog; }, get snow() { return weather.snow; },
     /** Коли лежить сніг: 1 – під колесом накатана колія до асфальту чи розчищений двір, 0 – сніг */
     trackAt: createTracks(roads),
     /** Сюжет: вітряк на пагорбі, стан 0…5; стелаж і стіл у дворі кузні; рука у воротах цеху мехатроніки, 0 або 1; пірс і човен у Світловодську, 0…3 */
@@ -113,12 +123,12 @@ export function createWorld({ scene, renderer, quality, region = 'east' }) {
     /** Знаки, стовпчики, паркани й кущі падають самі, коли їх торкнеться тягач (box) чи причіп (trailer). onFall(f): f({ kind, soft, x, z, nx, nz, speed, mass }) – той самий об'єкт щоразу; standUp() – усе знову стоїть */
     onFall: ctx.knock.on, standUp: ctx.knock.reset, knock: ctx.knock,
     update(dt, focus, box, trailer) {
-      time += dt; U.uTime.value = time; U.uFocus.value.copy(focus); weather.step(dt); const { rain, snow, fall, gloom } = weather; U.uWet.value = weather.wet; U.uRain.value = rain; U.uSnow.value = snow; U.uFall.value = fall; field.visible = snow === 0; rainM.userData.follow(dt, focus, box);
+      time += dt; U.uTime.value = time; U.uFocus.value.copy(focus); weather.step(dt); mistAt(focus); const { rain, snow, fall, gloom } = weather; U.uWet.value = weather.wet; U.uRain.value = rain; U.uSnow.value = snow; U.uFall.value = fall; field.visible = snow === 0; rainM.userData.follow(dt, focus, box);
       skyT -= dt; if (dirty && (skyT <= 0 || !started)) { labels.slot('temperature', temperature(weather.kind, hours)); sky.set(hours, gloom, !started); gloomSky = gloom; dirty = false; started = true; skyT = 0.1; } else if (Math.abs(gloom - gloomSky) > 0.04 || (weather.settled() && gloomSky !== gloom)) dirty = true;
-      sky.update(dt); placeSun(focus, box); bulbsAt(focus, dt); landmarks.update(focus); story.update(focus, dt); ctx.knock.update(dt, box, trailer); wayside.update(focus); trees.update(focus); grass.update(focus); crops.update(focus, box, trailer); winter.update(snow); U.uMist.value = 0.3 + 5.5 * Math.max(0, 1 - Math.abs(hours - 6.4) / 2.4) + 2.4 * Math.max(0, 1 - Math.abs(hours - 19) / 1.4) + rain * 0.55 + fall * 0.37; U.uFogDens.value = (HAZE[quality.id] + rain + fall * 0.9) / quality.viewDist;
+      sky.update(dt); placeSun(focus, box); bulbsAt(focus, dt); landmarks.update(focus); story.update(focus, dt); ctx.knock.update(dt, box, trailer); wayside.update(focus); trees.update(focus); grass.update(focus); crops.update(focus, box, trailer); winter.update(snow); const mist = 0.3 + 5.5 * Math.max(0, 1 - Math.abs(hours - 6.4) / 2.4) + 2.4 * Math.max(0, 1 - Math.abs(hours - 19) / 1.4) + rain * 0.55 + fall * 0.37, fog = weather.fog; const V = U.uVeil.value; U.uMist.value = mist * (1 - Math.min(1, fog * 3)); V[0] = THICK * fog; V[1] = mistY; V[2] = fog * under; sun.intensity *= 1 - 0.92 * Math.min(1, fog * 1.3) * under; scene.environmentIntensity = 1 + 0.3 * fog * under; U.uFogDens.value = (HAZE[quality.id] + rain + fall * 0.9) / quality.viewDist;
       for (let i = 0; i < chunks.length; i++) { const m = chunks[i], c = m.geometry.userData.center, d = Math.max(Math.abs(c[0] - focus.x), Math.abs(c[1] - focus.z)) - 160, far = quality.viewDist * 1.9; m.visible = d < far; const ix = LOD[d < 420 ? 0 : d < 1000 ? 1 : 2]; if (m.geometry.index !== ix) m.geometry.setIndex(ix); }
-      ctx.props.cull(focus, quality.viewDist); city.cull(focus, quality.viewDist * 1.6);
+      const sight = 1 - (quality.id === 'low' ? 0.2 : 0.45) * fog * fog * under; ctx.props.cull(focus, quality.viewDist * sight); city.cull(focus, quality.viewDist * 1.6 * sight);
     },
-    stats: { trees: wood.n, treesWanted: wood.wanted, props: ctx.props.stats, waiting: landmarks.waiting, wayside: wayside.count, lamps: ctx.lamps.length, flags: flags.length, colliders: colliders.count }, dispose() { labels.dispose(); trees.dispose(); grass.dispose(); crops.dispose(); sky.dispose(); noise.dispose(); stones?.dispose(); lampTex.dispose(); mat.ground.userData.dispose(); built.userData.dispose(); signMat.userData.dispose(); scene.remove(root); root.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); o.dispose?.(); }); scene.background = null; scene.fog = null; }
+    stats: { trees: wood.n, treesWanted: wood.wanted, props: ctx.props.stats, waiting: landmarks.waiting, wayside: wayside.count, lamps: ctx.lamps.length, flags: flags.length, colliders: colliders.count }, dispose() { labels.dispose(); trees.dispose(); grass.dispose(); crops.dispose(); sky.dispose(); noise.dispose(); stones?.dispose(); relief?.dispose(); lampTex.dispose(); mat.ground.userData.dispose(); built.userData.dispose(); signMat.userData.dispose(); scene.remove(root); root.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); o.dispose?.(); }); scene.background = null; scene.fog = null; }
   };
 }

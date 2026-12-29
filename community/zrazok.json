@@ -1,0 +1,16 @@
+{
+  "name": { "uk": "Зразкове", "en": "Zrazkove", "de": "Sraskowe" },
+  "place": 2,
+  "marks": [
+    { "kind": "shops", "before": 70, "side": "right", "list": [
+      { "look": "mint", "sign": "АПТЕКА" },
+      { "look": "ochre", "sign": "ПЕКАРНЯ" }
+    ] },
+    { "kind": "stalls", "after": 40, "side": "left", "list": [
+      { "goods": "pots", "sign": "ГЛЕЧИКИ" },
+      { "goods": "plums", "sign": "СЛИВИ" }
+    ] },
+    { "kind": "khata", "after": 95, "side": "right" }
+  ],
+  "source": "вигадане містечко, зразок"
+}

@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { createJunction, mainLight, sideLight } from '../src/traffic/junction.js'; import { createCrossflow, TYPES } from '../src/traffic/crossflow.js';
+import { createJunction, GAP, mainLight, sideLight } from '../src/traffic/junction.js'; import { createCrossflow, TYPES } from '../src/traffic/crossflow.js';
 const D = Math.PI / 180, DT = 1 / 30, arm = (id, deg, main = false, o = {}) => ({ id, a: deg * D, main, len: 130, limitKmh: 50, ...o });
 // курс 0 – північ (−z), 90 – захід (−x), 270 – схід (+x), як у грі; головна з півдня повертає ліворуч на захід
 const TURN = (o = {}) => ({ id: 'x', kind: 'X', x: 0, z: 0, r: 30, arms: [arm('S', 180, true), arm('W', 90, true), arm('N', 0), arm('E', 270)], ...o });
@@ -69,4 +69,13 @@ test('автопоїзд на дузі головної: зустрічний ч
 });
 test('автопоїзд на головній: бічний, що довго чекає, його не зупиняє', () => {
   const X = createCrossflow(TURN()), me = truck(X.J, 'S', 'W', 25), c = X.add('N', 'S', 'car', X.J.path('N', 'S').stop - 1.2, 0); c.held = 60; c.wait = true; X.step(DT, 0, [me], { spawn: false }); assert.equal(X.gate(me, 0), null);
+});
+test('дуга головної: довгий зустрічний уже гальмує, щоб пропустити автопоїзд гравця, – рішення не перекидається за крок до дуги', () => {
+  const J = createJunction(TURN()), p = J.path('S', 'W'), o = J.path('W', 'S'), line = o.arc0 - GAP.keep; let blinks = 0, gave = 0;
+  for (const side of [1.6, 0.8]) for (let late = 0; late < 1; late += 0.1) {   // побачив автопоїзд і гальмує рівно межею «ще встигає» або трохи м'якше
+    const b = side < 1 ? 1 : 1.5, me = { firm: true, path: p, len: 17, v: 7, d: p.arc0 - 38, side }, bus = { id: 26, path: o, len: 13, w: 2.5, v: 8, d: 0, side, go: false }; bus.d = line - bus.v ** 2 / (2 * b) - 0.3;
+    for (let t = 0; t < 6; t += DT) { const s = J.aside(me, [me, bus]); if (s !== null) blinks++; else if (bus.v < 6) gave++; bus.v = Math.max(0, bus.v - (b - late * 0.3) * DT); bus.d += bus.v * DT; me.d = Math.min(p.arc0 - 21, me.d + me.v * DT); if (bus.v < 0.2) break; }
+  }
+  assert.ok(gave > 100); assert.equal(blinks, 0, 'гравець починав гальмувати, хоч йому вже поступилися');
+  const me = { firm: true, path: p, len: 17, v: 7, d: p.arc0 - 45 }, bus = { id: 26, path: o, len: 13, w: 2.5, v: 12, d: line - 20, go: false }; assert.ok(J.aside(me, [me, bus]) > 0, 'хто справді не встигне стати, того пропускають');
 });

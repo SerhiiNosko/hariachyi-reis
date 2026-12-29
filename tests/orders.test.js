@@ -71,3 +71,20 @@ test('замовлення Кременчука: двори існують, ва
   }
   const boat = HARBOUR.find(o => o.id === 'boatgear40x'); assert.ok(boat.mild && boat.ship > 13 && boat.ship < 14.5, 'фінал – під вечір і не взимку');
 });
+
+// ---------- побічні замовлення (docs/research/orders_numbers.md) ----------
+import { SIDE, SIDE_MAX, onBoard } from '../src/core/orders.js'; import { nextUp } from '../src/core/next.js'; import { newSave as fresh } from '../src/core/save.js';
+import { rollResult, normalizeJob as rollJob, cuts } from '../src/plant/shops/roll/logic.js';
+const heat = (o, medium, Ttemper) => simulateHeatTreat({ material: o.material, d: o.spec.section, Taust: HT[o.material].Taust[0] + 15, soakMin: Math.max(15, o.spec.section), medium, Ttemper, temperH: 1, target: { hrc: o.spec.hrc } }).quality, sideOf = id => SIDE.find(o => o.id === id);
+test('побічні: порада з джерел дає 100, старий рецепт схожого замовлення – ні', () => {
+  for (const [id, good, old] of [['sprocket45', ['water', 385], ['water', 585]], ['hammer65g', ['oil', 225], ['oil', 400]], ['chainroll40x', ['oil', 225], ['oil', 520]], ['pumpgear45', ['water', 590], ['oil', 520]]]) { const o = sideOf(id); assert.equal(heat(o, ...good), 100, id); assert.ok(heat(o, ...old) < 90, `${id}: старий рецепт ${heat(o, ...old)}`); }
+  for (const [id, hs, n] of [['sharebar65g', [40, 33, 27, 21, 16, 12], 1], ['keybar45', [40, 34, 28, 22, 16], 3]]) { const j = rollJob(sideOf(id)), r = rollResult(j, 1100, hs); assert.equal(r.quality, 100, id); assert.equal(cuts(j, r).n >= n, true, id); assert.ok(rollResult(j, 1100, [40, 32, 24, 16, ...(id === 'keybar45' ? [] : [12])]).fail, `${id}: по 8 мм стан має стати`); }
+});
+test('дошка: побічні лише після другої історії, не більше трьох, нові раніше за зроблені', () => {
+  const s = fresh(), main = ORDERS.filter(o => !o.side).map(o => o.id), ids = () => onBoard(s).filter(o => o.side).map(o => o.id); assert.deepEqual(ids(), []); s.done = main.slice(); assert.equal(ids().length, SIDE_MAX); assert.ok(onBoard(s).slice(0, SIDE_MAX).every(o => o.side), 'нові – угорі списку'); assert.equal(new Set(onBoard(s)).size, onBoard(s).length);
+  const seen = new Set(); for (let i = 0; i < SIDE.length; i++) { const id = ids().find(q => !s.done.includes(q)); assert.ok(id, 'незроблене на дошці завжди є'); assert.equal(ids().length, SIDE_MAX); seen.add(id); s.done.push(id); s.results.push({ id, q: 90 }); } assert.equal(seen.size, ORDERS.filter(o => o.side).length);
+  const first = [...seen][0]; assert.ok(ids().includes(first), 'далі – той, що робили найдавніше'); assert.equal(ids().length, SIDE_MAX);
+});
+test('після історій «далі» веде до побічних, а коли все здано – мовчить', () => {
+  const s = fresh(); s.done = ORDERS.filter(o => !o.side).map(o => o.id); s.courses = { die: 90, profile: 90, roll: 90 }; assert.ok(nextUp(s).order.side); s.done = ORDERS.map(o => o.id); assert.equal(nextUp(s), null);
+});

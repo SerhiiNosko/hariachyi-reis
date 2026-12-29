@@ -122,7 +122,7 @@ export function buildRoadside(ctx) {
     // опори
     const wl = br.level ?? WATER; for (let d = br.big ? -br.half + 26 : 0; d < br.half - 10; d += 49.3) { on(br.s + d, 0); const b = props.at(o.x, o.z); b.push(o.x, y, o.z, o.h).box(0, -3.6, 0, 13.4, 1.35, 2.6, '#a5a29b', conc); for (const e of [-1, 1]) b.cyl(e * 4, wl - 6 - y, 0, br.big ? 1.15 : 0.55, y - wl + 2.6, 14, '#a19e97', conc); if (br.big) b.box(0, WATER - 5 - y, 0, 12.5, 6.2, 3.6, '#8f8c85', { ...conc, top: {} }); b.pop(); }
     // арки середнього прогону
-    if (br.big) { const R = 58, N = 18, Hh = 15.5, ay = t => 0.4 + Hh * (1 - (2 * t - 1) ** 2); on(br.s, 0); const b = props.at(o.x, o.z); b.push(o.x, y, o.z, o.h);
+    if (br.big && roads.map.river.arch !== false) { const R = 58, N = 18, Hh = 15.5, ay = t => 0.4 + Hh * (1 - (2 * t - 1) ** 2); on(br.s, 0); const b = props.at(o.x, o.z); b.push(o.x, y, o.z, o.h);
     for (const e of [-1, 1]) { const X = e * 8.25; for (let i = 0; i < N; i++) { const t0 = i / N, t1 = (i + 1) / N; b.beam([X, ay(t0), (t0 * 2 - 1) * R], [X, ay(t1), (t1 * 2 - 1) * R], 0.75, 1.15, blue, paint); if (i) b.rod([X, 0, (t0 * 2 - 1) * R], [X, ay(t0), (t0 * 2 - 1) * R], 0.07, 5, '#d5dade', paint); } b.box(X, -0.9, 0, 0.6, 1, 2 * R, blue, paint); }
     for (let i = 5; i <= N - 5; i++) { const t = i / N, z = (t * 2 - 1) * R, z1 = ((i + 1) / N * 2 - 1) * R; b.beam([-8.25, ay(t), z], [8.25, ay(t), z], 0.4, 0.5, blue, paint); if (i < N - 5) { b.beam([-8.25, ay(t), z], [8.25, ay((i + 1) / N), z1], 0.22, 0.22, blue, paint); b.beam([8.25, ay(t), z], [-8.25, ay((i + 1) / N), z1], 0.22, 0.22, blue, paint); } } b.pop(); }
     // стояни

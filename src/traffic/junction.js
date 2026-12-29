@@ -130,7 +130,8 @@ export function createJunction(j, { lane = LANE } = {}) {
     if (dist <= 0 && me.d < p.stop + 1 && me.v < 2 && !me.firm) for (const q of all) if (q !== me && q.path.along && q.path.from !== p.from && q.len > GAP.long && q.d > q.path.stop - 14 && q.d - q.len < q.path.arc1 + 2 && (q.v > 1 || !q.tail && !q.wait && me.len > GAP.long && (q.firm || q.id < me.id))) return 0;
     if (dist < -1 || me.v * me.v / 5 > dist + 1 || dist > 90) return null;
     // гравець – першим: зустрічний, що вже стоїть біля лінії або ще встигає спокійно стати за GAP.keep м до дуги, за цим самим правилом чекає на нього
-    const waits = q => me.firm && !q.firm && (q.v < 1 && q.d < q.path.stop + 1 || q.v * q.v / (icy(q) ? 2 : 3) < q.path.arc0 - GAP.keep - q.d);
+    // Рішення стале: щойно він побачив гравця й почав гальмувати, він іде рівно межею «ще встигає», і без цього гравець за крок до дуги теж ставав би різко
+    const waits = q => { if (!me.firm || q.firm) return false; const gap = q.path.arc0 - GAP.keep - q.d, w = q.v * q.v; if (q.v < 1 && q.d < q.path.stop + 1) return true; if (w / (icy(q) ? 2 : 3) < gap) { if (me.d > p.arc0 - 25 - me.v * 2) q.gives = p; return true; } if (w / 5 > gap + 1) return false; if (me.v * me.v / 3 > dist + 1) q.gives = p; return q.gives === p; };   // гравець уже не стане спокійно, а він ще може – чекає він
     for (const q of all) if (q !== me && !waits(q) && q.path.along && q.path.from !== p.from && q.len > GAP.long && q.d > q.path.arc0 - 25 - q.v * 2 && q.d - q.len < q.path.arc1 + 2) return Math.max(0, dist); return null;
   }
   return { id: j.id, j, round, arms, path, place, clash, first, light, caps, forecast, gate, aside, room, leads, order, tang };

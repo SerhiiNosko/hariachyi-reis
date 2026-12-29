@@ -166,12 +166,43 @@ export const DAILY = [
   { id: '6.10', who: 'taras', text: X('Рахував ящики, збився на сорок третьому. Почну ще раз, день довгий.', 'I was counting crates and lost track at forty-three. I\'ll start over, it\'s a long day.', 'Beim Kistenzählen habe ich mich bei 43 verzählt. Noch mal von vorn, der Tag ist lang.') }
 ];
 /** Партію не прийнято: по колу, без докору */
+/** Київ (docs/review/story/kyiv.md). away – у самому Києві мовчить. ride – рейс до мостової майстерні: виїзд, в'їзд у місто, здача, кожна раз; road – те, що видно з дороги, at – місце в logic.js. Поза Києвом і без рейсу до нього не звучить нічого */
+export const KYIV = {
+  ride: [
+    { id: 'y1', who: 'olia', leg: 'toMetal', then: 'toForge', slot: 'early', to: 'kyiv', min: 0, away: true, text: X('Цей рейс – до самого Києва. Я записала його в журнал великими літерами.', 'This one goes all the way to Kyiv. I wrote it in the logbook in capital letters.', 'Diese Fahrt geht bis nach Kyjiw. Ich habe sie in Großbuchstaben eingetragen.') },
+    { id: 'y2', who: 'olia', leg: 'toCustomer', slot: 'sign', to: 'kyiv', min: 0, text: X('Бачиш великі літери при дорозі? Це Київ. Точно як у моєму журналі.', 'See the big letters by the road? That\'s Kyiv. Exactly as in my logbook.', 'Siehst du die großen Buchstaben am Rand? Das ist Kyjiw. Genau wie in meinem Buch.') },
+    { id: 'y3', who: 'olia', at: 'handover', radio: true, to: 'kyiv', min: 0, text: X('Майстерня розписалася. Ставлю в журналі галочку. Теж велику.', 'The workshop has signed. I\'m putting a tick in the logbook. A big one too.', 'Die Werkstatt hat unterschrieben. Ich setze ein Häkchen ins Buch. Auch ein großes.') }],
+  road: [
+    { id: 'y4', who: 'nina', at: 'pines', text: X('Кажуть, там сосни пахнуть смолою. У мене пахне кавою, теж непогано.', 'They say the pines there smell of resin. Here it smells of coffee, not bad either.', 'Dort sollen die Kiefern nach Harz duften. Hier duftet es nach Kaffee, auch nicht übel.') },
+    { id: 'y5', who: 'taras', at: 'towers', text: X('Осокорки звуться від осокорів, це такі тополі. Тепер найвищі тут будинки.', 'Osokorky is named after black poplars. These days the tallest things here are houses.', 'Osokorky heißt nach den Schwarzpappeln. Heute sind hier die Häuser am höchsten.') },
+    { id: 'y6', who: 'hnat', at: 'south', text: X('Цей міст тримають ванти. Ванта – це трос, а трос починається з дроту.', 'Stay cables hold this bridge. A cable is a rope, and a rope starts with wire.', 'Diese Brücke halten Schrägseile. Und jedes Seil beginnt mit Draht.') },
+    { id: 'y7', who: 'olia', at: 'lavra', text: X('{Side} на кручі Лавра. Їй майже тисяча років, а почалася вона з печери.', '{Side}, on the hill, is the Lavra. Nearly a thousand years old, it began as a cave.', '{Side} am Hang steht die Lawra. Fast tausend Jahre alt, begonnen hat sie als Höhle.') },
+    { id: 'y8', who: 'olia', at: 'bank', text: X('Це той самий Дніпро, що й біля Світловодська. Тільки тут він ще не море.', 'The same Dnipro as at Svitlovodsk. Only here it isn\'t a sea yet.', 'Derselbe Dnipro wie bei Switlowodsk. Nur ist er hier noch kein Meer.') }]
+};
+/** Замовлення поза історіями: шість побічних, штаби для рам і фланці з власного цеху (docs/review/story/side.md). Одна сцена здачі на кожне, раз за гру; ep там завжди 0 */
+const side = (id, order, who, text, radio) => ({ id, who, at: 'handover', order, min: 0, ...(radio ? { radio } : {}), text });
+export const ERRANDS = [
+  side('z1', 'pumpgear45', 'taras', X('Шестерні до водяних насосів волонтери забирають одразу. Буде вода – буде й чай.', 'The volunteers are taking the pump gears right away. Where there\'s water, there\'s tea.', 'Die Zahnräder für die Pumpen nehmen die Freiwilligen gleich mit. Wo Wasser ist, ist auch Tee.')),
+  side('z2', 'sprocket45', 'olia', X('У прокатному гучно, тож за майстра скажу я: зірочки прийнято.', 'It\'s loud in the rolling mill, so I\'ll speak for the foreman: sprockets accepted.', 'Im Walzwerk ist es laut, also spreche ich für den Meister: Kettenräder angenommen.'), true),
+  side('z3', 'sprocket45', 'taras', X('Тринадцять тисяч зірочок. На небі я стільки не нарахував.', 'Thirteen thousand sprockets. I never counted that many stars in the sky.', 'Dreizehntausend Kettenräder. So viele Sterne habe ich am Himmel nie gezählt.'), true),
+  side('z4', 'chainroll40x', 'olia', X('Ролики в Дніпрі прийняли. Досі возили їх ми, тепер їхня черга возити.', 'Dnipro has accepted the rollers. We\'ve carried them this far, now it\'s their turn to carry.', 'Dnipro hat die Laufrollen angenommen. Bisher haben wir sie getragen, jetzt tragen sie.'), true),
+  side('z5', 'keybar45', 'hnat', X('Штаба під шпонки. Без шпонки вал крутиться, а колесо стоїть. Як я до кави.', 'Bar for keys. Without a key the shaft turns and the wheel stands still. Like me before coffee.', 'Stahl für Passfedern. Ohne Passfeder dreht sich die Welle, und das Rad steht. Wie ich vor dem Kaffee.')),
+  side('z6', 'sharebar65g', 'taras', X('Штаба на лемеші й долота. Не котиться й не торохтить. Люблю таке рахувати.', 'Bars for plough shares and points. They don\'t roll away or rattle. I like counting those.', 'Flachstahl für Pflugschare und Meißel. Er rollt nicht weg und klappert nicht. So zähle ich gern.')),
+  side('z7', 'hammer65g', 'taras', X('Молотки для зернодробарок. Цвяха таким не заб\'єш, ручки немає. Я перевіряв.', 'Hammers for grain mills. No good for nails, there\'s no handle. I checked.', 'Schlägel für Getreidemühlen. Für Nägel taugen sie nicht, der Stiel fehlt. Ich habe es geprüft.')),
+  side('z8', 'framebars', 'taras', X('П\'ять сотень штаб на рами. Лежать, як сірники в коробці.', 'Five hundred bars for frames. They lie there like matches in a box.', 'Fünfhundert Stäbe für Rahmen. Sie liegen da wie Streichhölzer in der Schachtel.')),
+  side('z9', 'flange40x', 'taras', X('Фланці до приводу сівалок. Рахую по маточинах, щоб не збитися.', 'Flanges for seed drill drives. I count them by the hubs so I don\'t lose track.', 'Flansche für Sämaschinenantriebe. Ich zähle nach Naben, sonst komme ich durcheinander.'))
+];
 export const REJECTED = {
+  dnipro: [
+    { id: '7.6', who: 'olia', radio: true, text: X('Цю партію в Дніпрі не взяли. Буває. Причина на аркуші, привеземо ще раз.', 'Dnipro didn\'t take this batch. It happens. The sheet says why, we\'ll bring another.', 'Dnipro hat dieses Los nicht genommen. Kommt vor. Der Grund steht auf dem Blatt, wir bringen ein neues.') },
+    { id: '7.7', who: 'olia', radio: true, text: X('Не пройшло. Метал переплавлять, а ми спробуємо ще, коли захочеш.', 'It didn\'t pass. The metal will be melted down, and we\'ll try again when you like.', 'Nicht bestanden. Das Metall wird eingeschmolzen, und wir versuchen es wieder, wann du magst.') }],
+  kyiv: [
+    { id: '7.5', who: 'olia', radio: true, text: X('Цю партію майстерня повернула. Буває. Київ на місці, привеземо ще раз.', 'The workshop sent this batch back. It happens. Kyiv isn\'t going anywhere, we\'ll try again.', 'Die Werkstatt hat dieses Los zurückgegeben. Kommt vor. Kyjiw läuft nicht weg.') }],
   poltava: [
     { id: '7.1', who: 'taras', text: X('Цю не візьму. Буває. Повторимо, коли матимеш настрій.', 'I can\'t take this one. It happens. We\'ll try again when you feel like it.', 'Das kann ich nicht annehmen. Kommt vor. Wir versuchen es wieder, wenn du Lust hast.') },
     { id: '7.2', who: 'taras', text: X('Ця не пройшла, глянь на аркуші чому. Чай будеш?', 'This one didn\'t pass, the sheet says why. Fancy some tea?', 'Die hier hat nicht bestanden, warum, steht auf dem Blatt. Magst du Tee?') }],
   kharkiv: [
-    { id: '7.3', who: 'hnat', text: X('Не вийшло. Я свою першу поковку теж у брухт відніс. І другу.', 'No luck. My first forging went to scrap too. And the second.', 'Hat nicht geklappt. Mein erstes Schmiedestück kam auch in den Schrott. Und das zweite.') }]
+    { id: '7.3', who: 'hnat', text: X('Не вийшло. Моя перша робота теж пішла в брухт. І друга.', 'No luck. My first piece of work went to scrap too. And the second.', 'Hat nicht geklappt. Meine erste Arbeit kam auch in den Schrott. Und die zweite.') }]
 };
 /** Написи олівцем на кресленні. order – після якого замовлення «є»; study – курс, якщо ще ні */
 export const DRAWING = {
@@ -248,5 +279,8 @@ export const LIVE = [
   { id: 'd23', who: 'olia', when: 'works', text: X('Попереду латають дорогу. Асфальт теж кладуть гарячим, Гнат схвалює.', 'They\'re patching the road ahead. Asphalt goes down hot too, so Hnat approves.', 'Vorn wird die Straße geflickt. Asphalt kommt auch heiß drauf, Hnat ist einverstanden.') },
   { id: 'd24', who: 'olia', when: 'bump', text: X('Попереду двоє з\'ясовують, чий бампер міцніший. Усі цілі, об\'їдь спокійно.', 'Two drivers ahead are settling whose bumper is tougher. Nobody\'s hurt, just go round.', 'Vorn klären zwei, wessen Stoßstange härter ist. Allen geht es gut, fahr ruhig vorbei.') },
   { id: 'd25', who: 'olia', when: 'wedding', text: X('Весілля їде! Посигналь їм, сьогодні можна.', 'A wedding on the road! Give them a honk, today it\'s allowed.', 'Eine Hochzeit unterwegs! Hup ruhig mal, heute darf man das.') },
-  { id: 'd26', who: 'olia', when: 'fair', text: X('Попереду ярмарок. Дивися, скільки схочеш: накладна на це не потрібна.', 'A fair ahead. Look as much as you like, no waybill needed for that.', 'Vorn ist ein Jahrmarkt. Schau, so viel du magst, dafür braucht es keinen Lieferschein.') }
+  { id: 'd26', who: 'olia', when: 'fair', text: X('Попереду ярмарок. Дивися, скільки схочеш: накладна на це не потрібна.', 'A fair ahead. Look as much as you like, no waybill needed for that.', 'Vorn ist ein Jahrmarkt. Schau, so viel du magst, dafür braucht es keinen Lieferschein.') },
+  { id: 'd27', who: 'olia', when: 'jam', text: X('Черга до світлофора. Час у черзі не рахую, тож можна видихнути.', 'A queue at the light. I don\'t count the time in it, so take a breather.', 'Schlange an der Ampel. Die Zeit hier zähle ich nicht, also ruhig durchatmen.') },
+  { id: 'd28', who: 'taras', when: 'jam', text: X('Автопілот сам постоїть і сам рушить. А ти порахуй конуси, я б порахував.', 'The autopilot will wait and set off by itself. Count the cones, that\'s what I\'d do.', 'Der Autopilot wartet und fährt von allein los. Zähl die Hütchen, ich würde es tun.') },
+  { id: 'd29', who: 'hnat', when: 'jam', text: X('Стоїмо. У печі це зветься витримкою: нічого не робиш, а діло йде.', 'Standing still. In a furnace that\'s called soaking: you do nothing, yet work gets done.', 'Wir stehen. Im Ofen heißt das Haltezeit: Man tut nichts, und es geht trotzdem voran.') }
 ];

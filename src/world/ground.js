@@ -33,11 +33,23 @@ vec3 bump(vec3 n,vec2 g){return normalize(n-(viewMatrix*vec4(g.x,0.,g.y,0.)).xyz
 vec3 grassCol(vec2 p,out float dry){float a=N(p/61.,1),b=N(p/7.3,1),c=N(p/1.9,1);dry=smoothstep(.36,.66,a*.6+b*.4);
  vec3 g=mix(vec3(.082,.118,.026),vec3(.225,.196,.072),dry);g*=.62+.76*c;return mix(g,vec3(.17,.125,.075),smoothstep(.62,.8,b*.55+N(p/23.,1)*.45)*.55);}`;
 
-export function terrainMaterial(roads) {
+/** Нахил дрібного рельєфу землі, плитка 2,3 м: те саме, що різниця шести вибірок шуму, але пораховане один раз. На землі – одна вибірка */
+export function makeRelief(renderer, noise) {
+  const p = new Pass(renderer), t = new THREE.WebGLRenderTarget(1024, 1024, { format: THREE.RGFormat, type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 8 }); t.texture.wrapS = t.texture.wrapT = THREE.RepeatWrapping;
+  const m = p.mat(`uniform sampler2D uN; float h(vec2 q){return textureLod(uN,q,0.).g+.315*textureLod(uN,q*3.,1.58).r;}
+   void main(){vec2 e=vec2(.006,0.);gl_FragColor=vec4(vec2(h(vUv+e.xy),h(vUv+e.yx))-h(vUv),0.,1.)/.006;}`, { uN: { value: noise.texture } });
+  p.run(m, t); m.dispose(); p.dispose(); return t;
+}
+
+/** relief – карта нахилів із makeRelief (low і medium): те саме на вигляд, але менше вибірок. Без неї (high) усе рахується на місці */
+export function terrainMaterial(roads, relief = null) {
+  const full = !relief;
   const lut = new THREE.DataTexture(roads.fields.table(), 64, 64); lut.magFilter = lut.minFilter = THREE.NearestFilter; lut.wrapS = lut.wrapT = THREE.RepeatWrapping; lut.needsUpdate = true;
   const m = worldMat({ roughness: 1 }, {
     vPars: 'attribute vec4 aLand; varying vec4 vLand; varying float vSl;', vBegin: 'vLand=aLand;vSl=normal.y;',
-    fPars: `varying vec4 vLand; varying float vSl; uniform sampler2D uFields; uniform vec3 uClay; float gRough,gBump,gSn;${COMMON}
+    fPars: `varying vec4 vLand; varying float vSl; uniform sampler2D uFields; uniform vec3 uClay; uniform sampler2D uRelief; float gRough,gBump,gSn;${COMMON}
+     // G – вибірка в гілці: похідні d рахуємо до гілки, картинка та сама, а поза гілкою нічого не читаємо
+     const bool FULL=${full}; float G(vec2 p,vec4 d,int k){return ${full ? 'N(p,k)' : 'textureGrad(uNoise,p,d.xy,d.zw)[k]'};} vec4 dd(vec2 p){return vec4(dFdx(p),dFdy(p));}
      const vec2 FS=vec2(${FX}.,${FY}.);
      void ground(out vec3 col){vec2 p=vWP.xz;float dist=length(vWP-cameraPosition),dry;vec3 gr=grassCol(p,dry);
       vec2 q=vec2(${CT.toFixed(6)}*p.x+${ST.toFixed(6)}*p.y,-${ST.toFixed(6)}*p.x+${CT.toFixed(6)}*p.y)/FS;float j=floor(q.y);q.x+=j*.37;vec2 id=floor(q),m=(q-id)*FS;
@@ -59,15 +71,16 @@ export function terrainMaterial(roads) {
       // узлісся, пісок біля води
       col=mix(col,mix(vec3(.05,.045,.022),vec3(.10,.085,.035),fin),smoothstep(.15,.75,vLand.b)*.8);
       float sh=vLand.a;col=mix(col,mix(vec3(.42,.34,.21),vec3(.52,.44,.29),fin),smoothstep(.45,.62,sh+(mid-.5)*.22));col*=1.-.55*smoothstep(.72,.8,sh);
-      float cl=smoothstep(uClay.z*1.25,uClay.z,distance(p,uClay.xy))*smoothstep(.90,.78,vSl+(mid-.5)*.10+(fin-.5)*.06)*smoothstep(.5,.66,N(p/83.,1)*.7+mid*.3);col=mix(col,gr*mix(vec3(.72,.95,.62),vec3(1.),dry),smoothstep(.985,.95,vSl)*(1.-cl));vec3 lo=mix(vec3(.36,.27,.155),vec3(.50,.405,.27),N(vec2(p.x+p.y,vWP.y*5.)/41.,1))*(.62+.55*N(vec2((p.x-p.y)*.9,vWP.y*.35)/5.,1)+.2*gn);col=mix(col,lo,cl*.9);
+      float cl=smoothstep(uClay.z*1.25,uClay.z,distance(p,uClay.xy))*smoothstep(.90,.78,vSl+(mid-.5)*.10+(fin-.5)*.06);vec2 c0=p/83.,c1=vec2(p.x+p.y,vWP.y*5.)/41.,c2=vec2((p.x-p.y)*.9,vWP.y*.35)/5.;vec4 d0=dd(c0),d1=dd(c1),d2=dd(c2);if(FULL||cl>.001)cl*=smoothstep(.5,.66,G(c0,d0,1)*.7+mid*.3);col=mix(col,gr*mix(vec3(.72,.95,.62),vec3(1.),dry),smoothstep(.985,.95,vSl)*(1.-cl));if(FULL||cl>.001){vec3 lo=mix(vec3(.36,.27,.155),vec3(.50,.405,.27),G(c1,d1,1))*(.62+.55*G(c2,d2,1)+.2*gn);col=mix(col,lo,cl*.9);}
       float dirt=smoothstep(3.,0.,rd-1.)*.55;col=mix(col,vec3(.2,.165,.115)*(.7+.6*gn),dirt*fin);
       // зимою: з-під снігу видно борозни, стерню й рядки озимини – поля лишаються різними
-      float bare=ty<.5?.22-.1*r7*f7:ty<1.5?.2+.16*smoothstep(.45,.7,N(vec2(m.y*.9,m.x*.05),3))*smoothstep(.5,.05,w7):ty<2.5?.3+.34*sin(m.y*6.2832/.42)*smoothstep(.3,.06,w7):ty<3.5?.2-.12*r7*f7:ty<4.5?.08:.34+.26*r7*f7;
-      gSn=1.-mix(.03+.42*smoothstep(.56,.8,fin*.6+gn*.4)*smoothstep(140.,25.,dist)+.05*dry,clamp(bare*mix(1.,.45,smoothstep(20.,160.,dist))+(big-.5)*.2+(mid-.5)*.2,0.,1.),fieldK);gSn*=1.-.3*smoothstep(.2,.8,vLand.b);
+      gSn=1.;if(FULL||uSnow>.001){float bare=ty<.5?.22-.1*r7*f7:ty<1.5?.2+.16*smoothstep(.45,.7,N(vec2(m.y*.9,m.x*.05),3))*smoothstep(.5,.05,w7):ty<2.5?.3+.34*sin(m.y*6.2832/.42)*smoothstep(.3,.06,w7):ty<3.5?.2-.12*r7*f7:ty<4.5?.08:.34+.26*r7*f7;
+      gSn=1.-mix(.03+.42*smoothstep(.56,.8,fin*.6+gn*.4)*smoothstep(140.,25.,dist)+.05*dry,clamp(bare*mix(1.,.45,smoothstep(20.,160.,dist))+(big-.5)*.2+(mid-.5)*.2,0.,1.),fieldK);gSn*=1.-.3*smoothstep(.2,.8,vLand.b);}
       gRough=1.;col*=mix(1.,.62,uWet);}`,
     fColor: 'vec3 gc;ground(gc);diffuseColor.rgb=gc;', fRough: 'roughnessFactor=mix(1.,.72,uWet);', fSnow: 'sk*=gSn;',
-    fNormal: `{float dc=length(vWP-cameraPosition),k=smoothstep(110.,8.,dc)*gBump*(1.-.45*uSnow);if(k>.01){vec2 p=vWP.xz/2.3,e=vec2(.006,0.);float h=N(p,1)+.35*N(p*2.7,0);vec2 g=vec2(N(p+e.xy,1)+.35*N((p+e.xy)*2.7,0)-h,N(p+e.yx,1)+.35*N((p+e.yx)*2.7,0)-h)/e.x;normal=bump(normal,g*.17*k);}}`
-  }, { uFields: { value: lut }, uClay: { value: new THREE.Vector3(...(c => c ? [...c.at, Math.max(c.a, c.b)] : [0, 0, 1e-3])((roads.map.hills ?? []).find(h => h.clay))) } });
+    fNormal: full ? `{float dc=length(vWP-cameraPosition),k=smoothstep(110.,8.,dc)*gBump*(1.-.45*uSnow);if(k>.01){vec2 p=vWP.xz/2.3,e=vec2(.006,0.);float h=N(p,1)+.35*N(p*2.7,0);vec2 g=vec2(N(p+e.xy,1)+.35*N((p+e.xy)*2.7,0)-h,N(p+e.yx,1)+.35*N((p+e.yx)*2.7,0)-h)/e.x;normal=bump(normal,g*.17*k);}}`
+      : 'normal=bump(normal,texture2D(uRelief,vWP.xz/2.3).rg*.17*smoothstep(110.,8.,length(vWP-cameraPosition))*gBump*(1.-.45*uSnow));'
+  }, { uFields: { value: lut }, uRelief: { value: relief?.texture ?? null }, uClay: { value: new THREE.Vector3(...(c => c ? [...c.at, Math.max(c.a, c.b)] : [0, 0, 1e-3])((roads.map.hills ?? []).find(h => h.clay))) } });
   m.userData.dispose = () => lut.dispose(); return m;
 }
 

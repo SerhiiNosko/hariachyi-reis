@@ -80,7 +80,7 @@ export function lesson(id, save, rnd = Math.random) {
   const quiz = [own(c), pool(id), [...pool('free'), ...pool('heat')]].map(pick); save.asked = asked.slice(-120); return { ...c, quiz, again: () => lesson(id, save, rnd) };
 }
 /** Курси, для яких заняття вже готове: є стенд у src/campus/rigs і схеми до слайдів */
-export const READY = ['die', 'profile'];
+export const READY = ['die', 'profile', 'roll'];
 /** Прохідний бал (рішення викладача 28.12.2026): менше – курс не зараховано, перескладання з іншими запитаннями */
 export const PASS = 60;
 export const isPassed = (save, id) => (save.courses?.[id] ?? -1) >= PASS;

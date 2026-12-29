@@ -3,7 +3,7 @@ import { createLayout } from '../src/world/layout.js';
 import { remaining } from '../src/core/trip.js';
 import { ORDERS, settle } from '../src/core/orders.js';
 import { newSave } from '../src/core/save.js'; import { siteFor, OWN_SITE } from '../src/core/growth.js';
-import { STORY, DAILY, TOWNS, REJECTED } from '../src/story/script.js';
+import { STORY, DAILY, TOWNS, REJECTED, ERRANDS } from '../src/story/script.js';
 import { SPOTS, REST, createRadio, stopLines, hookFor, episodeOf, traces, busy, drawingParts, townOf, holdTime, passes, planLeg, nearHub, HOLD, ROOM, GAP, HILL } from '../src/story/logic.js';
 const L = createLayout('east'), sites = Object.fromEntries(L.roads.sites.map(s => [s.id, s])), order = id => ORDERS.find(o => o.id === id);
 /** Проїхати перегін справжньою дорогою; v – м/с; quiet(k, x, z) – чи мовчати на частці k шляху, у точці x, z; towns – чи повертати й репліки про містечка */
@@ -71,7 +71,7 @@ test('містечко, до якого рейс не доїде, рація н�
 test('власний цех: туди йде лише повторне замовлення, тож про Гнатову кузню рація й картки мовчать', () => {
   for (const o of ORDERS) { const save = newSave(); save.grow = { have: ['hall', 'press40'], done: [] }; const first = siteFor(save, o); save.done = [...STORY]; if (!save.done.includes(o.id)) save.done.push(o.id); const again = siteFor(save, o);
     if (first === OWN_SITE) assert.equal(o.via, OWN_SITE, o.id); if (again !== OWN_SITE) continue; const ep = episodeOf(o.id, save.done), c = { ep, order: o.id, to: townOf(o.to), accepted: true, seen: [] }; assert.equal(ep, 0, o.id);
-    for (const at of ['before', 'after', 'handover']) assert.deepEqual(stopLines(at, c, save), [], `${o.id} ${at}`); for (const leg of ['toMetal', 'toForge', 'toCustomer']) assert.deepEqual(planLeg(leg, c), [], `${o.id} ${leg}`); }
+    for (const at of ['before', 'after', 'handover']) assert.deepEqual(stopLines(at, c, save).filter(l => !(ERRANDS.includes(l) && at === 'handover' && l.order === o.id)), [], `${o.id} ${at}`); for (const leg of ['toMetal', 'toForge', 'toCustomer']) assert.deepEqual(planLeg(leg, c), [], `${o.id} ${leg}`); }
   for (const l of [...DAILY, ...Object.values(REJECTED).flat()]) assert.doesNotMatch(l.text.uk, /у мене в кузні|у Гната|кузн/iu, l.id);
 });
 test('здача першим будь-якого замовлення не падає, гачка на washer45 немає', () => {

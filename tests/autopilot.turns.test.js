@@ -109,6 +109,12 @@ test('хтось обігнав і став упритул: автопілот �
   for (let i = 0; i < 60 * 25; i++) { const o = pilot({ x: 0, z, heading: 0, speed: v }, route, { limitKmh: 60, leader: { gap, v: 11 } }), to = o.brake ? -0.12 - 8 * o.brake : o.throttle * Math.min(1.6, 9.5 / v) - 0.064 - 1.1e-4 * v * v; a += (to - a) * 0.05; v = Math.max(0, v + a / 60); z -= v / 60; gap += (11 - v) / 60; most = Math.max(most, -a); if (gap < 0.6 * v) close += 1 / 60; }
   assert.ok(close < 3, `заблизько ${close.toFixed(1)} с`); assert.ok(gap > 15, `проміжок ${gap.toFixed(1)} м`); assert.ok(most < 1.3, `гальмо ${most.toFixed(2)}`);
 });
+test('зустрічний обганяє й передумав: автопілот гальмує рівно й завчасно, а хто не гальмує – перед тим різко', () => {
+  // his – як гальмує зустрічний; з рейсу khpi_kmit → poltava_agro: 14 і 19,7 м/с, 245 м, передумав за 141 м
+  const meet = his => { const pilot = createAutopilot(), route = { points: Float32Array.from({ length: 800 }, (_, i) => (i % 2 ? -5 * (i >> 1) : 0)) }; let v = 14, u = 19.7, z = 0, gap = 245, a = 0, most = 0;
+    for (let i = 0; i < 60 * 30 && gap > 0 && v + u > 0.5; i++) { if (gap < 141) u = Math.max(0, u - his / 60); const o = pilot({ x: 0, z, heading: 0, speed: v }, route, { limitKmh: 70, leader: { gap, v: -u } }), to = o.brake ? -0.12 - 8 * o.brake : o.throttle * Math.min(1.6, 9.5 / Math.max(1, v)) - 0.064 - 1.1e-4 * v * v; a += (to - a) * 0.05; v = Math.max(0, v + a / 60); z -= v / 60; gap -= (v + u) / 60; most = Math.max(most, -a); } return { gap, most }; };
+  const calm = meet(3); assert.ok(calm.gap > 2.5, `розминулися за ${calm.gap.toFixed(1)} м`); assert.ok(calm.most < 2.2, `гальмо ${calm.most.toFixed(2)}`); assert.ok(meet(0).most > 4, 'не гальмує – спокійно чекати не можна');
+});
 test('автобус рушає з узбіччя з поворотником: автопілот бачить його одразу, а не коли той уже в смузі', () => {
   const pl = { on: true, s: 300, lat: 1.9, dir: 1, v: 18, front: 3, rear: 12, hw: 1.25 }, net = { ...armNet(), junctions: [] }, bus = (mode, dir = 1) => ({ ...armCar(388, 0.7, dir), mode, lat: 4.95 * dir }), gap = c => scan(net, { ...armSim(5, [c]), lights: [] }, pl).leader?.gap ?? null;
   assert.ok(Math.abs(gap(bus('join')) - 82.8) < 0.01); assert.equal(gap(bus('halt')), null, 'стоїть на зупинці – не заважає'); assert.equal(gap(bus('join', -1)), null, 'зустрічний');

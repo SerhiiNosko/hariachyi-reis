@@ -12,9 +12,10 @@ const LOD_A = (w, h, k) => `vec2 lq=vMapUv*vec2(${w}.,${h}.);vec2 ldx=dFdx(lq),l
 
 export function createGrass({ quality, roads, terrain, land, root }) {
   const { field } = roads.fields, { shore } = roads.rivers;
-  const id = quality.id, C = 12, R = id === 'high' ? 6 : id === 'low' ? 2 : 4, PER = id === 'high' ? 640 : id === 'low' ? 136 : 400, side = 2 * R + 1, N = side * side * PER, RAD = (R + 0.4) * C, atlas = grassAtlas();
+  // few – вбудована карта на «Середній»: трава на комірку ближче, і в пучку дві картки, а не три
+  const id = quality.id, few = !!quality.light && id === 'medium', C = 12, R = id === 'high' ? 6 : id === 'low' ? 2 : few ? 3 : 4, PER = id === 'high' ? 640 : id === 'low' ? 136 : 400, side = 2 * R + 1, N = side * side * PER, RAD = (R + 0.4) * C, atlas = grassAtlas();
   // пучок: дві навхрест поставлені картки, трохи розхилені вгорі
-  const p = [], uv = [], ix = []; for (const [a, k] of quality.id === 'low' ? [[0.2, 0.16], [1.75, 0.16]] : [[0.2, 0.2], [1.3, -0.2], [2.35, 0.2]]) { const c = Math.cos(a), s = Math.sin(a), b = p.length / 3; for (const [x, y] of [[-0.5, 0], [0.5, 0], [0.5, 1], [-0.5, 1]]) { p.push(c * x - s * (y * k + k * 0.5), y, s * x + c * (y * k + k * 0.5)); uv.push(x + 0.5, y); } ix.push(b, b + 1, b + 2, b, b + 2, b + 3); }
+  const p = [], uv = [], ix = []; for (const [a, k] of id === 'low' || few ? [[0.2, 0.16], [1.75, 0.16]] : [[0.2, 0.2], [1.3, -0.2], [2.35, 0.2]]) { const c = Math.cos(a), s = Math.sin(a), b = p.length / 3; for (const [x, y] of [[-0.5, 0], [0.5, 0], [0.5, 1], [-0.5, 1]]) { p.push(c * x - s * (y * k + k * 0.5), y, s * x + c * (y * k + k * 0.5)); uv.push(x + 0.5, y); } ix.push(b, b + 1, b + 2, b, b + 2, b + 3); }
   const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix);
   const aP = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4).setUsage(THREE.DynamicDrawUsage), aQ = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute('aP', aP); g.setAttribute('aQ', aQ); g.instanceCount = N; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
   const mat = worldMat({ map: atlas, alphaTest: 0.38, side: THREE.DoubleSide, roughness: 1 }, {
@@ -25,10 +26,11 @@ export function createGrass({ quality, roads, terrain, land, root }) {
       vMapUv=(vMapUv*vec2(.99,.985)+vec2(.005,.004)+vec2(mod(aQ.w,2.),1.-floor(aQ.w*.5+.01)))*.5;
       #endif`,
     fPars: `varying float vH,vTy; varying vec2 vG; ${DITHER}${COMMON}`,
-    fColor: `${LOD_A(2048, 1024, '.34')}{float dry;vec3 gc=grassCol(vG,dry),t=diffuseColor.rgb;float lum=dot(t,vec3(.3,.59,.11)),sat=max(t.r,max(t.g,t.b))-min(t.r,min(t.g,t.b));vec3 m=gc*clamp(lum/(vTy<.5?.11:vTy<1.5?.27:.13),.35,1.9);{float pt=texture2D(uNoise,vG/43.+.37).g*.7+texture2D(uNoise,vG/11.3).g*.3;m=mix(m,dot(m,vec3(.34))*vec3(1.16,1.06,.6),.34)*mix(.76,1.16,smoothstep(.32,.66,pt));}float flower=step(1.5,vTy)*step(vTy,2.5)*smoothstep(.2,.34,max(sat,lum));diffuseColor.rgb=mix(m,t,max(flower*.8,vTy>2.5?.4:.16))*mix(.5,1.08,smoothstep(0.,.8,vH))*mix(1.,.72,uWet);}`,
+    fColor: `${LOD_A(2048, 1024, '.34')}${id === 'high' ? '' : 'if(diffuseColor.a<.38)discard;'}{float dry;vec3 gc=grassCol(vG,dry),t=diffuseColor.rgb;float lum=dot(t,vec3(.3,.59,.11)),sat=max(t.r,max(t.g,t.b))-min(t.r,min(t.g,t.b));vec3 m=gc*clamp(lum/(vTy<.5?.11:vTy<1.5?.27:.13),.35,1.9);{float pt=texture2D(uNoise,vG/43.+.37).g*.7+texture2D(uNoise,vG/11.3).g*.3;m=mix(m,dot(m,vec3(.34))*vec3(1.16,1.06,.6),.34)*mix(.76,1.16,smoothstep(.32,.66,pt));}float flower=step(1.5,vTy)*step(vTy,2.5)*smoothstep(.2,.34,max(sat,lum));diffuseColor.rgb=mix(m,t,max(flower*.8,vTy>2.5?.4:.16))*mix(.5,1.08,smoothstep(0.,.8,vH))*mix(1.,.72,uWet);}`,
     fSpec: MATTE, fNormal: 'normal=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz);',
     fOut: `{vec3 vd=normalize(vWP-cameraPosition);float bl=pow(max(dot(vd,uSunDir),0.),3.);outgoingLight+=diffuseColor.rgb*uSunCol*bl*1.1*vH*cloudShade(vWP);}`
   });
+  if (few) mat.defines.SHADE_FEW = '';      // render/shade.js: 4 вибірки тіні замість 16
   const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.receiveShadow = quality.shadows; mesh.renderOrder = 1; root.add(skipOther(mesh));
 
   // ── комірки ──
@@ -77,10 +79,11 @@ export function createCrops({ quality, crops, root }) {
       vMapUv=vec2(vMapUv.x*cw+cs+aQ.z*7.,vMapUv.y*.496+.002+(aQ.y>.5?0.:.5));
       #endif`,
     fPars: `varying float vH,vD,vN; varying vec2 vG; ${DITHER}${HOLE}`,
-    fColor: `if(cropCut(vWP.xz))discard;${LOD_A(1024, 1024, '.28')}{float b=texture2D(uNoise,vG/17.).g;diffuseColor.rgb*=mix(.46,1.05,smoothstep(0.,.75,vH))*mix(.78,1.1,b)*mix(1.,.75,uWet);}`,
+    fColor: `if(cropCut(vWP.xz))discard;${LOD_A(1024, 1024, '.28')}${quality.id === 'high' ? '' : 'if(diffuseColor.a<.4)discard;'}{float b=texture2D(uNoise,vG/17.).g;diffuseColor.rgb*=mix(.46,1.05,smoothstep(0.,.75,vH))*mix(.78,1.1,b)*mix(1.,.75,uWet);}`,
     fSpec: MATTE, fNormal: '{vec3 f=normalize(cameraPosition-vWP);normal=normalize((viewMatrix*vec4(f.x*.45,.9,f.z*.45,0.)).xyz);}',
     fOut: `{vec3 vd=normalize(vWP-cameraPosition);float bl=pow(max(dot(vd,uSunDir),0.),3.);outgoingLight+=diffuseColor.rgb*uSunCol*(bl*1.3+.1)*vH*cloudShade(vWP);}`
   }, cut);
+  if (quality.light && quality.id === 'medium') mat.defines.SHADE_FEW = '';
   for (let i = 0; i < n; i++) { const k = Math.floor(d[i * 7] / CELL) + ',' + Math.floor(d[i * 7 + 2] / CELL); (cells.get(k) ?? cells.set(k, []).get(k)).push(i); }
   for (const list of cells.values()) {
     const g = new THREE.InstancedBufferGeometry(); g.index = g0.index; for (const k of ['position', 'normal', 'uv']) g.setAttribute(k, g0.attributes[k]); g.instanceCount = list.length; const a = new Float32Array(list.length * 4), b = new Float32Array(list.length * 3), box = new THREE.Box3(), v = new THREE.Vector3();

@@ -39,6 +39,38 @@ export const HARBOUR = [
     from: 'dnipro_metal', via: 'kremenchuk_mecha', to: 'svitlovodsk_boats', after: ['armgear40x'], ship: 13.75, mild: true,
     spec: { part: 'gear', count: gears } }
 ];
+/**
+ * Побічні замовлення: відкриваються після другої історії, на дошці щонайбільше SIDE_MAX (onBoard). Кожне просить іншої відповіді, ніж схоже з історії: інша марка, твердість чи обтиснення.
+ * Числа й джерела – docs/research/orders_numbers.md. Плата – пропозиція, як у FLANGE.
+ */
+const forged = ['heat', 'hammer', 'quench', 'temper', 'inspect'], side = { side: true, after: ['boatgear40x'], from: 'dnipro_metal' };
+export const SIDE = [
+  { ...side, id: 'pumpgear45', tag: 'zsu', title: X('Для ЗСУ: шестерні водяних насосів', 'For the Armed Forces: water pump gears', 'Für die Streitkräfte: Zahnräder für Wasserpumpen'),
+    why: X('Форма знайома, а сталь інша: 45 замість 40Х. Партію в Полтаві заберуть волонтери.', 'The shape is familiar, the steel is not: C45 instead of 41Cr4. Volunteers collect the batch in Poltava.', 'Die Form ist bekannt, der Stahl nicht: C45 statt 41Cr4. Freiwillige holen das Los in Poltawa ab.'),
+    material: 'st45', part: 'gear', ops: ['heat', 'die', 'quench', 'temper', 'inspect'], count: gears, unitKg: DIE_PARTS.gear.massKg, pay: 98000, via: 'kharkiv_forge', to: 'poltava_agro',
+    spec: { finish: 'die', part: 'gear', section: 30, hrc: [21, 28] } },
+  { ...side, id: 'sprocket45', title: X('Зірочки ланцюгового конвеєра', 'Conveyor chain sprockets', 'Kettenräder für Förderer'),
+    why: X('Сталь 45, як у шайб, але твердіша: ланцюг стирає зуби. У серії гартують лише зуби, а ми – усю заготовку.', 'C45 as in the washers, but harder: the chain wears the teeth. In series production only the teeth are hardened, here the whole blank is.', 'C45 wie bei den Scheiben, aber härter: Die Kette verschleißt die Zähne. In der Serie härtet man nur die Zähne, hier das ganze Rohteil.'),
+    material: 'st45', part: 'washer', ops: forged, count: 13000, unitKg: 0.81, pay: 64000, via: 'kharkiv_forge', to: 'dnipro_rolling',
+    spec: { finish: 'hammer', stock: { d: 45, h: 65 }, h: 25, tol: 1, section: 25, hrc: [38, 45] } },
+  { ...side, id: 'sharebar65g', title: X('Штаба на лемеші й долота', 'Flat bars for plough shares and points', 'Flachstahl für Pflugschare und Meißel'),
+    why: X('Сталь 65Г опирається валкам дужче, ніж Ст3. Обтиснення за прохід доведеться підібрати наново.', 'Steel 65G resists the rolls more than S235. The reduction per pass has to be chosen anew.', 'Stahl 65G setzt den Walzen mehr Widerstand entgegen als S235. Die Stichabnahme muss neu gewählt werden.'),
+    material: 's65g', part: 'flat', ops: ['roll'], count: 500, unitKg: 18.8, pay: 102000, via: 'dnipro_rolling', to: 'poltava_agro',
+    spec: { h0: 40, b0: 186, L0: 1070, h1: 12, b1: 200, L1: 1000, count: 500 } },
+  { ...side, id: 'hammer65g', title: X('Молотки зернодробарок', 'Grain mill hammers', 'Schlägel für Getreidemühlen'),
+    why: X('Та сама 65Г, що в наконечників, але зерно швидко стирає м\'який метал. Твердість потрібна більша.', 'The same 65G as in the cultivator points, but grain quickly wears soft metal. More hardness is needed.', 'Derselbe 65G wie bei den Grubberspitzen, aber Getreide verschleißt weiches Metall schnell. Gefragt ist mehr Härte.'),
+    material: 's65g', part: 'point', ops: forged, count: 30000, unitKg: 0.3, pay: 92000, via: 'kharkiv_forge', to: 'poltava_agro',
+    spec: { finish: 'hammer', stock: { d: 40, h: 30 }, h: 10, tol: 1, section: 10, hrc: [52, 59] } },
+  { ...side, id: 'chainroll40x', title: X('Ролики конвеєрного ланцюга', 'Conveyor chain rollers', 'Laufrollen für Förderketten'),
+    why: X('Ролик котиться й стирається, тож 40Х має бути твердою. Не кожна температура відпуску тут безпечна.', 'A roller rolls and wears, so the 41Cr4 must be hard. Not every tempering temperature is safe here.', 'Eine Rolle läuft und verschleißt, also muss der 41Cr4 hart sein. Nicht jede Anlasstemperatur ist hier sicher.'),
+    material: 'st40x', part: 'washer', ops: forged, count: 18000, unitKg: 0.5, pay: 84000, via: 'kharkiv_forge', to: 'dnipro_rolling',
+    spec: { finish: 'hammer', stock: { d: 45, h: 40 }, h: 16, tol: 1, section: 16, hrc: [47, 54] } },
+  { ...side, id: 'keybar45', title: X('Штаба під шпонки', 'Bar stock for machine keys', 'Vormaterial für Passfedern'),
+    why: X('Штаба 16 мм зі сталі 45. Потім її калібрують холодним волочінням і ріжуть на шпонки 25×14.', '16 mm flat bar of C45. It is then cold-drawn to size and cut into 25×14 keys.', '16 mm Flachstahl aus C45. Danach wird er kalt auf Maß gezogen und zu Passfedern 25×14 geschnitten.'),
+    material: 'st45', part: 'flat', ops: ['roll'], count: 300, unitKg: 30.1, pay: 88000, via: 'dnipro_rolling', to: 'kharkiv_forge',
+    spec: { h0: 40, b0: 190, L0: 1660, h1: 16, b1: 200, L1: 1200, count: 300 } }
+];
+export const SIDE_MAX = 3;
 /** Замовлення ще чекає: замало виконаних (needs) або не зроблено попереднє (after) */
 export const waits = (o, done) => (o.needs ?? 0) > done.length || !!o.after?.some(id => !done.includes(id));
 export const ORDERS = [
@@ -46,12 +78,12 @@ export const ORDERS = [
     why: X('Перше замовлення, для комбайнів: осадка на молоті й поліпшення сталі 45.', 'First job, for combines: hammer upsetting and quench-and-temper of C45.', 'Erster Auftrag, für Mähdrescher: Stauchen am Hammer und Vergüten von C45.'),
     material: 'st45', part: 'washer', ops: ['heat', 'hammer', 'quench', 'temper', 'inspect'], count: 13000, unitKg: 0.62, pay: 38000,
     from: 'dnipro_metal', via: 'kharkiv_forge', to: 'poltava_agro',
-    spec: { finish: 'hammer', stock: { d: 40, h: 63 }, h: 20, tol: 1, section: 20, hrc: [30, 37] } },
+    spec: { finish: 'hammer', stock: { d: 40, h: 63 }, h: 20, tol: 1, section: 20, hrc: [22, 28] } },
   { id: 'winch40x', tag: 'zsu', title: X('Для ЗСУ: заготовки шайб лебідок', 'For the Armed Forces: winch washer blanks', 'Für die Streitkräfte: Rohlinge für Windenscheiben'),
     why: X('Лебідками витягують застряглі машини. Сталь 40Х; у Полтаві партію заберуть волонтери.', 'Winches pull out stuck vehicles. 41Cr4 steel; volunteers collect the batch in Poltava.', 'Mit Winden zieht man festgefahrene Fahrzeuge heraus. Stahl 41Cr4; Freiwillige holen das Los in Poltawa ab.'),
     material: 'st40x', part: 'washer', ops: ['heat', 'hammer', 'quench', 'temper', 'inspect'], count: 12300, unitKg: 0.9, pay: 62000,
     from: 'dnipro_metal', via: 'kharkiv_forge', to: 'poltava_agro', needs: 1,
-    spec: { finish: 'hammer', stock: { d: 45, h: 72 }, h: 27, tol: 1, section: 27, hrc: [32, 39] } },
+    spec: { finish: 'hammer', stock: { d: 45, h: 72 }, h: 27, tol: 1, section: 27, hrc: [28, 34] } },
   { id: 'gear40x', title: X('Заготовки шестерень редуктора', 'Gearbox gear blanks', 'Zahnradrohlinge für Getriebe'),
     why: X('Об\'ємне штампування з облоєм і гартування легованої сталі.', 'Closed-die forging with flash and hardening of an alloy steel.', 'Gesenkschmieden mit Grat und Härten eines legierten Stahls.'),
     material: 'st40x', part: 'gear', ops: ['heat', 'die', 'quench', 'temper', 'inspect'], count: Math.round(12000 / DIE_PARTS.gear.massKg / 100) * 100, unitKg: DIE_PARTS.gear.massKg, pay: 96000,
@@ -69,8 +101,13 @@ export const ORDERS = [
     spec: { finish: 'hammer', stock: { d: 32, h: 65 }, h: 15, tol: 1, section: 15, hrc: [38, 45] } },
   ...(TAUGHT.includes('roll') ? [FRAMEBARS] : []),
   ...(READY.includes('press40') ? [FLANGE] : []),
-  ...(kremenchuk.trial ? [] : HARBOUR)
+  ...(kremenchuk.trial ? [] : [...HARBOUR, ...SIDE.filter(o => !o.ops.includes('roll') || TAUGHT.includes('roll'))])
 ];
+/** Що показує дошка в меню: історія – уся, побічних – не більше SIDE_MAX, спершу ще не зроблені, далі ті, що робили найдавніше. Закритих побічних не показуємо */
+export function onBoard(save, orders = ORDERS) {
+  const last = id => (save.results ?? []).findLastIndex(r => r.id === id), open = orders.filter(o => o.side && !waits(o, save.done)).sort((a, b) => save.done.includes(a.id) - save.done.includes(b.id) || last(a.id) - last(b.id)).slice(0, SIDE_MAX);
+  const fresh = open.filter(o => !save.done.includes(o.id)); return [...fresh, ...orders.filter(o => !fresh.includes(o) && (!o.side || open.includes(o)))];   // нові – угорі, щоб не гортати повз зроблені
+}
 export const jobOf = o => ({ id: o.id, title: o.title, material: o.material, part: o.part, ops: o.ops, spec: o.spec });
 
 /** Частка оплати за якість: без стрибків, кожен відсоток до 100 важить */

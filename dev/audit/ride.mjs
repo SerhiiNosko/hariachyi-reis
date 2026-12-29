@@ -2,7 +2,7 @@
 // Змінні середовища: MAP=kremenchuk – інша карта, SNOW=1 – сніг на дорозі.
 import { createRoads, SPUR } from '../../src/world/roads.js'; import { createTerrain, hills } from '../../src/world/terrain.js'; import { createColliders } from '../../src/world/colliders.js';
 import { createSim, placeSim, stepSim, tractorBox, trailerBox, STEP } from '../../src/truck/physics.js'; import { obbHit } from '../../src/truck/collide.js';
-import { createTrafficSim, createReferee } from '../../src/traffic/sim.js'; import { parkedCars } from '../../src/traffic/parked.js'; import { readPlayer } from '../../src/traffic/player.js'; import { createBoxes } from '../../src/traffic/boxes.js';
+import { SLOW_ONES, createTrafficSim, createReferee } from '../../src/traffic/sim.js'; import { parkedCars } from '../../src/traffic/parked.js'; import { readPlayer } from '../../src/traffic/player.js'; import { createBoxes } from '../../src/traffic/boxes.js';
 import { createAutopilot, scan, giveWay } from '../../src/core/autopilot.js'; import { routeFrom } from '../../src/core/trip.js'; import { createLayout } from '../../src/world/layout.js';
 const made = process.env.MAP ? createLayout(process.env.MAP) : null; export const SNOW = +(process.env.SNOW ?? 0);
 export const roads = made?.roads ?? createRoads(hills), terrain = made?.terrain ?? createTerrain(roads), net = roads.network, parked = parkedCars(net, { share: 0.45 });
@@ -12,7 +12,7 @@ const boxOf = (c, o = {}) => { o.x = c.x; o.z = c.z; o.heading = c.heading; o.hw
 /** each(стан) – щокроку руху машин; pilot(inp, стан) може підмінити керування */
 export function drive(from, to, seed = 1, { count = 28, cargoKg = 15000, each = null, limit = 1500, patience = 240 } = {}) {
   const env = { heightAt: terrain.heightAt, surfaceAt: roads.surfaceKind, wetness: 0, colliders: [], nColliders: 0, ...(SNOW ? { snow: SNOW, trackAt: () => 1 } : {}) }, s = createSim(); s.cargoKg = cargoKg; const sp = site(from).spawn; placeSim(s, sp.x, sp.z, sp.heading, env);
-  const rest = parked.map(c => ({ ...c })), tr = createTrafficSim(net, { count, seed, tractors: 1, parked: 2, rest, ground: terrain.heightAt, solids: posts.near }), near = createBoxes(tr, rest), judge = createReferee(net, tr), pilot = createAutopilot(), route = routeFrom(roads, sp, to), b = {}, tb = {}, A = {}, B = {}, H = {}, pl = { on: false }, fines = [], found = { hits: new Map(), pairs: new Map(), rest: new Map() };
+  const rest = parked.map(c => ({ ...c })), tr = createTrafficSim(net, { count, seed, tractors: 1, slow: Object.keys(SLOW_ONES), patrol: true, parked: 2, rest, ground: terrain.heightAt, solids: posts.near }), near = createBoxes(tr, rest), judge = createReferee(net, tr), pilot = createAutopilot(), route = routeFrom(roads, sp, to), b = {}, tb = {}, A = {}, B = {}, H = {}, pl = { on: false }, fines = [], found = { hits: new Map(), pairs: new Map(), rest: new Map() };
   tr.snow = SNOW > 0; let t = 0, focus = net.project(site(from).o.x, site(from).o.z).s, judged = 0, inp = null, still = 0;
   const note = (k, id, d, x) => { const m = found[k], o = m.get(id); if (!o || d > o.d) m.set(id, { ...x, d: +d.toFixed(3), t: +t.toFixed(1), n: (o?.n ?? 0) + 1 }); else o.n++; };
   const who = c => `${c.kind}#${c.id} ${c.mode} v${c.v.toFixed(1)} lat${c.lat.toFixed(2)} dir${c.dir}`;

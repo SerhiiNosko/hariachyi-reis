@@ -1,6 +1,6 @@
 // Кінокамера не ховається за деревами, будинками й огорожею. Дорога – пряма на північ (−Z), перешкоди – справжня сітка гри.
 import test from 'node:test'; import assert from 'node:assert/strict'; import * as THREE from 'three';
-import { createCameras } from '../src/truck/cameras.js'; import { createColliders } from '../src/world/colliders.js';
+import { createCameras, CAMERA_MODES } from '../src/truck/cameras.js'; import { createColliders } from '../src/world/colliders.js';
 
 function film(plant, { seconds = 60, v = 16, ground = () => 0 } = {}) {
   const col = createColliders(); plant(col); const near = [];
@@ -47,3 +47,40 @@ test('кут огляду росте зі швидкістю: ззаду 50 → 
   assert.ok(Math.abs(follow(() => 0).at(-1).fov - 50) < 0.1); assert.ok(Math.abs(follow(() => 25).at(-1).fov - 62) < 0.2); assert.equal(Math.round(follow(() => 25, { mode: 'cabin' }).at(-1).fov - follow(() => 0, { mode: 'cabin' }).at(-1).fov), 3);
   const a = follow(t => 2 * t, { seconds: 6 }).at(-1), b = follow(t => 2 * t, { seconds: 6, dt: 1 / 144 }).at(-1); assert.ok(Math.abs(a.fov - b.fov) < 0.15 && Math.abs(a.gap - b.gap) < 0.05);
 });
+
+// ── бампер і спереду ──
+/** Стоїмо: тягач у (0, 0) носом на північ, причіп повернутий на k. at(x, y, z) – точка екрана (−1…1) для точки в системі тягача від задньої осі */
+function stand(mode, { k = 0, plant = () => {}, ground = () => 0, seconds = 4, aspect = 16 / 9, cams = null, col = createColliders(), heading = 0 } = {}) {
+  plant(col); const world = { heightAt: ground, collidersNear: col.near }, chassis = new THREE.Object3D(), cam = new THREE.PerspectiveCamera(50, aspect, 0.08, 2000); chassis.rotation.y = heading; chassis.updateMatrixWorld();
+  cams ??= createCameras({ truck: { cab: chassis, chassis }, world }); cams.set(mode); const C = 2.075, pose = { psi: heading, psiT: heading + k, delta: 0, leanT: 0 }, st = { x: -Math.sin(heading) * C, y: 0, z: -Math.cos(heading) * C, speed: 0, gear: 1 };
+  const step = (s = seconds) => { for (let t = 0; t < s; t += 1 / 30) cams.update(cam, 1 / 30, pose, st); cam.updateMatrixWorld(); return cam.position.clone(); };
+  const at = (x, y, z) => { const p = new THREE.Vector3(x, y, z).applyMatrix4(chassis.matrixWorld), q = p.clone().applyMatrix4(cam.matrixWorldInverse.copy(cam.matrixWorld).invert()); p.project(cam); return { x: p.x, y: p.y, ahead: q.z < 0 }; };
+  return { cam, cams, col, step, at, spot: step() };
+}
+const inFrame = q => q.ahead && Math.abs(q.x) < 1 && Math.abs(q.y) < 1;
+
+test('кнопка «Камера»: ззаду, кабіна, перед кабіною, бампер, спереду, кіно – і знову ззаду; удар кадру не ламає', () => {
+  assert.deepEqual(CAMERA_MODES, ['chase', 'cabin', 'hood', 'bumper', 'front', 'cine']); const { cams, cam } = stand('chase'), seen = [];
+  for (let i = 0; i < 7; i++) { seen.push(cams.mode); cams.kick(0, -1, 1); if (cams.mode !== 'cine') { stand(cams.mode, { cams }); } cams.next(); } assert.deepEqual(seen, [...CAMERA_MODES, 'chase']);
+  for (const m of ['bumper', 'front']) { const w = stand(m); const was = w.spot; w.cams.kick(0, -1, 1); const now = w.step(0.1); assert.ok(now.toArray().every(Number.isFinite)); const d = now.distanceTo(was); assert.ok(d > 0.01 && d < 0.2, `${m}: поштовх ${d}`); }
+});
+test('бампер: ріг бампера в кадрі скраю, не більше чверті ширини, колеса позаду камери, дорога попереду', () => {
+  for (const heading of [0, 1, -2.5]) { const w = stand('bumper', { heading }), nose = w.at(-1.25, 0.6, -5.1), side = w.at(-1.25, 0.6, -4.85), wheel = w.at(-1.25, 0.5, -3.7 - 0.5); assert.ok(nose.ahead && nose.x > 0.5 && nose.x < 0.95, `ріг ${nose.x}`); assert.ok(side.x > nose.x); assert.ok(!inFrame(wheel), 'колеса не видно'); const road = w.at(0, 0, -40); assert.ok(inFrame(road) && Math.abs(road.x) < 0.4); assert.ok(w.spot.y > 0.6 && w.spot.y < 1.2); }
+});
+test('спереду: кабіна й хвіст причепа в кадрі, хоч як складено автопоїзд', () => {
+  for (const heading of [0, 2]) for (const deg of [-70, -45, -20, 0, 20, 45, 70]) {
+    const k = deg / 57.3, w = stand('front', { k, heading }); for (const x of [-1.3, 1.3]) for (const y of [0.3, 3.6]) assert.ok(inFrame(w.at(x, y, -4.8)), `${deg}°: кабіна ${x} ${y}`);
+    for (const e of [-1.27, 1.27]) assert.ok(inFrame(w.at(e * Math.cos(k) + 12 * Math.sin(k), 1.5, -0.6 - e * Math.sin(k) + 12 * Math.cos(k))), `${deg}°: хвіст ${e}`);
+  }
+});
+const inside = (b, p, pad) => { const c = Math.cos(b.heading), s = Math.sin(b.heading), dx = p.x - b.x, dz = p.z - b.z; return Math.abs(dx * c - dz * s) < b.hw + pad && Math.abs(dx * s + dz * c) < b.hl + pad; };
+test('бампер і спереду: у стіну, стовп і машину камера не заходить, тягач однаково видно', () => {
+  const walls = { 'стіна попереду': [0, -8.5, 6, 1.5, 0, 'building'], 'стіна ліворуч': [-4.2, -5, 2.4, 12, 0, 'building'], 'стовп': [-1.9, -8.2, 0.2, 0.2, 0, 'barrier'], 'машина ліворуч': [-2.7, -6.5, 0.9, 2.2, 0, 'car'], 'фура ліворуч': [-3.0, -9, 1.25, 6, 0, 'car'] };
+  for (const [name, b] of Object.entries(walls)) for (const mode of ['bumper', 'front']) { const w = stand(mode, { plant: c => c.add(...b) }), box = { x: b[0], z: b[1], hw: b[2], hl: b[3], heading: 0 }; assert.ok(!inside(box, w.spot, 0.05) || w.spot.y > 3, `${name}, ${mode}: ${w.spot.toArray().map(v => v.toFixed(2))}`); assert.ok(!(Math.abs(w.spot.x) < 1.25 && w.spot.z > -5.1), `${name}, ${mode}: у кабіні`); }
+});
+test('спереду: ліворуч закрито – переходить праворуч одним кадром, звільнилося – вертається за кілька секунд', () => {
+  const w = stand('front'); assert.ok(w.spot.x < -1.5); const m = { x: -2.7, z: -6.5, hw: 0.9, hl: 2.2, heading: 0, kind: 'car', r: 2.4, active: true }; w.col.movers.push(m); const p = w.step(2); assert.ok(p.x > 1.5, `праворуч: ${p.x}`); m.active = false; assert.ok(w.step(2).x > 1.5); assert.ok(w.step(2).x < -1.5);
+  // зустрічна у своїй смузі камери не зачіпає: тягач на 1,9 м праворуч від осі, вона на 1,9 м ліворуч
+  const f = stand('front'), was = f.spot; f.col.movers.push({ x: -3.8, z: -9, hw: 1.25, hl: 6, heading: 0, kind: 'car', r: 7, active: true }); assert.ok(f.step(1).distanceTo(was) < 0.01);
+});
+test('бампер і спереду: під землю не заходить', () => { const w = stand('front', { ground: (x, z) => z < -7 ? 1.4 : 0 }); assert.ok(w.spot.y > 1.85, `${w.spot.y}`); });

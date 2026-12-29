@@ -13,7 +13,8 @@ test('прохід за проходом виходить те саме, що й
   let n = 0, low = Infinity; for (const T of temps()) for (const s of ['dh', 'eps', 'taper']) for (let k = 2; k <= 9; k++) {
     const m = model(T, k, s), r = rollAll(job, T, m.hs), at = `${T} °C, ${k} × ${s}`; assert.equal(r.fail?.key ?? null, m.fail?.key ?? null, at); assert.equal(r.fail?.pass ?? null, m.fail?.pass ?? null, at);
     m.passes.forEach((p, i) => { const q = r.passes[i]; low = Math.min(low, p.T); near(q.T, p.T, 0.5, at); near(q.F / 1e6, p.F / 1e6, 0.002, at); near(q.P / 1e3, p.P / 1e3, 0.5, at); near(q.b, p.b, 0.01, at); }); n++;
-    if (!m.fail) { const a = rollResult(job, T, m.hs); assert.equal(a.quality, m.quality, at); assert.deepEqual(a.defects.map(d => d.key).sort(), m.defects.map(d => d.key).sort(), at); near(a.Tend, m.Tend, 0.5, at); }
+    if (!m.fail) { const a = rollResult(job, T, m.hs), ours = m.defects.filter(d => !(d.key === 'rlScale' && T <= TERMS.scaleFree)), off = m.defects.filter(d => !ours.includes(d)).reduce((q, d) => q + d.penalty, 0), more = Math.min(TERMS.extraMax, Math.max(0, k - TERMS.enough) * TERMS.extra);   // дві навмисні різниці з моделлю: окалина до scaleFree і зайві проходи
+      if (!m.scrap) assert.ok(Math.abs(a.quality - Math.max(0, m.quality + off - more)) <= 1, `${at}: ${a.quality}, модель ${m.quality}`); assert.deepEqual(a.defects.map(d => d.key).filter(d => d !== 'extra').sort(), ours.map(d => d.key).sort(), at); assert.equal(a.defects.some(d => d.key === 'extra'), k > TERMS.enough, at); near(a.Tend, m.Tend, 0.5, at); }
   } assert.ok(n > 400); assert.ok(low >= 800, `найхолодніший прохід ${low} °C`);
 });
 test('у цеху метал не холоне нижче 800 °C навіть за найповільнішого розкладу, який ще має сенс', () => {

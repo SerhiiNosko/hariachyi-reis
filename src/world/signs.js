@@ -51,7 +51,7 @@ const ICONS = {
 };
 
 export function createSignAtlas() {
-  const W = 2048, H = 3584, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d'), map = new Map(), shelves = []; let y = 4;
+  const W = 2048, H = 3840, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d'), map = new Map(), shelves = []; let y = 4;
   const cell = (key, w0, h0, fn) => { if (map.has(key)) return map.get(key); const k = w0 === 560 ? 0.59 : key.startsWith('bb') ? 0.6 : w0 > 250 ? 0.7 : 0.8, w = Math.round(w0 * k), h = Math.round(h0 * k); // 0,59: вказівників стає рівно шість у ряд. Найтісніша полиця, де вистачає місця; якщо немає – нова
     let q = null; for (const t of shelves) if (t.h >= h && t.h <= h * 1.9 + 6 && t.x + w + 8 <= W && (!q || t.h < q.h)) q = t; if (!q) { if (y + h > H) throw new Error('Атлас знаків переповнено'); shelves.push(q = { x: 4, y, h }); y += h + 8; } const x = q.x, y0 = q.y; c.save(); c.translate(x, y0); c.beginPath(); c.rect(-1, -1, w + 2, h + 2); c.clip(); c.scale(w / w0, h / h0); fn(w0, h0); c.restore(); const r = { u0: x / W, u1: (x + w) / W, v0: 1 - (y0 + h) / H, v1: 1 - y0 / H, a: w / h }; q.x += w + 8; map.set(key, r); return r; };
   const text = (s, px, py, size, col, max, al = 'center', wt = 700) => { c.fillStyle = col; c.textAlign = al; c.textBaseline = 'middle'; c.font = `${wt} ${size}px ${F}`; const w = c.measureText(s).width; if (max && w > max) c.font = `${wt} ${size * max / w}px ${F}`; c.fillText(s, px, py); };
@@ -64,6 +64,14 @@ export function createSignAtlas() {
   /** Три стрілки по колу проти годинникової */
   const whirl = (x0, y0, r, w, col) => { c.strokeStyle = col; c.lineWidth = w; c.lineCap = 'butt'; for (let i = 0; i < 3; i++) { const a = i / 3 * 2 * Math.PI + 0.35, e = a - 1.35; c.beginPath(); c.arc(x0, y0, r, a, e, true); c.stroke(); const px = x0 + Math.cos(e) * r, py = y0 + Math.sin(e) * r, tx = Math.sin(e), ty = -Math.cos(e), nx = Math.cos(e), ny = Math.sin(e), k = w * 1.25; poly([[px + nx * k, py + ny * k], [px - nx * k, py - ny * k], [px + tx * k * 1.7, py + ty * k * 1.7]], col); } };
   const board = (key, w, h, bg, fg, draw) => cell(key, w, h, () => { round(w, h, 14, fg); round(w, h, 11, bg, 5); draw(w, h); });
+  /** Мазок «кошачкою»: крапля завдовжки l під кутом a від вертикалі */
+  const stroke = (x, y0, a, l, w, col) => { c.save(); c.translate(x, y0); c.rotate(a); c.fillStyle = col; c.beginPath(); c.moveTo(0, 0); c.bezierCurveTo(w, -l * 0.35, w * 0.8, -l * 0.85, 0, -l); c.bezierCurveTo(-w * 0.35, -l * 0.7, -w * 0.5, -l * 0.3, 0, 0); c.fill(); c.restore(); };
+  const LEAF = ['#2f6b34', '#4f9440', '#8bb33a'], bloom = (x, y0, r, warm) => { const P = warm ? ['#c8241f', '#ef6a2a', '#f7c33c'] : ['#1f4f9e', '#3f86cf', '#f2d24a']; for (const [n, q, w, k] of [[14, 1, 0.24, 0], [11, 0.72, 0.2, 1], [8, 0.44, 0.15, 2]]) for (let i = 0; i < n; i++) stroke(x, y0, i / n * 2 * Math.PI + k * 0.2, r * q, r * w, P[k]); c.fillStyle = '#5a2414'; c.beginPath(); c.arc(x, y0, r * 0.13, 0, 7); c.fill(); };
+  const berries = (x, y0, k) => { for (const [a, d] of [[0, 0], [15, 6], [-15, 6], [7, -13], [-8, -13], [0, 17]]) { c.fillStyle = '#c8241f'; c.beginPath(); c.arc(x + a * k, y0 + d * k, 8 * k, 0, 7); c.fill(); c.fillStyle = '#ffd9c8'; c.beginPath(); c.arc(x + (a - 2) * k, y0 + (d - 2) * k, 2.2 * k, 0, 7); c.fill(); } };
+  /** «Цибулька»: бутон із вкладених дуг і гребінця мазків; e – 1 униз, −1 угору */
+  const bud = (x, y0, e, warm) => { c.save(); c.translate(x, y0); if (e > 0) c.rotate(Math.PI); (warm ? ['#c8241f', '#ef6a2a', '#f7c33c'] : ['#d9471f', '#f3a02c', '#fbe08a']).forEach((q, i) => { c.fillStyle = q; c.beginPath(); c.arc(0, 0, 30 - i * 9, 0, Math.PI); c.fill(); }); for (let i = -2; i <= 2; i++) stroke(i * 9, 2, i * 0.22, 30, 7, i % 2 ? '#f3a02c' : '#c8241f'); c.restore(); };
+  /** Фарба на стіні, а не світловідбивна плівка: прозорість 0,8 вимикає нічне світіння знака (див. fEmit) */
+  const matte = (w, h) => { c.save(); c.globalCompositeOperation = 'destination-out'; c.fillStyle = 'rgba(0,0,0,.2)'; c.fillRect(0, 0, w, h); c.restore(); };
   const face = {
     limit: n => circle({ key: 'l' + n, draw: () => text(String(n), S / 2, S / 2 + 6, 104, '#111', 118) }),
     /** 3.18 «Рух транспортних засобів, висота яких перевищує … м, заборонено» */
@@ -110,6 +118,12 @@ export function createSignAtlas() {
     river: n => board('rv' + n.uk, 300, 116, BLUE, '#fff', (w, h) => { text('р. ' + n.uk, w / 2, h * 0.41, 54, '#fff', w - 34); text(n.en, w / 2, h * 0.78, 26, '#fff', w - 40, 'center', 400); }),
     km: n => board('km' + n, 88, 72, BLUE, '#fff', (w, h) => text(String(n), w / 2, h / 2 + 3, 48, '#fff', 68)),
     label: (str, bg, fg) => cell('L' + str, Math.max(200, 56 + str.length * 50), 104, (w, h) => { round(w, h, 8, bg); text(str, w / 2, h / 2 + 4, 74, fg, w - 28); }),
+    /** Петриківський розпис, загальний стиль: хвиляста гілка з «цибульками», листям і калиною; малюнок стикується сам із собою. k – барви */
+    mural: k => cell('bbm' + k, 900, 255, (w, h) => { c.fillStyle = '#fbf8ef'; c.fillRect(0, 0, w, h); c.fillStyle = '#c8322b'; c.fillRect(0, 6, w, 7); c.fillRect(0, h - 13, w, 7); const y = x => h / 2 + Math.sin(x / w * 2 * Math.PI) * 34; c.strokeStyle = LEAF[0]; c.lineWidth = 6; c.beginPath(); for (let x = -10; x <= w + 10; x += 10) c.lineTo(x, y(x)); c.stroke();
+      for (let i = -1; i < 19; i++) { const x = i * w / 18, e = i % 2 ? 1 : -1; for (let j = 0; j < 5; j++) stroke(x + j * 7, y(x) + e * (4 + j * 9), e * (0.5 + j * 0.16), 40 - j * 5, 11, LEAF[(i + j + 2) % 3]); } for (const [u, r, a] of [[0.25, 62, 0], [0.75, 62, 1]]) bloom(w * u, h - y(w * u) + (a ? 18 : -18), r, a === k); for (const x of [0, w / 2, w]) berries(x, h / 2, 1); for (const [u, e] of [[0.42, 1], [0.58, -1], [0.08, -1], [0.92, 1]]) bud(w * u, h / 2 + e * 62, e, k); matte(900, 255); }),
+    /** Букет півколом і квіти на темних дверях – для білої хати */
+    bouquet: () => cell('bbq', 640, 306, (w, h) => { for (let i = 0; i < 13; i++) { const a = Math.PI * (i + 0.5) / 13; for (let j = 0; j < 4; j++) stroke(w / 2 - Math.cos(a) * (120 + j * 40), h - 6 - Math.sin(a) * (110 + j * 34), -Math.cos(a) * 1.1 + (j % 2 ? 0.5 : -0.5), 62, 14, LEAF[(i + j) % 3]); } bloom(w / 2, h - 96, 84, true); bloom(w / 2 - 170, h - 66, 56, false); bloom(w / 2 + 170, h - 66, 56, false); berries(w / 2 - 96, h - 190, 1.1); berries(w / 2 + 96, h - 190, 1.1); matte(640, 306); }),
+    flowerDoor: () => cell('bbd', 183, 333, (w, h) => { c.scale(w / 300, h / 550); w = 300; h = 550; c.fillStyle = '#2a1d1c'; c.fillRect(0, 0, w, h); c.strokeStyle = LEAF[0]; c.lineWidth = 6; c.beginPath(); c.moveTo(w / 2, h - 20); c.bezierCurveTo(w * 0.2, h * 0.7, w * 0.8, h * 0.4, w / 2, 40); c.stroke(); for (let i = 0; i < 9; i++) for (const e of [-1, 1]) stroke(w / 2 + e * 26, 60 + i * 54, e * 1.1, 66, 15, LEAF[i % 3]); bloom(w / 2, h * 0.2, 60, true); bloom(w / 2 - 34, h * 0.5, 66, false); bloom(w / 2 + 30, h * 0.8, 62, true); matte(300, 550); }),
     /** Щити вздовж траси: вигадані написи, без справжніх марок, телефонів і адрес */
     billboard: i => { const [big, small, bg, fg, ac, icon] = BOARDS[i % BOARDS.length]; return cell('bb' + big, 640, 320, (w, h) => {
       c.font = `600 36px ${F}`; const words = small.split(' '), two = c.measureText(small).width > w - 60, cut = words.findIndex((q, k) => words.slice(0, k + 1).join(' ').length >= small.length / 2 - 2) + 1, rows = two ? [words.slice(0, cut).join(' '), words.slice(cut).join(' ')] : [small], S = two ? 100 : 74;
@@ -123,7 +137,7 @@ export function createSignAtlas() {
   return {
     face, used: () => y / H, material() {
       const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter;
-      const m = worldMat({ map: t, alphaTest: 0.5, roughness: 0.42, side: THREE.FrontSide }, { fEmit: '{float d=length(vWP-cameraPosition);totalEmissiveRadiance+=diffuseColor.rgb*uNight*(.05+.42*smoothstep(130.,18.,d));}' }); m.userData.dispose = () => t.dispose(); return m;   // світлоповертальна плівка: уночі світиться, коли близько
+      const m = worldMat({ map: t, alphaTest: 0.5, roughness: 0.42, side: THREE.FrontSide }, { fEmit: '{float d=length(vWP-cameraPosition);totalEmissiveRadiance+=diffuseColor.rgb*smoothstep(.84,.96,diffuseColor.a)*uNight*(.05+.42*smoothstep(130.,18.,d));}' }); m.userData.dispose = () => t.dispose(); return m;   // світлоповертальна плівка: уночі світиться, коли близько
     }
   };
 }

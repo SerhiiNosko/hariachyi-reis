@@ -92,6 +92,8 @@ export function heatWindow(p, spec) {
   const mat = MATERIALS[p.material], f = mat.forge, cold = T => (spec.die ? coldForDie : coldForHammer)(p, spec, T), step = 5, a0 = Math.ceil(f.Tmin / step), b0 = Math.floor(f.Tmax / step);
   let a = a0 - 1, b = b0; while (b - a > 1) { const m = (a + b) >> 1; if (cold(m * step)) a = m; else b = m; }
   let hi = b0; while (hi >= b && 1 - (1 - (p.loss0 ?? 0)) * (1 - burnOff(p, hi * step)) > SCALE_MAX) hi--;
+  // прес замкне штамп і за холоднішого металу, але лише з товстим облоєм: радимо нагрів, з якого поковка виходить без зауважень
+  if (spec.die && hi >= b) { let l = b - 1, r = hi + 1; while (r - l > 1) { const m = (l + r) >> 1; if (dieCloses(p.material, spec.part, m * step, true)) r = m; else l = m; } if (r <= hi) b = r; }
   return hi >= b ? { lo: b * step, hi: hi * step, clean: true } : { lo: b * step, hi: b0 * step, clean: false };
 }
 
@@ -147,10 +149,10 @@ export function forgeAdvice(p, spec, charge = 1) {
 }
 
 const STRONG = Object.keys(DIE_PRESSES).reduce((a, b) => (DIE_PRESSES[b].F > DIE_PRESSES[a].F ? b : a));
-/** Чи вийде придатна поковка з металу, вийнятого за T: перебираємо все, що гравець може вибрати біля найсильнішого преса. Дорогу від печі рахує сама simulateDieForging */
-export function dieCloses(material, part, T) {
+/** Чи вийде придатна (neat – без жодного зауваження) поковка з металу, вийнятого за T: перебираємо все, що гравець може вибрати біля найсильнішого преса. Дорогу від печі рахує сама simulateDieForging */
+export function dieCloses(material, part, T, neat = false) {
   const m = DIE_PARTS[part]?.massKg; if (!m) return true;
-  for (let k = 1.5; k > 0.99; k -= 0.05) for (let flashT = 4; flashT > 0.75; flashT -= 0.4) if (!simulateDieForging({ material, part, T0: T, stockMassKg: m * k, flashT, press: STRONG }).scrap) return true;
+  for (let k = 1.5; k > 0.99; k -= 0.05) for (let flashT = 4; flashT > 0.75; flashT -= 0.4) { const r = simulateDieForging({ material, part, T0: T, stockMassKg: m * k, flashT, press: STRONG }); if (!r.scrap && (!neat || r.quality >= 100)) return true; }
   return false;
 }
 

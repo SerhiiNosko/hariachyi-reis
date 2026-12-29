@@ -39,7 +39,9 @@ export default {
   exits: [{ id: 'to_kremenchuk', at: 'x_poltava:ahead', to: 'kremenchuk', near: 'poltava_agro', label: N('Виїзд на Кременчук', 'Road to Kremenchuk', 'Straße nach Krementschuk'), go: N('Їхати до Кременчука', 'Drive to Kremenchuk', 'Nach Krementschuk fahren') }],
   // містечка, крізь які йде траса: порядок і сусідство справжні, відстані стиснуто. marks – прикмети, за якими містечко впізнають (towns.js), джерела – docs/review/world_towns.md
   villages: [
-    { near: [1496.9, 442.1], half: 230, name: N('Самар', 'Samar', 'Samar') },
+    { near: [1496.9, 442.1], half: 230, name: N('Самар', 'Samar', 'Samar'), marks: [
+      { kind: 'shops', near: [1401, 455], lat: 20, list: [{ look: 'pink', w: 17, sign: 'ТКАНИНИ' }, { look: 'mint', w: 13, sign: 'АПТЕКА' }, { look: 'lilac', w: 18 }] },
+      { kind: 'bell', at: [1553, 512], face: [1552, 440] }] },
     { near: [2808.4, 0.3], half: 235, name: N('Берестин', 'Berestyn', 'Berestyn'), marks: [
       { kind: 'tower', at: [2877.2, 31.5], face: [2830, 8] }, { kind: 'uprava', near: [2841.2, -58.2], lat: 32.5 },
       { kind: 'shops', near: [2663, 1.9], lat: 20, list: [{ look: 'bank', w: 19, sign: 'КВІТИ' }, { look: 'ochre', w: 15, sign: 'ПЕКАРНЯ' }, { look: 'dark', w: 17, sign: 'КНИГАРНЯ' }] }] },
@@ -47,9 +49,11 @@ export default {
       { kind: 'bazar', near: [-1040, -2060.1], lat: -21, gap: 5, signs: ['ХЛІБ', null, 'ПОСУД', null, 'НАСІННЯ'] },
       { kind: 'stalls', near: [-1040, -2042], lat: 14.6, list: [['pots', '#b5452f', 'ГЛЕЧИКИ'], ['plums', '#3f7d58', 'СЛИВИ'], ['toys', '#c08a2c', 'СВИЩИКИ'], ['plums', '#3a6d9c', null]] },
       { kind: 'orchard', near: [-1040.1, -2098], lat: 17, len: 112, step: 8, rows: 3 }] },
-    { near: [-2033.4, -2439.8], half: 235, name: N('Чутове', 'Chutove', 'Tschutowe') },
-    { near: [-2945.2, 229.3], half: 250, name: N('Царичанка', 'Tsarychanka', 'Zarytschanka') },
-    { near: [-1768.5, 663.6], half: 250, name: N('Петриківка', 'Petrykivka', 'Petrykiwka') }
+    { near: [-2033.4, -2439.8], half: 235, name: N('Чутове', 'Chutove', 'Tschutowe'), marks: [{ kind: 'paddock', near: [-1926, -2497], lat: 34, w: 64, d: 30, stable: 6 }] },
+    { near: [-2945.2, 229.3], half: 250, name: N('Царичанка', 'Tsarychanka', 'Zarytschanka'), marks: [
+      { kind: 'station', near: [-2861, 221], lat: -27 }, { kind: 'church', at: [-2992, 184], face: [-2945, 224] }] },
+    { near: [-1768.5, 663.6], half: 250, name: N('Петриківка', 'Petrykivka', 'Petrykiwka'), marks: [
+      { kind: 'mural', near: [-1950, 611], lat: 12.8, n: 20 }, { kind: 'khata', near: [-1811, 661], lat: -22 }] }
   ],
   // другорядні дороги: arms – боки (1 – праворуч, −1 – ліворуч), light – перехрестя зі світлофором, walk – перехід
   sides: [

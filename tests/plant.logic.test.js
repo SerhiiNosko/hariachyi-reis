@@ -89,7 +89,7 @@ const treat = (id, o) => { const j = jobOf(ORDERS.find(q => q.id === id)); retur
 const kind = (r, steps = []) => dropOutcome([...steps, { op: 'temper', res: r }], r).kind;
 
 test('drop test: right regime holds, for every order', () => {
-  assert.equal(kind(treat('washer45', { Taust: 840, medium: 'water', Ttemper: 480 })), 'hold');
+  assert.equal(kind(treat('washer45', { Taust: 840, medium: 'water', Ttemper: 585 })), 'hold');
   assert.equal(kind(treat('gear40x', { Taust: 860, soakMin: 35, medium: 'oil', Ttemper: 560 })), 'hold');
   assert.equal(kind(treat('share65g', { Taust: 820, medium: 'oil', Ttemper: 420 })), 'hold');
 });
@@ -191,13 +191,13 @@ test('the tester never contradicts the tempering result: a reading outside the d
   }
   assert.ok(out > 100 && edge > 20);
 });
-test('winch40x: oil from 860 °C, 35 min, tempered at 500 °C for 1.5 h is at the lower limit and goes back to hardening', () => {
-  const j = TREATED.find(q => q.id === 'winch40x'), res = anneal(j, 'oil', 860, 35, 500, 1.5); assert.deepEqual(res.defects.map(d => [d.key, d.fix, d.penalty]), [['edgeLow', 'reharden', EDGE.penalty]]); assert.equal(res.quality, 100 - EDGE.penalty);
-  const v = inspectVerdict('rework', { scrap: false, meanHrc: 31.83, hrc: j.spec.hrc, h: 27, spec: j.spec }); assert.equal(v.right, 'rework'); assert.equal(v.defects.length, 0);
+test('winch40x: oil from 860 °C, 35 min, tempered at 565 °C for 1.5 h is at the lower limit and goes back to hardening', () => {
+  const j = TREATED.find(q => q.id === 'winch40x'), res = anneal(j, 'oil', 860, 35, 565, 1.5); assert.deepEqual(res.defects.map(d => [d.key, d.fix, d.penalty]), [['edgeLow', 'reharden', EDGE.penalty]]); assert.equal(res.quality, 100 - EDGE.penalty);
+  const v = inspectVerdict('rework', { scrap: false, meanHrc: 27.83, hrc: j.spec.hrc, h: 27, spec: j.spec }); assert.equal(v.right, 'rework'); assert.equal(v.defects.length, 0);
   assert.equal(redoOp([{ op: 'temper', ...res.defects[0] }]), 'quench');
 });
 test('every treated order keeps a wide tempering window with 100 points', () => {
-  for (const j of TREATED) { const n = Math.max(...['water', 'oil'].map(m => { let k = 0; for (let T = 150; T <= 700; T += 10) if (anneal(j, m, 850, Math.max(30, j.spec.section), T, 1.5).quality === 100) k++; return k; })); assert.ok(n >= 6, `${j.id}: ${n * 10} °C`); }
+  for (const j of TREATED) { const n = Math.max(...['water', 'oil'].map(m => { let k = 0; for (let T = 150; T <= 700; T += 10) if (anneal(j, m, 850, Math.max(20, j.spec.section), T, 1.5).quality === 100) k++; return k; })); assert.ok(n >= 6, `${j.id}: ${n * 10} °C`); }
 });
 test('height is judged by the number the caliper shows', () => {
   const s = { h: 27, tol: 1, stock: { d: 50, h: 80 } }, p = { ...newPiece('st40x', s.stock), h: 28.04, d: 80 }; assert.ok(!hammerVerdict(p, s).defects.some(d => d.key === 'tooTall')); assert.ok(hammerVerdict({ ...p, h: 28.06 }, s).defects.some(d => d.key === 'tooTall'));
@@ -267,4 +267,12 @@ test('час нагріву tune.time: піч показує час моделі
 test('назви у вікнах підсумку без двокрапки: її ставить саме вікно', () => {
   for (const l of ['uk', 'en', 'de']) assert.ok(!/[:{]/.test(UI.spoiled[l]), UI.spoiled[l]);
   const dir = new URL('../src/plant/', import.meta.url); for (const f of readdirSync(dir, { recursive: true })) if (f.endsWith('.js')) assert.ok(!/fill\([^()]*: '' \}\)/.test(readFileSync(new URL(f, dir), 'utf8')), `${f}: порожня підстановка лишає двокрапку`);
+});
+
+test('порада для штампування називає нагрів, з якого поковка виходить без зауважень, а не лише придатною', () => {
+  for (const [material, part] of [['st45', 'gear'], ['st40x', 'gear'], ['st40x', 'flange']]) {
+    const w = heatWindow({ ...newPiece(material, { d: 60, h: 110 }), T: 1100, Tpeak: 1100 }, { die: true, part });
+    assert.ok(w.clean && w.lo < w.hi, `${material} ${part}: ${w.lo}–${w.hi}`);
+    assert.ok(dieCloses(material, part, w.lo, true) && !dieCloses(material, part, w.lo - 5, true));
+  }
 });
