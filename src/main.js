@@ -28,7 +28,7 @@ import { notebook } from './core/notebook.js';
 import { MAP, moveTrip } from './core/mapver.js';
 import { PARTS, offer, buy } from './core/garage.js';
 import { defectText } from './plant/ui.js';
-import { createAutopilot, createPullOver, scan, giveWay, turnSignal } from './core/autopilot.js'; import { createTurnBack } from './core/turnback.js';
+import { createAutopilot, createPullOver, scan, scanOff, turnSignal } from './core/autopilot.js'; import { createTurnBack } from './core/turnback.js';
 import { createHandsFree, joinPose, bendAhead, backOnRoad, cleanStep, ownShare, billed } from './core/handsfree.js';
 import { loadSave, writeSave } from './core/save.js';
 import { t, L, setLang, getLang } from './core/i18n.js';
@@ -367,7 +367,7 @@ export function frame(dt) {
   if (mode === 'drive' && !$('#map').hidden) { const inp = input.poll(); if (inp.pressed.has('menu') || inp.pressed.has('map')) bigmap(false); return view.render(scene, camera, dt); }   // карта відкрита – гра стоїть
   const driving = mode === 'drive'; let inp = input.poll(); const talk = driving && (story.open || nightT > 0); if (nightT > 0 && (nightT -= dt) <= 0) $('#night').hidden = true; if (talk) { if (inp.pressed.has('action') || inp.pressed.has('menu')) story.skip(); inp = { ...IDLE, pressed: new Set() }; }
   if (driving && !talk) { if (hands.step(inp)) { back.stop(traffic.sim); say('autoOff', 2.5); autoLook(); } if (inp.pressed.has('auto')) toggleAuto(); if (inp.pressed.has('fix')) fix(); if (inp.pressed.has('turn')) turnBack(); }
-  if (led() && driving && (route || back.on) && !talk) { const s = truck.state, p = traffic.player, b = truck.box(), pressed = inp.pressed; const on = p.on && !p.cross, see = on ? scan(world.network, traffic.sim, p, back.route ?? route) : back.on ? { stop: null, limitKmh: 50 } : { stop: giveWay(world.network, traffic.sim, world.network.project(b.x, b.z), s.heading, {}, b), limitKmh: world.nearestRoad(b.x, b.z)?.limitKmh ?? 20 };
+  if (led() && driving && (route || back.on) && !talk) { const s = truck.state, p = traffic.player, b = truck.box(), pressed = inp.pressed; const on = p.on && !p.cross, see = on ? scan(world.network, traffic.sim, p, back.route ?? route) : back.on ? { stop: null, limitKmh: 50 } : scanOff(world.network, traffic.sim, b, s.heading, world.nearestRoad);
     see.snow = world.snow ?? 0; if (back.on) { inp = { ...turning(b, s, see), pressed }; way?.reset(p); } else {
     const chore = !!evLive, aside = pullOver(dt, on && chore, s.speed, !see.stop && see.limitKmh > 60 && !traffic.sim.sideBusy(p.s, p.dir)); way(dt, see, p, aside, s.speed, chore); if (aside.stop !== null) see.stop = Math.min(see.stop ?? Infinity, aside.stop); if (chore && Math.abs(s.speed) < 0.3 && !$('#act').hidden && !evWant) act();
     inp = pilot({ x: b.x, z: b.z, heading: s.heading, speed: s.speed }, route, see); if (way.on) inp = way.drive(inp, s.speed); inp.pressed = pressed; if (demo && inp.done && !$('#act').hidden) act(); } }

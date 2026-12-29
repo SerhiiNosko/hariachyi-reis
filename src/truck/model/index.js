@@ -43,7 +43,7 @@ export function buildTruck({ scene, quality, world }) {
       cabin.update(p, sim, st, dt, ctx); mats.all.glass.opacity = hi || ctx.camera === 'cabin' ? 0.34 : 0.93;   // на low і medium салон ззовні не малюється – скло темне
       cover.update(dt, ctx.wetness); cargo.show(cover.amount < 1); cargo.update(sim.v, ctx.loosePh);   // під натягнутим тентом вантажу не видно – не малюємо
       if ((envT -= dt) <= 0) { envT = 0.5; mats.environment(scene, ctx.night); }
-      mats.U.wet.value = ctx.wetness; mats.U.snow.value = ctx.snow ?? 0;
+      mats.U.wet.value = ctx.wetness; mats.U.snow.value = ctx.snow ?? 0; { const g = mats.U.grime, to = ctx.wetness > 0.25 || ctx.snow > 0.3 ? 1 : 0; g.value += (to - g.value) * (1 - Math.exp(-dt / (to ? 90 : 900))); }   // забруднюється за хвилину-дві дощу чи снігу, сохне й обсипається чверть години
       const on = st.lights ? 1 : 0, blink = ctx.blink; tail += ((on ? 1.6 : 0.05) - tail) * Math.min(1, dt * 14); brake += ((sim.braking ? 6 : 0.04) - brake) * Math.min(1, dt * 26);
       lamp[LAMP.drl] = on ? 3.5 : 1.8; lamp[LAMP.head] = on ? 9 : 0.15; lamp[LAMP.tail] = tail; lamp[LAMP.brake] = brake; lamp[LAMP.left] = blink & 1 ? 5 : 0.05; lamp[LAMP.right] = blink & 2 ? 5 : 0.05; lamp[LAMP.reverse] = sim.dir < 0 ? 4 : 0.05; lamp[LAMP.marker] = on ? 2.4 : 0.15;
       const g = ctx.night ? tail * 0.006 + brake * 0.011 : 0; glow.visible = g > 0.003; glow.material.color.setRGB(g, g * 0.07, g * 0.03);

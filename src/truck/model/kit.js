@@ -94,45 +94,88 @@ float tkN(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(tkH(
 const snowLay = low => `float tkSk=0.;if(uSnow>.001&&tkOn>.01){vec3 sn=inverseTransformDirection(normal,viewMatrix);float s1=tkN(vec2(tkQs.x*2.3,tkQs.z*.8)+tkQs.y),s0=${low ? 's1' : 'tkN(mat2(.8,-.6,.6,.8)*tkQs.xz*11.+tkQs.y*7.)*.55+tkN(mat2(.6,.8,-.8,.6)*tkQs.xz*29.+tkQs.y*11.)*.45'};
  tkSk=smoothstep(.42,.76,sn.y+(s0-.5)*.3+(s1-.5)*.2)*smoothstep(.74,.48,(1.-s1)*.72+(1.-s0)*.28+(1.-tkOn)*.35)*uSnow;
  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.76,.80,.86)*(.88+.16*s1+.06*s0),tkSk);roughnessFactor=mix(roughnessFactor,.9,tkSk);metalnessFactor*=1.-tkSk;}`;
-/** Сніг на дошках, тенті й вантажі: ці матеріали бруду не мають */
-export function snowy(mat, U, key, low) {
+/** Старіння дерева, прокату й ременів: q – точка в системі частини, n – нормаль. Лише множники в шейдері: ні текстур, ні викликів. Гуму й дріт (темна фарба вершин) не чіпаємо */
+export const AGE = {
+  // тріщини вздовж волокна, сірі вивітрені смуги, темні затоптані плями
+  wood: low => `float tkO=smoothstep(.10,.22,vColor.r);vec2 tkw=vMapUv;float tkg=tkN(vec2(tkw.x*.9+7.,tkw.y*13.));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.3,.5,.2)))*vec3(1.03,1.,.94),tkO*(.25+.45*tkg));${low ? '' : `
+    float tkc=smoothstep(.06,.0,abs(tkN(vec2(tkw.x*2.3,tkw.y*47.))-.5))*smoothstep(.46,.70,tkg)*clamp(1.4-fwidth(tkw.y)*45.,0.,1.);diffuseColor.rgb*=1.-tkO*(.68*tkc+.30*smoothstep(.55,.85,tkN(q.xz*1.7+3.)));`}`,
+  // гарячекатаний прокат: синювато-сіра окалина, місцями облущена до рудого; торці різані, світліші. uMill – 1 для прокату, 0 для оброблених деталей; 2 і більше – плоский прокат: окалина плямами, а не смугами вздовж, інакше сляб схожий на дошку
+  mill: low => `if(uMill>.01){bool tkf=uMill>1.5;float tkm0=tkf?uMill-1.:uMill,tka=tkN(tkf?vec2(q.z*7.+q.y*31.,q.x*8.):vec2(q.z*1.9,q.x*19.+q.y*27.)),tkb=${low ? 'tka' : 'tkN(tkf?vec2(q.z*37.+q.x*13.,q.x*41.-q.z*11.+q.y*97.):vec2(q.z*9.+q.x*3.,q.x*83.+q.y*97.))'},tkc=tkN(tkf?vec2(q.z*2.6+q.x*1.1,q.x*2.9-q.z*.7+q.y*41.):vec2(q.z*.55,q.x*6.+q.y*5.)),tkr=(tkf?.42*smoothstep(.52,1.,tkc*.6+tkb*.4):smoothstep(.50,.86,tkc*.55+tkb*.45))*(.55+.45*tka),tke=smoothstep(.9,.99,abs(vTkM.z));
+    vec3 tkm=mix(vec3(.128,.132,.146)*(tkf?.72+.30*tka:.70+.65*tka)*(.85+.3*tkb),vec3(.205,.118,.070)*(.75+.5*tka),tkr*.78);tkm=mix(tkm,mix(vec3(.27,.27,.28),vec3(.22,.135,.085),tkb*.8),tke);diffuseColor.rgb=mix(diffuseColor.rgb,tkm*(.7+1.*dot(diffuseColor.rgb,vec3(1.))),tkm0);tkRust=tkm0*mix(tkr*.9,.3,tke);}`,
+  // рулони: лише плями на кромках і зовнішньому витку
+  coil: low => (low ? '' : 'float tka=tkN(vec2(q.z*3.1+q.y*5.3,q.x*2.7)),tkb=tkN(vec2(q.z*21.+q.y*17.,q.x*29.));tkRust=.55*smoothstep(.58,.84,tka*.62+tkb*.38);diffuseColor.rgb=mix(diffuseColor.rgb*(.86+.2*tka),vec3(.27,.145,.07),tkRust);'),
+  strap: low => (low ? '' : 'diffuseColor.rgb*=.66+.42*tkN(q.xz*vec2(7.,31.)+q.y*9.);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.20,.17,.135),.38*smoothstep(.5,.85,tkN(q.xz*3.+q.y*5.)));')
+};
+/** Сніг на дошках, тенті й вантажі; age – як матеріал зносився (AGE) */
+export function snowy(mat, U, key, low, age = null) {
   mat.onBeforeCompile = s => {
-    s.uniforms.uSnow = U.snow;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTkQ;').replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\nvTkQ=(instanceMatrix*vec4(position,1.)).xyz;\n#else\nvTkQ=position;\n#endif');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vTkQ;uniform float uSnow;${NOISE}`).replace('#include <emissivemap_fragment>', `vec3 tkQs=vTkQ;float tkOn=1.;${snowLay(low)}\n#include <emissivemap_fragment>`);
+    s.uniforms.uSnow = U.snow; s.uniforms.uMill = U.mill;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTkQ,vTkM;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTkM=normal;\n#ifdef USE_INSTANCING\nvTkQ=(instanceMatrix*vec4(position,1.)).xyz;\n#else\nvTkQ=position;\n#endif');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vTkQ,vTkM;uniform float uSnow,uMill;${NOISE}`).replace('#include <color_fragment>', `#include <color_fragment>\nfloat tkRust=0.;{vec3 q=vTkQ;${age ? age(low) : ''}}`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.92,tkRust);').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor*=1.-.9*tkRust;').replace('#include <emissivemap_fragment>', `vec3 tkQs=vTkQ;float tkOn=1.;${snowLay(low)}\n#include <emissivemap_fragment>`);
   };
   mat.customProgramCacheKey = () => `tkSnow${key}${low}`; return mat;
 }
 
 /** Дорожній бруд за логікою: плівка знизу, бризки за колесами, пилова завіса на задній стінці й задньому борту, патьоки; біля ручки чисто.
- *  zone 0 – тягач, 1 – причіп (у нього своя система координат). top – висота, де плівка зникає; wet – у дощ темнішає. scratch – подряпини на бортах. */
-function dirty(mat, U, top, amount, scratch = false, low = false, prime = 'vec3(.40,.375,.34)', bare = '1.') {
+ *  zone 0 – тягач, 1 – причіп (у нього своя система координат). top – висота, де плівка зникає; wet – у дощ темнішає. scratch – подряпини на бортах. wear – знос саме цього матеріалу (WEAR). uGrime – 0…1, бруд після дощу й снігу, сходить поволі. */
+const WEAR = {
+  // бризки цятками за колесами
+  paint: 'if(tkS>.01)tkL+=tkS*.5*smoothstep(.70,.84,tkN(vec2(tkU*41.,tkY*41.)));',
+  // рама: іржа по зварних швах полиць і рідкими плямами; на причепі – ще й стерті до сталі грані обв'язки й стояків
+  dark: `if(tkS>.01)tkL+=tkS*.5*smoothstep(.70,.84,tkN(vec2(tkU*41.,tkY*41.)));float tkX=abs(tkP.x);vec2 tkq=mix(vec2(.826,1.074),vec2(.785,1.16),tkT);
+      float tkf=mix(smoothstep(.54,.47,tkX)*step(-4.7,tkP.z)*step(tkY,1.11),smoothstep(.70,.62,tkX)*step(tkY,1.19),tkT),tkw=tkT*step(1.10,tkX)*step(1.0,tkY);
+      if(tkf+tkw>.01){float tkn=tkN(vec2(tkP.z*5.,tkY*13.)),tkm=tkN(vec2(tkP.z*33.+tkP.x*9.,tkY*27.));tkG=tkf*clamp((exp(-pow((tkY-tkq.x)/.022,2.))+exp(-pow((tkY-tkq.y)/.022,2.)))*smoothstep(.30,.70,tkn)+.8*smoothstep(.66,.80,tkn*.6+tkm*.4),0.,1.)*(.55+.45*tkm);
+      vec3 tka=abs(vTkN);tkK=tkw*smoothstep(.06,.24,1.-max(tka.x,max(tka.y,tka.z)))*smoothstep(.38,.66,tkn*.5+tkm*.5);}`,
+  // борти: бруд у пазах між дошками, патьоки з рудим від замків; бак: потік солярки під кришкою, смуги від дощу
+  metal: `if(tkS>.01)tkL+=tkS*.5*smoothstep(.70,.84,tkN(vec2(tkU*41.,tkY*41.)));float tkb=tkT*step(1.285,tkY)*step(-1.45,tkP.z);if(tkb>0.){float tkj=abs(fract((tkY-1.292)/.14+.5)-.5),tks=smoothstep(.60,.88,tkN(vec2(tkU*12.,tkY*.8+3.)));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.225,.20,.17),tkb*clamp(.50*smoothstep(.11,.0,tkj)*(.4+tkA)+.42*tks*smoothstep(1.86,1.36,tkY)+.22*smoothstep(.45,.8,tkA),0.,.75));}
+      float tkk=(1.-tkT)*step(tkP.x,-.55)*step(-2.67,tkP.z)*step(tkP.z,-1.17)*step(tkY,1.04);if(tkk>0.){float tkz=tkP.z+2.05+.02*sin(tkY*11.);tkO=tkk*clamp(1.25*exp(-tkz*tkz/.007)*smoothstep(.34,.86,tkY)*(.6+.6*tkR)+.30*smoothstep(.62,.86,tkN(vec2(tkP.z*21.,tkY*.8))),0.,1.);
+      diffuseColor.rgb=mix(diffuseColor.rgb*(1.-.22*tkk*tkA),vec3(.075,.066,.052),tkO*.72);}`
+};
+function dirty(mat, U, top, amount, scratch = false, low = false, prime = 'vec3(.40,.375,.34)', bare = '1.', wear = 'paint') {
   mat.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { uWet: U.wet, uSnow: U.snow });
+    Object.assign(s.uniforms, { uWet: U.wet, uSnow: U.snow, uGrime: U.grime });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float zone;attribute vec2 hurt;varying vec4 vTk;varying vec3 vTkN;varying float vTkH;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTk=vec4(position,zone);vTkN=normal;vTkH=hurt.x;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec4 vTk;varying vec3 vTkN;varying float vTkH;uniform float uWet,uSnow;${NOISE}
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec4 vTk;varying vec3 vTkN;varying float vTkH;uniform float uWet,uSnow,uGrime;${NOISE}
 float tkSpray(float d){return smoothstep(.2,.62,d)*smoothstep(1.7,.75,d);}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
       vec3 tkP=vTk.xyz;float tkY=tkP.y,tkU=tkP.x+tkP.z,tkT=step(.5,vTk.w),tkF=1.-smoothstep(.15,${top.toFixed(2)},tkY);
       float tkS=mix(max(tkSpray(tkP.z+3.7),tkSpray(tkP.z)),max(tkSpray(tkP.z-6.39),max(tkSpray(tkP.z-7.7),tkSpray(tkP.z-9.01))),tkT)*smoothstep(1.55,.6,tkY);
       float tkB=smoothstep(.55,.95,vTkN.z)*mix(smoothstep(-3.1,-2.6,tkP.z)*smoothstep(3.3,1.1,tkY)*.55,smoothstep(11.4,11.9,tkP.z)*(.30+.55*smoothstep(1.95,1.05,tkY)),tkT);
       float tkA=tkN(vec2(tkU*1.7,tkY*1.4)),tkR=tkN(vec2(tkU*15.,tkY*1.1+tkA*2.)),tkM=${low ? '.5' : 'tkN(vec2(tkU*7.,tkY*6.))'};
-      float tkL=clamp(tkF*tkF*1.2+tkS*1.15+tkB*1.7,0.,1.),tkD=tkL*(.35+.75*tkA)*(.55+.60*tkR+.35*tkM);
+      float tkL=tkF*tkF*1.2+tkS*1.15+tkB*1.7,tkG=0.,tkK=0.,tkO=0.;${low ? '' : WEAR[wear]}
+      tkL=clamp(tkL*(1.+.45*uGrime)+.10*uGrime*smoothstep(2.6,1.2,tkY),0.,1.);float tkD=tkL*(.35+.75*tkA)*(.55+.60*tkR+.35*tkM);
       vec3 tkH=vec3(abs(tkP.x)-1.25,tkY-1.62,tkP.z+3.44);tkD*=1.-.8*(1.-tkT)*exp(-dot(tkH,tkH)/.035);tkD=clamp(tkD,0.,1.)*${amount.toFixed(2)};${scratch ? `
       float tkE=tkT*step(1.27,tkY)*(smoothstep(1.76,1.84,tkY)+smoothstep(1.40,1.30,tkY)*.7+.18),tkC=smoothstep(.86,.97,tkN(vec2(tkU*1.9+tkY*9.,tkY*210.-tkU*4.)))+smoothstep(.88,.97,tkN(vec2(tkU*70.+tkY*55.,tkY*6.)))*.7;
-      tkC*=tkE*smoothstep(.35,.7,tkN(vec2(tkU*2.7,tkY*3.)));diffuseColor.rgb*=1.-.45*clamp(tkC,0.,1.);diffuseColor.rgb*=1.-.16*tkT*step(1.27,tkY)*tkN(vec2(tkU*.9,tkY*2.2));` : ''}
+      tkC*=tkE*smoothstep(.35,.7,tkN(vec2(tkU*2.7,tkY*3.)));diffuseColor.rgb*=1.-.58*clamp(tkC,0.,1.);diffuseColor.rgb*=1.-.16*tkT*step(1.27,tkY)*tkN(vec2(tkU*.9,tkY*2.2));` : ''}
       float tkW=0.,tkV=0.;if(vTkH>.004){float k=vTkH;vec2 q=vec2(tkU,tkY);float b=tkN(q*3.4+7.),far=clamp(fwidth(tkY)*150.-.45,0.,1.),
         g=max(tkN(vec2(tkU*2.1,tkY*150.+tkU*5.)),tkN(vec2(tkU*3.3+50.,tkY*118.-tkU*13.))-.03),f=tkN(q*vec2(11.,34.)+tkY*5.)*.42+tkN(q*vec2(37.,61.)+3.)*.33+tkN(q*127.)*.25,on=smoothstep(.34,.60,b*.55+k*.42),T=mix(.80,.56,k*k)-.05*b;
         float ln=mix(smoothstep(.93-.17*k,.97-.17*k,g),.12+.18*k,far)*on,ch=smoothstep(T,T+.035,f);tkW=clamp(max(ln*.85,ch),0.,1.)*smoothstep(0.,.16,k);tkV=ch*smoothstep(T+.07,T+.13,f)*step(.5,k);
         diffuseColor.rgb=mix(mix(diffuseColor.rgb,${prime},tkW*.92),vec3(.42,.43,.44),tkV*${bare});tkD*=1.-.75*tkW;}
+      diffuseColor.rgb=mix(mix(diffuseColor.rgb,mix(vec3(.30,.125,.048),vec3(.13,.058,.03),tkA),tkG*.85),vec3(.36,.355,.345),tkK*.8);tkD*=1.-.35*tkK;
       diffuseColor.rgb=mix(diffuseColor.rgb,mix(mix(vec3(.30,.255,.195),vec3(.09,.075,.06),uWet),vec3(.40,.395,.385),uSnow*.75),tkD);`)   // узимку плівка сіра від солі
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.62-.2*tkV,tkW);roughnessFactor=mix(mix(roughnessFactor,.88,tkD),roughnessFactor*.55,uWet*.7);')
-      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\nmetalnessFactor*=1.-tkD*.9;metalnessFactor=mix(metalnessFactor,.7*tkV,tkW);${scratch ? 'float tkZ=tkT*step(1.27,vTk.y);metalnessFactor*=1.-.5*tkZ;roughnessFactor=mix(roughnessFactor,max(roughnessFactor,.46),tkZ);' : ''}`);
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(mix(mix(roughnessFactor,.94,tkG),.42,max(tkK,tkO*.8)),.62-.2*tkV,tkW);roughnessFactor=mix(mix(roughnessFactor,.88,tkD),roughnessFactor*.55,uWet*.7);')
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\nmetalnessFactor*=1.-tkD*.9;metalnessFactor=mix(metalnessFactor*(1.-tkO*.8),.7*tkV,tkW);metalnessFactor=mix(metalnessFactor*(1.-tkG),.75,tkK);${scratch ? 'float tkZ=tkT*step(1.27,vTk.y);metalnessFactor*=1.-.5*tkZ;roughnessFactor=mix(roughnessFactor,max(roughnessFactor,.46),tkZ);' : ''}`);
     // кабіна: дах і козирок цілком, виступи зовні – трохи, усередині нічого; причіп: усе від підлоги кузова й вище
     s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `vec3 tkQs=vTk.xyz;float tkOn=vTk.w>.5?smoothstep(1.2,1.25,tkQs.y):tkQs.y>2.8?1.:.45*step(1.,step(1.2,abs(tkQs.x))+step(tkQs.z,-5.)+step(-2.6,tkQs.z));${snowLay(low)}\n#include <emissivemap_fragment>`);
     if (mat.clearcoat) s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat*=(1.-tkD*.85)*(1.-tkW)*(1.-tkSk);material.clearcoatF0=vec3(.055);');
   };
-  mat.customProgramCacheKey = () => `tkDirt${top}|${amount}|${scratch}|${low}|${prime}${bare}`; return mat;
+  mat.customProgramCacheKey = () => `tkDirt${top}|${amount}|${scratch}|${low}|${prime}${bare}${wear}`; return mat;
+}
+/** Шини й диски: пил на боковині, у канавках і в чаші диска, стерта до блиску середина протектора, іржа біля гайок. Кожне колесо трохи інше (gl_InstanceID) */
+export function worn(mat, U, rim, low) {
+  mat.onBeforeCompile = s => {
+    Object.assign(s.uniforms, { uWet: U.wet, uSnow: U.snow, uGrime: U.grime });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec4 vTkW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTkW=vec4(position,float(gl_InstanceID));');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec4 vTkW;uniform float uWet,uSnow,uGrime;${NOISE}`).replace('#include <color_fragment>', `#include <color_fragment>
+      float tkr=length(vTkW.yz),tki=vTkW.w*3.7,tka=tkN(vTkW.yz*8.+tki),tkb=${low ? '.5' : '.6*tkN(mat2(.8,-.6,.6,.8)*vTkW.yz*31.+tki)+.4*tkN(mat2(.6,.8,-.8,.6)*vTkW.yz*83.+tki)'},tkd,tkg=0.;${rim ? `
+      tkd=(.30+.45*smoothstep(.12,.27,tkr)+.25*smoothstep(.0,-.06,vTkW.x))*(.45+.8*tka)*(.6+.7*tkb);${low ? '' : 'float tkn=(tkr-.1675)/.034;tkg=exp(-tkn*tkn)*smoothstep(.52,.80,tkb*.5+tka*.5)*.75;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.27,.115,.05),tkg);'}` : `
+      float tks=smoothstep(.497,.480,tkr);tkd=tks*(.20+.55*smoothstep(.31,.47,tkr))*(.35+.95*tka)*(.6+.7*tkb)+(1.-tks)*(.12+.30*tkb*smoothstep(.07,.13,abs(vTkW.x)));${low ? '' : 'float tkt=(1.-tks)*smoothstep(.12,.05,abs(vTkW.x));diffuseColor.rgb*=1.-.35*tkt;tkd=mix(tkd,.62,(1.-tks)*smoothstep(.4950,.4885,tkr));'}`}
+      tkd=clamp(tkd*(1.+.4*uGrime),0.,.9)*${rim ? '.72' : '.64'};diffuseColor.rgb=mix(diffuseColor.rgb,mix(mix(${rim ? 'vec3(.215,.18,.14)' : 'vec3(.25,.215,.17)'},vec3(.075,.063,.05),uWet),vec3(.42,.415,.405),uSnow*.7),tkd);`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(mix(roughnessFactor,.92,max(tkd,tkg)),roughnessFactor*.6,uWet*.6);').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor*=1.-.92*max(tkd,tkg);');
+  };
+  mat.customProgramCacheKey = () => `tkWorn${rim}${low}`; return mat;
 }
 /** Прозоре скло, у якому відбиття не слабшає разом із прозорістю: блік лишається бліком. */
 function clearGlass(mat, id) {
@@ -164,17 +207,17 @@ function lampMaterial(U) {
 }
 
 export function createMaterials(quality) {
-  const hi = quality.id === 'high', low = quality.id === 'low', U = { wet: { value: 0 }, snow: { value: 0 }, lamp: { value: new Float32Array(8) }, glow: { value: 0 } };
+  const hi = quality.id === 'high', low = quality.id === 'low', U = { wet: { value: 0 }, snow: { value: 0 }, grime: { value: 0 }, mill: { value: 0 }, lamp: { value: new Float32Array(8) }, glow: { value: 0 } };
   const leather = leatherBump(), grain = plasticBump(), wood = woodMap(); wood.repeat.set(0.9, 0.9); leather.repeat.set(26, 26); grain.repeat.set(34, 34);
   const paint = hi ? new THREE.MeshPhysicalMaterial({ vertexColors: true, metalness: 0.25, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.06 }) : new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.2, roughness: 0.28 });
   const mats = {
-    paint: dirty(paint, U, 1.80, 0.78, false, low),
-    dark: dirty(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.1, roughness: 0.62 }), U, 1.7, 0.85, false, low, 'vec3(.125,.125,.122)', '0.'),
-    metal: dirty(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.9, roughness: 0.30 }), U, 1.35, 0.8, !low, low, 'vec3(.62,.63,.64)', '1.'),
+    paint: dirty(paint, U, 1.86, 0.88, false, low),
+    dark: dirty(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.1, roughness: 0.62 }), U, 1.8, 0.95, false, low, 'vec3(.125,.125,.122)', '0.', 'dark'),
+    metal: dirty(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.9, roughness: 0.30 }), U, 1.45, 0.9, !low, low, 'vec3(.62,.63,.64)', '1.', 'metal'),
     plast: new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.1, roughness: 0.4 }),   // чистий темний пластик: блоки фар
     chrome: new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 1, roughness: 0.12, side: THREE.DoubleSide }),   // відбивачі фар, знак, накладки
     lens: low ? null : crackedLens(new THREE.MeshStandardMaterial({ color: 0x0a0c0e, metalness: 0, roughness: 0.04, transparent: true, opacity: 0.05, depthWrite: false })),
-    wood: snowy(new THREE.MeshStandardMaterial({ vertexColors: true, map: wood, roughness: 0.85 }), U, 'wood', low),
+    wood: snowy(new THREE.MeshStandardMaterial({ vertexColors: true, map: wood, roughness: 0.85 }), U, 'wood', low, AGE.wood),
     glass: clearGlass(new THREE.MeshPhysicalMaterial({ color: 0x20302f, metalness: 0, roughness: 0.03, transparent: true, opacity: 0.34, depthWrite: false, specularIntensity: 1 }), 'tkGlass'),
     lamp: lampMaterial(U)
   };

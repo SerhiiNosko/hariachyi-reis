@@ -1,7 +1,7 @@
-// Рулони штаби та пакети швелерів: маса намальованого збігається з накладною, усе в кузові, ніщо ні в що не врізається.
+// Рулони штаби, пакети швелерів, сляби й штаби: маса намальованого збігається з накладною, усе в кузові, ніщо ні в що не врізається.
 import test from 'node:test'; import assert from 'node:assert/strict'; import * as THREE from 'three';
-import { createCargo } from '../src/truck/model/cargo.js'; import { COIL, CHANNEL, PAIR, channelKg, coilLoad, profileLoad } from '../src/truck/model/strip.js'; import { lashings } from '../src/truck/model/bars.js'; import { DIM } from '../src/truck/config.js';
-import { ORDERS } from '../src/core/orders.js'; import { advance } from '../src/core/trip.js';
+import { createCargo } from '../src/truck/model/cargo.js'; import { COIL, CHANNEL, MIDDLE, PAIR, PLATE, channelKg, coilLoad, plateLoad, profileLoad } from '../src/truck/model/strip.js'; import { lashings } from '../src/truck/model/bars.js'; import { DIM } from '../src/truck/config.js';
+import { ORDERS, FRAMEBARS } from '../src/core/orders.js'; import { advance } from '../src/core/trip.js';
 
 const T = DIM.tr, order = ORDERS.find(o => o.part === 'channel'), masses = [600, 1600, 5200, 8653, 12000, 24000];
 /** Точні габарити за вершинами: коробка повернутого рулона була б більша за сам рулон. */
@@ -21,7 +21,25 @@ test('швелери не протикають один одного: пара �
   const at = profileLoad({ massKg: 5200 }).packs[0].at.slice(0, 60); for (let i = 0; i < at.length; i++) for (let j = 0; j < i; j++) for (const p of U(...at[i])) for (const q of U(...at[j])) assert.ok(!hit(p, q), `${i} і ${j}`); assert.ok(PAIR.w > h + PAIR.dx);
 });
 test('усе в межах кузова, після розвантаження порожньо, ременів досить', () => {
-  for (const kg of masses) for (const kind of ['coils', 'profiles']) for (const id of ['high', 'low']) { const q = scene({ kind, massKg: kg, count: 3 }, id), F = T.floorY; assert.ok(q.box.min.z > -T.front + 0.08 && q.box.max.z < T.rear - 0.05, `${kind} ${kg}: z ${q.box.min.z.toFixed(2)}…${q.box.max.z.toFixed(2)}`); assert.ok(Math.max(-q.box.min.x, q.box.max.x) < 1.24, `${kind} ${kg}: x ${q.box.max.x}`); assert.ok(q.box.min.y > F - 0.03 && q.box.max.y < F + 1.45); assert.equal(q.left, 1, 'лишається тільки прихований ремінь'); }
-  for (const kg of masses) { assert.ok(profileLoad({ massKg: kg }).straps.length >= lashings(kg)); if (kg > 21e3) continue; const c = coilLoad({ massKg: kg }); assert.ok(c.straps.length + c.packs.length >= lashings(kg)); }   // рулонів понад 21 т жодне замовлення не возить
+  for (const kg of masses) for (const kind of ['coils', 'profiles', 'slabs', 'flats']) for (const id of ['high', 'low']) { const q = scene({ kind, massKg: kg, count: 3 }, id), F = T.floorY; assert.ok(q.box.min.z > -T.front + 0.08 && q.box.max.z < T.rear - 0.05, `${kind} ${kg}: z ${q.box.min.z.toFixed(2)}…${q.box.max.z.toFixed(2)}`); assert.ok(Math.max(-q.box.min.x, q.box.max.x) < 1.24, `${kind} ${kg}: x ${q.box.max.x}`); assert.ok(q.box.min.y > F - 0.03 && q.box.max.y < F + 1.45); assert.equal(q.left, 1, 'лишається тільки прихований ремінь'); }
+  for (const kg of masses) { assert.ok(profileLoad({ massKg: kg }).straps.length >= lashings(kg)); for (const kind of ['slabs', 'flats']) assert.ok(plateLoad({ kind, massKg: kg }).straps.length >= lashings(kg)); if (kg > 21e3) continue; const c = coilLoad({ massKg: kg }); assert.ok(c.straps.length + c.packs.length >= lashings(kg)); }   // рулонів понад 21 т жодне замовлення не возить
 });
 test('трикутники: medium і low не більше ніж 45 і 40 тисяч для замовлення', () => { for (const [id, max] of [['medium', 45e3], ['low', 40e3]]) for (const st of ['toMetal', 'forge']) { const q = scene(advance({ stage: st }, order), id); assert.ok(q.tri < max, `${id} ${st}: ${Math.round(q.tri)}`); } });
+test('сляби й штаби: кількість і маса за накладною, у стосі не протикають один одного, усі на брусках', () => {
+  for (const [kind, unit, count] of [['slabs', 62.5, 167], ['flats', 18.8, 500]]) {
+    const kg = count * unit, P = PLATE[kind], body = P.t * P.w * P.len * 7850; assert.ok(Math.abs(body / unit - 1) < 0.004, `${kind}: за розмірами ${body.toFixed(2)} кг`); assert.equal(P.kg, unit); const L = plateLoad({ kind, massKg: kg }); assert.equal(L.n, count);
+    for (const [id, max] of [['high', 1e9], ['medium', 45e3], ['low', 40e3]]) { const q = scene({ kind, massKg: kg }, id); assert.equal(q.inst.reduce((a, b) => a + b, 0), count, `${kind} ${id}`); assert.ok(q.tri < max, `${kind} ${id}: ${Math.round(q.tri)}`); }
+    for (const m of masses) { const l = plateLoad({ kind, massKg: m }); assert.equal(l.packs.reduce((s, p) => s + p.at.length, 0), l.n); assert.ok(Math.abs(l.n * P.kg / m - 1) < 0.06, `${kind} ${m}`); for (const p of l.packs) for (let i = 0; i < p.at.length; i++) for (let j = 0; j < i; j++) assert.ok(Math.abs(p.at[i][0] - p.at[j][0]) > P.w - 1e-9 || Math.abs(p.at[i][1] - p.at[j][1]) > P.t - 1e-9, `${kind} ${m}: ${i} і ${j}`); }
+  }
+});
+test('замовлення на штабу: з бази їде 167 слябів, із прокатного цеху – 500 штаб', () => {
+  const slabs = advance({ stage: 'toMetal' }, FRAMEBARS), flats = advance({ stage: 'forge' }, FRAMEBARS); assert.equal(slabs.kind, 'slabs'); assert.equal(flats.kind, 'flats');
+  assert.equal(plateLoad(slabs).n, 167); assert.equal(plateLoad(flats).n, FRAMEBARS.count);
+});
+test('вага лежить посередині причепа, а не над сідлом: стоси рівномірно, з проміжками', () => {
+  const centre = l => l.packs.reduce((s, p) => s + p.z * p.at.length, 0) / l.n; assert.ok(MIDDLE > 4.2 && MIDDLE < (T.rear - T.front) / 2 && MIDDLE < T.axle);
+  for (const kg of masses) for (const [kind, len, l] of [['slabs', PLATE.slabs.len, plateLoad({ kind: 'slabs', massKg: kg })], ['flats', PLATE.flats.len, plateLoad({ kind: 'flats', massKg: kg })], ['profiles', CHANNEL.len, profileLoad({ massKg: kg })]]) {
+    const z = [...new Set(l.packs.map(p => p.z))]; assert.ok(Math.abs(centre(l) - MIDDLE) < 0.4, `${kind} ${kg}: ${centre(l).toFixed(2)} м`); for (let i = 1; i < z.length; i++) assert.ok(z[i] - z[i - 1] - len > 0.11, `${kind} ${kg}: проміжок`);
+  }
+  for (const l of [plateLoad(advance({ stage: 'toMetal' }, FRAMEBARS)), plateLoad(advance({ stage: 'forge' }, FRAMEBARS))]) { const z = l.packs.map(p => p.z); assert.ok(z.at(-1) - z[0] > 7, 'замовлення займає більшу частину кузова'); }
+});

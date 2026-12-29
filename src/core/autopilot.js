@@ -25,6 +25,10 @@ export function scan(net, sim, pl, route = null) {
     const d = sim.wrap(turn.s - pl.s) * pl.dir - pl.front;
     if (d > -1 && d < 70) for (const c of sim.cars) if (c.active && c.dir !== pl.dir) { const a = sim.wrap(turn.s - c.s) * c.dir; if (a > -(c.k.hl + 12) && a < 30 + c.v * 10 && !yields(c, a)) { stop = Math.min(stop ?? 1e9, Math.max(0.3, d - 1)); break; } }
   }
+  const node = sim.gate?.(); if (node) {   // перехрестя чи коло: де чекати й хто попереду на справжньому шляху (рахує потік, src/traffic/crossflow.js)
+    if (node.stop != null) stop = Math.min(stop ?? 1e9, Math.max(0.3, node.stop));
+    if (node.inside || node.round) leader = node.leader ?? (node.inside ? null : leader); else if (node.leader && (!leader || node.leader.gap < leader.gap)) leader = node.leader;
+  }
   return { limitKmh: limitAhead(net, pl.s, pl.dir), leader, stop, side: swingOut(net, pl), drop: nextDrop(net, pl) };
 }
 /** Нижчий знак попереду, заради якого гальмувати треба найраніше: { gap, kmh } або null */
@@ -74,6 +78,44 @@ export function giveWay(net, sim, at, heading, out = {}, pos = null) {
   const T = clamp((Math.abs(at.lat) - EDGE - 0.6) / 4, 0, 6);   // за стільки секунд тягач доїде до лінії: важить, де машина буде тоді
   for (const c of sim.cars) if (c.active) { const d = sim.wrap(at.s - c.s) * c.dir - c.v * T; if (d + 0.3 * c.v * T > -c.k.hl - 8 && d < (Math.abs(at.lat) < 9.3 ? 12 + c.v * 3 + c.v * c.v / 7 : 20 + c.v * 6.5) && !yields(c, d)) return Math.max(0.3, Math.abs(at.lat) - EDGE + 2.5); }
   return null;
+}
+/** Плече перехрестя: світлофор плеча зелений, поки на головній червоне, і гасне за CLEAR с до її зеленого (як у src/traffic/junction.js) */
+const CLEAR = 4, HELD = new WeakMap();   // HELD: { t – відколи тягач стоїть біля лінії (хто довго чекає, задовольняється меншим проміжком), go – плече, з якого вже рушив: рішення не міняє }
+/**
+ * Під'їзд до перехрестя бічним плечем (network.junctions, не коло): { stop, drop } – стоп-лінія, якщо треба чекати, і знижена швидкість перед вузлом; null – тягач не на плечі.
+ * Зі світлофором – лише на своє зелене; завжди пропускає тих, хто ще на перехресті, а без світлофора – і тих, хто до нього під'їжджає. Проминув лінію – їде до кінця, посеред перехрестя не стає. Час до лінії рахуємо не швидше ніж за 20 км/год: тягач іще сповільниться, і «не встигаю» має стати видно завчасно.
+ * b – прямокутник тягача { x, z, hl, speed }
+ */
+export function armStop(net, sim, b, heading, road = null) {
+  for (const q of net.junctions ?? []) {
+    if (q.rc) continue; const dx = b.x - q.x, dz = b.z - q.z; if (dx * dx + dz * dz > 170 * 170) continue;
+    for (const a of q.arms ?? []) {
+      if (a.ring) continue; const s = Math.sin(a.a), c = Math.cos(a.a), out = -dx * s - dz * c, side = dx * c - dz * s, gap = out - b.hl - a.stop;
+      if (out < 0 || Math.abs(side) > 7 || Math.cos(heading - a.a) > -0.5) continue;
+      const v = Math.max(0, b.speed), drop = road && lower(b, a.a, road); let m = HELD.get(sim); if (!m) HELD.set(sim, m = { t: sim.time, go: null }); if (v > 0.5) m.t = sim.time; if (gap < -0.3 || m.go === a.id) return { stop: null, drop };
+      const wait = { stop: Math.max(0.3, gap), drop }, T = gap / clamp(v, 4, 5.5), into = v < 2 ? 5 : 3, half = net.controls?.find(k => k.id === q.id)?.half ?? 30, l = q.light && sim.lights.find(k => k.id === q.light);
+      if (l) {   // зелене плеча: встигає ще й звільнити перехрестя, а коли спокійно стати вже пізно – принаймні перетнути лінію
+        const on = s => l.off === undefined || lightAt(sim.time + T + 0.4 + s, l.off) === 'red'; if (l.state !== 'red' || !(on(CLEAR) || (v * v / 2.4 > gap - 2.5 && on(0)) || v * v / 4 > gap)) return wait;
+      }
+      const calm = 1 - 0.55 * Math.min(1, Math.max(0, sim.time - m.t) / 40);
+      for (const k of sim.cars) if (k.active) {   // d – до межі вузла за ходом машини: від'ємне – вона вже на ньому; into – за стільки секунд від лінії тягач буде на її дорозі
+        const d = sim.wrap(q.s - k.s) * k.dir - half, end = 9 - 2 * half - k.k.hl; if (d < end) continue;   // дуга скінчилася – машина вже не заважає
+        if (d < 1 ? d - k.v * (T + into) > end && k.v > 0.8 : !l && d - k.v * T < (20 + k.v * 6.5) * calm && !yields(k, d)) return wait;
+      }
+      if (gap < v * v / 2.2 + 3.5) m.go = a.id; return { stop: null, drop };
+    }
+  }
+  const m = HELD.get(sim); if (m) m.go = null; return null;
+}
+/** Нижчий ліміт попереду на плечі: { gap, kmh } або null. road(x, z) – world.nearestRoad */
+function lower(b, a, road) {
+  const at = d => road(b.x + Math.sin(a) * d, b.z + Math.cos(a) * d)?.limitKmh ?? 0, now = at(0); for (let d = 8; d <= 104; d += 8) { const kmh = at(d); if (kmh >= now) continue; let p = d - 8, q = d; while (q - p > 0.3) { const m = (p + q) / 2; if (at(m) < now) q = m; else p = m; } return { gap: p, kmh }; } return null;
+}
+/** Поза головною дорогою (двір, виїзд, плече перехрестя): що бачить водій. road(x, z) – world.nearestRoad: звідси ліміт тут і далі на плечі. Те саме, що scan() для дороги */
+export function scanOff(net, sim, b, heading, road) {
+  const limitKmh = road(b.x, b.z)?.limitKmh ?? 20, arm = armStop(net, sim, b, heading, road); if (arm) return { limitKmh, ...arm };
+  if (net.junctions?.some(q => !q.rc && (b.x - q.x) ** 2 + (b.z - q.z) ** 2 < 24 * 24)) return { limitKmh, stop: null };   // уже на перехресті: доїхати
+  return { limitKmh, stop: giveWay(net, sim, net.project(b.x, b.z), heading, {}, b) };
 }
 /** Сповільнення, щоб через gap метрів мати швидкість u. Зовсім поруч і майже з тією швидкістю – не бити по гальмах, а дотиснути за секунду */
 const need = (v, u, gap) => (v > u ? (v * v - u * u) / (2 * Math.max(0.3, (v + u) / 2, gap)) : 0);

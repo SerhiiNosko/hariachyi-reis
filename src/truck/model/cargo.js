@@ -1,9 +1,9 @@
-// Вантаж у кузові: прутки, рулони штаби, швелери, поковки, шестерні, ящики. Прутків, рулонів і швелерів стільки, скільки важить вантаж; решта – за count. Повтори – InstancedMesh.
+// Вантаж у кузові: прутки, рулони штаби, швелери, сляби, штаби, поковки, шестерні, ящики. Прутків, рулонів і швелерів стільки, скільки важить вантаж; решта – за count. Повтори – InstancedMesh.
 import * as THREE from 'three';
 import { DIM, MASS } from '../config.js';
-import { Kit, snowy, rng } from './kit.js';
+import { Kit, snowy, rng, AGE } from './kit.js';
 import { BAR, BED, barLoad, hull, rims } from './bars.js';
-import { CHANNEL, COIL, coilLoad, profileLoad } from './strip.js';
+import { CHANNEL, COIL, PLATE, coilLoad, plateLoad, profileLoad } from './strip.js';
 
 const STRAP = 0xd9761a, GUARD = 0x2f5f94, RUBBER = 0x17181a, WIRE = 0x4a4642, EDGE = 1.2;
 const F = DIM.tr.floorY, clampI = (v, a, b) => Math.max(a, Math.min(b, Math.round(v)));
@@ -60,7 +60,7 @@ export function createCargo(mats, quality, parent) {
   const group = new THREE.Group(), hi = quality.id === 'high', res = [], M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), C = new THREE.Color(); parent.add(group);
   const steel = new THREE.MeshStandardMaterial({ metalness: 0.75, roughness: 0.52 }), wood = new THREE.MeshStandardMaterial({ map: mats.wood.map, vertexColors: true, roughness: 0.88 }), strap = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide });
   const turns = layers(), coil = new THREE.MeshStandardMaterial({ map: turns, vertexColors: true, metalness: 0.82, roughness: 0.36 });
-  [steel, wood, strap, coil].forEach((m, i) => snowy(m, mats.U, 'cargo' + i, quality.id === 'low'));
+  [steel, wood, strap, coil].forEach((m, i) => snowy(m, mats.U, 'cargo' + i, quality.id === 'low', [AGE.mill, AGE.wood, AGE.strap, AGE.coil][i]));
   Object.assign(mats.all, { cargoSteel: steel, cargoWood: wood, cargoStrap: strap, cargoCoil: coil });
   const inst = (g, mat, list, tint) => { const m = new THREE.InstancedMesh(g, mat, list.length), r = rng(list.length + 3); list.forEach((q, i) => { E.set(q[4] ?? 0, q[3] ?? 0, 0); M.compose(P.set(q[0], q[1], q[2]), Q.setFromEuler(E), S); m.setMatrixAt(i, M); if (tint) m.setColorAt(i, C.setHSL(tint[0] + r() * 0.03, tint[1] * (0.6 + r() * 0.8), tint[2] * (1 + (r() - 0.5) * (tint[3] ?? 1) * 0.5))); }); m.castShadow = m.receiveShadow = true; m.computeBoundingSphere(); group.add(m); res.push(m); return m; };
   let spec = null, belts = null, loose = false; const flap = createFlap(strap, group, hi ? 34 : 16);
@@ -68,6 +68,8 @@ export function createCargo(mats, quality, parent) {
   const clear = () => { for (const m of res) { m.geometry.dispose(); m.dispose?.(); group.remove(m); } res.length = 0; dropBelts(); spec = null; flap.mesh.visible = false; };
   /** Стрічка з коробочок уздовж ламаної [[x, y]…] у площині z: ремінь, кутник або дріт. off – відступ назовні (ламана йде зліва направо поверху). */
   const band = (k, key, color, pts, z, wide, thick, off = 0) => { for (let i = 1; i < pts.length; i++) { const [ax, ay] = pts[i - 1], [bx, by] = pts[i], dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy); if (l < 5e-4) continue; k.box(key, color, l + thick * 0.5, thick, wide, (ax + bx) / 2 - dy / l * off, F + (ay + by) / 2 + dx / l * off, z, { rot: [0, 0, Math.atan2(dy, dx)] }); } };
+  /** Стрічка не паличка: вільні ділянки трохи провисають. free(i) – чи висить ділянка i в повітрі */
+  const slack = (pts, free) => pts.flatMap((p, i) => { if (!i) return [p]; const a = pts[i - 1], l = Math.hypot(p[0] - a[0], p[1] - a[1]); if (l < 0.16 || !free(i)) return [p]; const n = quality.id === 'low' ? 3 : 7, d = Math.min(0.04, 0.045 * l); return Array.from({ length: n }, (_, j) => { const t = (j + 1) / n; return [a[0] + (p[0] - a[0]) * t, a[1] + (p[1] - a[1]) * t - 4 * t * (1 - t) * d]; }); });
   /** Шматок ламаної завдовжки по reach в обидва боки від вершини i. */
   const around = (pts, i, reach) => { const arm = s => { const out = []; let left = reach, a = pts[i]; for (let j = i + s; j >= 0 && j < pts.length && left > 0; j += s) { const b = pts[j], l = Math.hypot(b[0] - a[0], b[1] - a[1]), t = Math.min(1, left / Math.max(1e-6, l)); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); left -= l; a = b; } return out; }; return [...arm(-1).reverse(), pts[i], ...arm(1)]; };
   /** Ремені поперек кузова над вантажем висотою h і пів-шириною w. path – ламана від борту до борту; без неї вантаж прямокутний. */
@@ -75,10 +77,11 @@ export function createCargo(mats, quality, parent) {
   /** Ремені й кутники під ними однією сіткою. Послаблений (останній) – окремо, він тріпоче; його кутники лишаються на вантажі. */
   const tie = () => {
     dropBelts(); flap.mesh.visible = loose && !!spec; if (!spec) return; const { zs, path } = spec, k = new Kit(), corner = s => path.reduce((m, p, i) => (i && i < path.length - 1 && s * p[0] + p[1] > s * path[m][0] + path[m][1] ? i : m), 1);
-    const guards = [-1, 1].map(s => around(path, corner(s), 0.085)), n = path.length, side = [path[0], path[1], path[n - 2], path[n - 1]];
+    const guards = [-1, 1].map(s => around(path, corner(s), 0.085)), n = path.length, hung = slack(path, i => i === 1 || i === n - 1) /* поверху стрічка лежить на вантажі */, side = [path[0], path[1], path[n - 2], path[n - 1]];
     zs.forEach((z, i) => {
-      for (const g of guards) band(k, 's', GUARD, g, z, 0.13, 0.006, 0.003); if (loose && i === zs.length - 1) return; band(k, 's', STRAP, path, z, 0.05, 0.004, 0.009);
+      for (const g of guards) band(k, 's', GUARD, g, z, 0.13, 0.006, 0.003); if (loose && i === zs.length - 1) return; band(k, 's', STRAP, hung, z, 0.05, 0.004, 0.009);
       const [a, b] = i % 2 ? [side[0], side[1]] : [side[3], side[2]], t = 0.3; k.box('s', 0x34373a, 0.12, 0.045, 0.075, a[0] + (b[0] - a[0]) * t, F + a[1] + (b[1] - a[1]) * t, z, { rot: [0, 0, Math.atan2(b[1] - a[1], b[0] - a[0])] });   // натяжний храповик – з одного боку
+      { const x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t, s = Math.sign(a[0]), low = 0.012, w = 0.018 * (1 + (i * 7 % 5) / 5); band(k, 's', STRAP, y > 0.16 ? [[x, y], [x - s * w, y * 0.62], [x + s * w * 0.6, y * 0.28], [x - s * 0.02, low], [x - s * 0.17, low]] : [[x, y], [x - s * 0.03, low], [x - s * 0.24, low]], z + 0.052, 0.046, 0.003); }   // вільний кінець звисає на підлогу
     });
     belts = new THREE.Mesh(k.geometry('s'), strap); belts.castShadow = true; group.add(belts);
   };
@@ -88,7 +91,8 @@ export function createCargo(mats, quality, parent) {
     show(v) { group.visible = v; },
     update(speed, phase) { if (flap.mesh.visible && group.visible) flap.update(spec, speed, phase); },
     set(cargo) {
-      clear(); if (!cargo) return; const r = rng(17), n = cargo.count || 1;
+      clear(); if (!cargo) return; if (mats.U) mats.U.mill.value = { bars: 1, slabs: 2, flats: 1.9, profiles: 0.9, forgings: 0.75 }[cargo.kind] ?? 0;   // шестерні оброблені: окалини немає
+      const r = rng(17), n = cargo.count || 1;
       if (cargo.kind === 'bars') {                               // шестикутні пучки круглого прокату: кількість – за масою
         const load = barLoad({ massKg: Math.min(MASS.maxCargo, Math.max(1, cargo.massKg || 0)), d: cargo.d || BAR.d }), rad = load.d / 2000, low = quality.id === 'low', list = [], k = new Kit(), seg = low ? 6 : 12;
         for (const b of load.bundles) {
@@ -123,6 +127,16 @@ export function createCargo(mats, quality, parent) {
         }
         const tone = [0.58, 0.05, 0.17, 0.7], outer = inst(channelGeometry(true), steel, edge, tone); if (core.length) outer.castShadow = inst(channelGeometry(false), steel, core, tone).castShadow = false;   // тінь кидає суцільна середина пакета, а не дві тисячі штук
         const wide = 2 * load.half + 0.1; for (const z of load.beams) { k.box('w', RUBBER, wide, BED.mat, 0.14, 0, F + BED.mat / 2, z); k.box('w', 0xcab08a, wide + 0.04, BED.beam, 0.1, 0, F + BED.mat + BED.beam / 2, z); k.box('w', RUBBER, wide, BED.mat, 0.12, 0, F + BED.mat * 1.5 + BED.beam, z); }
+        const m = new THREE.Mesh(k.geometry('w'), wood); m.castShadow = m.receiveShadow = true; group.add(m); res.push(m); straps(load.straps, load.top, load.half + 0.004); return;
+      }
+      if (PLATE[cargo.kind]) {                                   // сляби й штаби: стоси на брусках, штаби ще й обв'язані стрічкою
+        const { t, w, len, tie } = PLATE[cargo.kind], load = plateLoad({ kind: cargo.kind, massKg: Math.min(MASS.maxCargo, Math.max(1, cargo.massKg || 0)) }), list = [], k = new Kit(), g = new Kit(!hi), hw = load.w / 2, dz = tie ? 0.005 : 0.014, wide = 2 * load.half + 0.1;
+        for (const p of load.packs) {
+          for (const [x, y] of p.at) list.push([p.x + x + (r() - 0.5) * (tie ? 0.002 : 0.006), F + load.base + y, p.z + (r() - 0.5) * dz, tie ? 0 : (r() - 0.5) * 0.004]);
+          if (tie) { const a = p.x - hw - 0.003, b = p.x + hw + 0.003, y1 = load.base + p.h + 0.001, loop = [[a, load.base], [a, y1], [b, y1], [b, load.base], [a, load.base]]; for (const z of [-0.36, 0.12, 0.36]) band(k, 'w', WIRE, loop, p.z + z, 0.032, 0.002, 0.001); }
+        }
+        g.rbox('m', 0xffffff, w, t, len, 0.005, 0, 0, 0); inst(g.geometry('m'), steel, list, [0.6, 0.04, tie ? 0.19 : 0.15, 0.7]);
+        for (const z of load.beams) { k.box('w', RUBBER, wide, BED.mat, 0.14, 0, F + BED.mat / 2, z); k.box('w', 0xcab08a, wide + 0.04, BED.beam, 0.1, 0, F + BED.mat + BED.beam / 2, z); k.box('w', RUBBER, wide, BED.mat, 0.12, 0, F + BED.mat * 1.5 + BED.beam, z); }
         const m = new THREE.Mesh(k.geometry('w'), wood); m.castShadow = m.receiveShadow = true; group.add(m); res.push(m); straps(load.straps, load.top, load.half + 0.004); return;
       }
       if (cargo.kind === 'crates') {

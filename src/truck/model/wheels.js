@@ -1,7 +1,7 @@
 // Колеса: 12 шин і диски одними InstancedMesh. Протектор – справжні поздовжні канавки + карта висот для поперечних ламелей.
 import * as THREE from 'three';
 import { DIM } from '../config.js';
-import { Kit, canvasTexture, rng } from './kit.js';
+import { Kit, canvasTexture, rng, worn } from './kit.js';
 
 const TREAD = [-0.125, -0.092, -0.09, -0.08, -0.078, -0.041, -0.039, -0.03, -0.028, 0.028, 0.03, 0.039, 0.041, 0.078, 0.08, 0.09, 0.092, 0.125], DEEP = new Set([-0.09, -0.08, -0.039, -0.03, 0.03, 0.039, 0.08, 0.09]);
 function tyreGeometry(hi) {
@@ -36,6 +36,7 @@ export function createWheels(mats, quality, root) {
   const hi = quality.id === 'high', list = [], maps = tyreMaps(), R = DIM.wheelR, T = DIM.tr;
   const tyre = new THREE.MeshStandardMaterial({ map: maps.map, bumpMap: maps.bump, bumpScale: hi ? 5 : 3, roughness: 0.93, metalness: 0 });
   const rim = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 1, roughness: 0.3 });
+  worn(tyre, mats.U, false, quality.id === 'low'); worn(rim, mats.U, true, quality.id === 'low');
   const add = (o) => list.push({ sx: 1, steer: 0, ...o });
   for (const m of [-1, 1]) { add({ x: m * 1.03, z: -DIM.wheelbase, m, steer: 1, rim: 'front' }); add({ x: m * 1.09, z: 0, m, rim: 'rear' }); add({ x: m * 0.755, z: 0, m, rim: null }); for (const k of [-1, 0, 1]) add({ x: m * 1.04, z: T.axle + k * T.axleStep, m, tr: 1, sx: 1.2, rim: 'rear' }); }
   const mk = (g, mat, n, cast) => { const i = new THREE.InstancedMesh(g, mat, n); i.frustumCulled = false; i.castShadow = cast; i.receiveShadow = true; i.instanceMatrix.setUsage(THREE.DynamicDrawUsage); root.add(i); return i; };
