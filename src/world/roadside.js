@@ -48,6 +48,8 @@ export function buildRoadside(ctx) {
   for (const b of roads.bridges) for (const dir of [1, -1]) sign(b.s - dir * (b.half + 26), dir, [[F.river(b.name), 1.7]]);
   // місця для розвороту: 5.29 на початку, за 200 м – він же з табличкою 7.1.1; у самій кишені стовпів немає
   for (const q of roads.pockets) for (const dir of [1, -1]) { const e = q.half + q.taper; sign(q.s - dir * (e + 4), dir, [[F.turnBack()]]); const s = q.s - dir * (e + 204); if (!roads.bridgeAt(s) && !nearBranch(s, 30)) sign(s, dir, [[F.ahead(200), 0.8], [F.turnBack()]]); }
+  // плечі, далі яких автопоїздові не можна: на початку – 3.18 чи 3.3 з відстанню, далі 5.29; на великих напрямках 3.3 стоїть і за майданчиком, на місцевих там габаритні ворота (turnarea.js)
+  for (const f of roads.sides) if (f.end) { const { kind, b, half, taper, stop } = f.end, ban = kind === 'gate' ? F.height(3.5) : F.noTrucks(), at = (v, faces) => { const p = f.world(7.5, v); stand(p.x, p.z, f.heading, faces); }, a = f.hub.tan + 5, r = q => Math.round(q / 10) * 10; at(a, [[F.ahead(r(stop - a)), 0.8], [ban]]); at(a + 14, [[F.ahead(r(b - half - taper / 2 - a - 14)), 0.8], [F.turnBack()]]); if (kind !== 'gate') at(stop, [[ban]]); }
   /** 1.1–1.2 – за 150–300 м до кривої, у місті за 50–100; повороти, ближчі ніж 300 м один до одного (у місті 100), – один знак 1.3 перед першим */
   const curves = roads.zones.filter(z => z.kind === 'bend' && !inner(z).length), warn = (z, dir, a) => {
     const near = z.town ? 100 : 300, gap = (from, to) => mod((to.s - from.s) * dir) - from.half + from.pad - to.half + to.pad, on = t => t !== z && !t.town === !z.town;

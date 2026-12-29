@@ -38,27 +38,40 @@ export function createCrossflow(j, { seed = 1, rate = 5, most = 8, lane, make = 
       }
       if (!q.firm) for (let u = 0; ; u += 2) { const back = Math.min(u, q.len); body(c, J.place(q.path, q.d - back, Q), q, ahead, end, out); if (back >= q.len) break; }   // автопоїзд гравця – серед blocks, за справжньою позою
     }
-    for (const q of blocks) if (!(c.firm && (q.mine || q.lets)) && !(q.lets && (q.x - c.nx) * Math.sin(q.heading) + (q.z - c.nz) * Math.cos(q.heading) > -q.hl)) for (let u = q.hl; ; u -= 2) { const f = Math.max(u, -q.hl); Q.x = q.x - Math.sin(q.heading) * f; Q.z = q.z - Math.cos(q.heading) * f; Q.heading = q.heading; body(c, Q, q, false, end, out); if (f <= -q.hl) break; }
+    for (const q of blocks) if (!(c.firm && (q.mine || q.lets)) && !(q.lets && c.must > now) && !(q.lets && (q.x - c.nx) * Math.sin(q.heading) + (q.z - c.nz) * Math.cos(q.heading) > -q.hl)) for (let u = q.hl; ; u -= 2) { const f = Math.max(u, -q.hl); Q.x = q.x - Math.sin(q.heading) * f; Q.z = q.z - Math.cos(q.heading) * f; Q.heading = q.heading; body(c, Q, q, false, end, out); if (f <= -q.hl) break; }
     return out;
+  }
+  /** Чи не торкнеться автопоїзд me за найближчі 3 с хвоста того, хто повільно звільняє йому поворот (заїжджає на плече, з якого me вивертає). Осі шляхів розходяться, а справжній причіп на повороті йде до 1,1 м ближче; сусідні смуги – за 3,75 м. Повертає, скільки метрів до того місця, або 1e9 */
+  function clip(me) {
+    const p = me.path, v = Math.max(me.v, 1.5); let gap = 1e9; if (p.straight || me.d > p.out) return gap;
+    for (const q of cars) if (q.go && q.v > 0.3 && q.v < 4 && q.path !== p && Math.hypot(q.x - me.nx, q.z - me.nz) < 22) {
+      const R2 = Math.min(3.6, 1.27 + width(q) / 2 + 1.2) ** 2; for (let t = 0.25; t <= 3 && v * t < gap; t += 0.25) for (let b = q.len / 2; b <= q.len + 0.1; b += q.len / 4) { const Z = J.place(q.path, q.d + q.v * t - b, Q); for (let a = 0; a <= 6; a += 1.5) { const d = me.d + v * t - a, i = clamp(Math.round(d), 0, p.n - 1); if (d > me.d - 3 && (p.xs[i] - Z.x) ** 2 + (p.zs[i] - Z.z) ** 2 < R2) { gap = Math.min(gap, v * t); break; } } }
+    }
+    return gap;
   }
   /** Чи зачіпає точка кузова b (учасник чи перешкода q) шлях c попереду */
   function body(c, b, q, ahead, end, out) {
     const p = c.path, R2 = ((width(c) + (width(q) ?? 2 * q.hw)) / 2 + 0.25) ** 2; if (Math.hypot(b.x - c.nx, b.z - c.nz) >= 60) return;
     for (let i = Math.max(0, Math.ceil(c.d - 0.5)); i <= end; i++) { const g = i - c.d; if (g >= out.gap && g >= out.cross) return; if ((p.xs[i] - b.x) ** 2 + (p.zs[i] - b.z) ** 2 >= R2) continue; const m = J.place(p, i, P), al = Math.cos(b.heading - m.heading); if (al < -0.5 && c.d > p.stop && q.path) return;   // зустрічний на своєму шляху – розминемося; хто стоїть у моїй смузі (обганяв і не встиг) – перешкода
-      if (al < 0.7 && !ahead) { if (g < out.cross) { out.cross = g; out.cv = q.v; out.near = q.rolls ? 3 : 1.2; out.room = q.rolls ? 2 : 0.7; } } else if (g < out.gap) { out.gap = g; out.v = ahead ? q.v : Math.max(0, q.v * al); out.who = q; } return; }
+      if (al < 0.7 && !ahead) { if (g < out.cross) { out.cross = g; out.xwho = q; out.cv = q.v; out.near = q.rolls ? 3 : 1.2; out.room = q.rolls ? 2 : 0.7; } } else if (g < out.gap) { out.gap = g; out.v = ahead ? q.v : Math.max(0, q.v * al); out.who = q; } return; }
   }
   /** Стоїть борт у борт з автопоїздом, що саме рушає чи повертає: задній кут причепа ще йде вбік */
   const beside = c => c.v < 0.5 && blocks.some(q => { if (!q.rolls) return false; const X = c.x - q.x, Z = c.z - q.z, sn = Math.sin(q.heading), cs = Math.cos(q.heading), C = Math.abs(Math.cos(c.heading - q.heading)), N = Math.abs(Math.sin(c.heading - q.heading)), l = c.len / 2, w = width(c) / 2; return Math.abs(X * sn + Z * cs) < q.hl + l * C + w * N + 0.6 && Math.abs(X * cs - Z * sn) < q.hw + w * C + l * N + 0.4; });
   const A = {};
+  let now = 0;
   function drive(c, dt, t, snow) {
+    now = t;
     const p = c.path, K = snow ? { a: Math.min(c.k.a, 0.8), b: 1.2, T: c.k.T + 1 } : c.k, cap = J.caps(p, snow ? 0.8 : 1.6, c.len, snow ? 0.7 : 1.4); let v0 = Math.min(c.top * (snow && !c.onRing ? 0.75 : 1), cap[clamp(Math.ceil(c.d), 0, p.n - 1)]);
     c.side = snow ? 0.8 : 1.6; c.a = K.a; if (!c.go && !J.j.light && (J.round || !p.A.main)) v0 = Math.min(v0, Math.sqrt(30 + 2 * (snow ? 0.7 : 1.3) * Math.max(0, p.stop - c.d)));   // до лінії, де поступаються, під'їжджають повільно
     v0 = Math.max(v0, c.v / (1 + (snow ? 1 : 2) / K.a) ** 0.25); J.place(p, c.d, P); c.nx = P.x; c.nz = P.z; leader(c, A); const most = snow ? 3 : 7.5; let acc = Math.min(idm(c.v, v0, 1e9, 0, K, most), idm(c.v, 99, A.gap, c.v - A.v, K, most));
     if (A.zip < 1e8) acc = Math.min(acc, Math.max(snow ? -1.5 : -3, idm(c.v, 99, Math.max(0.5, A.zip), c.v - A.zv, K, most)));
     if (A.slow < 1e8) acc = Math.min(acc, Math.max(-most, A.slow));
     if (A.cross < 1e8) { const need = c.v * c.v / (2 * Math.max(0.3, A.cross - A.room)); acc = Math.min(acc, A.cross < A.near ? -Math.min(most, Math.max(1, need)) : need > 0.9 ? -Math.min(most, need) : c.v < 0.5 ? 0 : 0.3); }
-    const s = shut(c) ?? J.gate(c, all, t); c.wait = s !== null && s < 3 && c.v < 0.5; if (s !== null && s < 90) acc = Math.min(acc, idm(c.v, 99, Math.max(0.4, s + 1.2), c.v, K, most));
+    if (c.must > t) c.go = true; c.red = !c.go && c.d < p.stop + 0.3 && (J.light(p.from, t) ?? 'green') !== 'green'; c.why = A.gap < 14 ? A.who : A.cross < 6 ? A.xwho : null;
+    const s = c.must > t ? null : shut(c) ?? J.gate(c, all, t); c.wait = s !== null && s < 3 && c.v < 0.5; if (s !== null && s < 90) acc = Math.min(acc, idm(c.v, 99, Math.max(0.4, s + 1.2), c.v, K, most));
     if (acc > 0 && beside(c)) acc = -1;
+    // запобіжник (unjam.js): двоє зійшлися ніс у ніс – перший здає назад, якщо позаду вільно
+    if (c.retreat > t && c.d > c.len + 1) { const back = c.d - c.len; J.place(p, Math.max(0, back - 1.5), P); if (!all.concat(blocks).some(q => { if (q === c) return false; const hl = q.hl ?? q.len / 2, o = q.path ? J.place(q.path, q.d - hl, Q) : q, x = P.x - o.x, z = P.z - o.z, sn = Math.sin(o.heading), cs = Math.cos(o.heading); return Math.abs(x * sn + z * cs) < hl + 1 && Math.abs(x * cs - z * sn) < (width(q) ?? 2 * q.hw) / 2 + width(c) / 2; })) { c.d -= 0.9 * dt; c.v = c.acc = 0; c.brake = false; c.go = c.d > p.stop; return; } }
     c.held = c.go ? 0 : c.wait ? c.held + dt : c.held; c.stood = c.go ? 0 : (c.stood ?? 0) + (c.v < 0.5 ? dt : 0); c.acc = acc; c.v = Math.max(0, c.v + acc * dt); c.d += c.v * dt; c.brake = acc < -0.6 || c.v < 0.3; const dir = p.straight ? 0 : p.left ? -1 : 1; c.blink = c.d > p.out ? 0 : J.round ? (c.d > p.out - 16 ? 1 : 0) : c.d > p.stop - 45 ? dir : 0;
   }
   return {
@@ -66,7 +79,7 @@ export function createCrossflow(j, { seed = 1, rate = 5, most = 8, lane, make = 
     /** Чи їхати чужому учасникові: див. gate у junction.js; разом із «зачекай, доки автопоїзд мине дугу» */
     gate: (me, t) => { const a = shut(me) ?? J.gate(me, all, t), b = J.aside(me, all); return a === null ? b : b === null ? a : Math.min(a, b); },
     /** Хто попереду чужого учасника на його шляху: { gap, v } */
-    ahead(me) { J.place(me.path, me.d, P); me.nx = P.x; me.nz = P.z; leader(me, A); if (A.cross < A.gap && A.cv < 1) { A.gap = A.cross; A.v = 0; } return A; },   // хто став упоперек шляху, той теж попереду
+    ahead(me) { J.place(me.path, me.d, P); me.nx = P.x; me.nz = P.z; leader(me, A); if (A.cross < A.gap && A.cv < 1) { A.gap = A.cross; A.v = 0; } if (me.d > me.path.stop) { const g = clip(me); if (g < A.gap) { A.gap = Math.max(0.5, g - 0.5); A.v = 0; } } return A; },   // хто став упоперек шляху, той теж попереду
     /** Перехрестя щойно оживає: на бічних плечах уже хтось їде */
     fill(r) { for (const f of feed) { f.t = r() * 60 / rate; if (r() < 0.7) { const to = J.j.arms.filter(a => a !== f.a), p = J.path(f.a.id, to[Math.floor(r() * to.length)].id); add(f.a.id, p.to, undefined, 14 + r() * Math.max(0, p.stop - 50)); } } },
     step(dt, t, outer = [], { snow = false, spawn = true, blocks: hard = [], wrong: bad = none } = {}) {

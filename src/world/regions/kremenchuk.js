@@ -26,12 +26,12 @@ export default {
   // виїзди (src/core/exits.js): at – бічна дорога зі sides, near – двір, біля міста якого виїзд
   exits: [{ id: 'to_east', at: 'poltava_gate', to: 'east', near: 'kremenchuk_mecha', label: N('Виїзд на Полтаву', 'Road to Poltava', 'Straße nach Poltawa'), go: N('Їхати до Полтави', 'Drive to Poltava', 'Nach Poltawa fahren') }],
   // вузли, де траса повертає; at – вузли осі з gen.mjs
-  junctions: [{ id: 'avenue_round', kind: 'round', at: [360, -900] }, { id: 'kriukiv_turn', kind: 'X', at: [440, 740], light: true }, { id: 'pine_turn', kind: 'T', at: [-2420, 2330], arms: ['ahead'] }, { id: 'gate_turn', kind: 'T', at: [2300, -1660], arms: ['ahead'] }],
+  junctions: [{ id: 'avenue_round', kind: 'round', at: [360, -900], ends: { right: 'ban', left: 'ban' } }, { id: 'kriukiv_turn', kind: 'X', at: [440, 740], light: true, ends: { ahead: 'ban', back: 'ban' } }, { id: 'pine_turn', kind: 'T', at: [-2420, 2330], arms: ['ahead'], ends: { ahead: 'gate' } }, { id: 'gate_turn', kind: 'T', at: [2300, -1660], arms: ['ahead'], ends: { ahead: 'gate' } }],
   relief,
   river: { level: -8, deck: 11.5, z: x => 110 + 45 * Math.sin((x + 300) / 900) + 400 * smoothstep(-700, -2300, x), half: x => 125 + 14 * noise2(x / 420, 5.1, 41) + 900 * smoothstep(-400, -2000, x), banks: [420, 390] },
-  // рівне місце під пірс (docs/review/story/kremenchuk.md, розділ 5): at – край води, dir – від берега до води, вода −8 м; числа рахує dev/kremenchuk/shore.mjs
-  pier: { at: [-1822.2, 1429.4], dir: [-0.501, -0.866] },
-  reserve: [{ near: [-1793.5, 1585.3], lat: 158.5, r: 34 }, { near: [-1730.1, 1569.2], lat: 153.8, r: 32 }, { near: [-1750.5, 1575.1], lat: 183.9, r: 30 }],   // без верб між двором і пірсом
+  // рівне місце під пірс (docs/review/story/kremenchuk.md, розділ 5): at – край води, dir – від берега до води, вода −8 м; числа рахує dev/kremenchuk/shore.mjs. Від дока щоглу видно між ліхтарем і рогом майстерні
+  pier: { at: [-1877, 1456.5], dir: [-0.382, -0.924] },
+  reserve: [{ near: [-1684.6, 1554.6], lat: 139.9, r: 22 }, { near: [-1726.7, 1568.1], lat: 143.2, r: 26 }, { near: [-1782.7, 1583.1], lat: 144.8, r: 28 }, { near: [-1841.7, 1592.2], lat: 140.9, r: 32 }],   // без верб між двором і пірсом
   // прикмети (src/world/landmarks/<id>.js, моделі – dev/landmarks3d): вокзал і колесо видно з мосту, церкву – за поворотом у Крюкові, стели – праворуч за ходом на в'їздах. Поля – як у regions/east.js
   places: [
     { id: 'kremenchuk_station', at: [480, -45], face: [400, 110], r: 17, w: 23, view: 40, viewR: 60 },

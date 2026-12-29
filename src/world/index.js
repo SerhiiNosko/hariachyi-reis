@@ -105,8 +105,8 @@ export function createWorld({ scene, renderer, quality, region = 'east' }) {
     setWeather(w) { weather.set(w); if (weather.jump) { weather.jump = false; dirty = true; started = false; } }, isNight: () => U.uNight.value > 0.5, get wetness() { return weather.wet; }, get snow() { return weather.snow; },
     /** Коли лежить сніг: 1 – під колесом накатана колія до асфальту чи розчищений двір, 0 – сніг */
     trackAt: createTracks(roads),
-    /** Сюжет: вітряк на пагорбі, стан 0…5; стелаж і стіл у дворі кузні */
-    setMill: story.setMill, setForgeYard: story.setForgeYard,
+    /** Сюжет: вітряк на пагорбі, стан 0…5; стелаж і стіл у дворі кузні; рука у воротах цеху мехатроніки, 0 або 1; пірс і човен у Світловодську, 0…3 */
+    setMill: story.setMill, setForgeYard: story.setForgeYard, setArm: story.setArm, setBoat: story.setBoat, filmPier: story.filmPier,
     /** Впізнавані місця з фактичними координатами (зупинок із петриківським розписом кілька – id той самий) */
     places: roads.map.places.filter(p => p.at && !p.own).map(p => { const q = p.mark && roads.plazas.find(t => t.id === p.id)?.world(...p.mark); return { id: p.id, x: q?.x ?? p.at[0], z: q?.z ?? p.at[1] }; }).concat(roads.wayside.filter(w => w.place).map(w => ({ id: w.id, x: w.x, z: w.z }))),
     setMarker(id) { const s = roads.sites.find(q => q.id === id); marker.visible = !!s; if (s) { marker.position.set(s.dock.x, s.y, s.dock.z); marker.rotation.y = s.dock.heading; } },
@@ -115,7 +115,7 @@ export function createWorld({ scene, renderer, quality, region = 'east' }) {
     update(dt, focus, box, trailer) {
       time += dt; U.uTime.value = time; U.uFocus.value.copy(focus); weather.step(dt); const { rain, snow, fall, gloom } = weather; U.uWet.value = weather.wet; U.uRain.value = rain; U.uSnow.value = snow; U.uFall.value = fall; field.visible = snow === 0; rainM.userData.follow(dt, focus, box);
       skyT -= dt; if (dirty && (skyT <= 0 || !started)) { labels.slot('temperature', temperature(weather.kind, hours)); sky.set(hours, gloom, !started); gloomSky = gloom; dirty = false; started = true; skyT = 0.1; } else if (Math.abs(gloom - gloomSky) > 0.04 || (weather.settled() && gloomSky !== gloom)) dirty = true;
-      sky.update(dt); placeSun(focus, box); bulbsAt(focus, dt); landmarks.update(focus); story.update(focus); ctx.knock.update(dt, box, trailer); wayside.update(focus); trees.update(focus); grass.update(focus); crops.update(focus, box, trailer); winter.update(snow); U.uMist.value = 0.3 + 5.5 * Math.max(0, 1 - Math.abs(hours - 6.4) / 2.4) + 2.4 * Math.max(0, 1 - Math.abs(hours - 19) / 1.4) + rain * 0.55 + fall * 0.37; U.uFogDens.value = (HAZE[quality.id] + rain + fall * 0.9) / quality.viewDist;
+      sky.update(dt); placeSun(focus, box); bulbsAt(focus, dt); landmarks.update(focus); story.update(focus, dt); ctx.knock.update(dt, box, trailer); wayside.update(focus); trees.update(focus); grass.update(focus); crops.update(focus, box, trailer); winter.update(snow); U.uMist.value = 0.3 + 5.5 * Math.max(0, 1 - Math.abs(hours - 6.4) / 2.4) + 2.4 * Math.max(0, 1 - Math.abs(hours - 19) / 1.4) + rain * 0.55 + fall * 0.37; U.uFogDens.value = (HAZE[quality.id] + rain + fall * 0.9) / quality.viewDist;
       for (let i = 0; i < chunks.length; i++) { const m = chunks[i], c = m.geometry.userData.center, d = Math.max(Math.abs(c[0] - focus.x), Math.abs(c[1] - focus.z)) - 160, far = quality.viewDist * 1.9; m.visible = d < far; const ix = LOD[d < 420 ? 0 : d < 1000 ? 1 : 2]; if (m.geometry.index !== ix) m.geometry.setIndex(ix); }
       ctx.props.cull(focus, quality.viewDist); city.cull(focus, quality.viewDist * 1.6);
     },

@@ -3,6 +3,7 @@ import { DIE_PARTS } from '../sim/dieforging.js';
 import { cleanBonus } from './handsfree.js';
 import { READY, OWN_SITE } from './growth.js';
 import { READY as TAUGHT } from './knowledge.js';
+import kremenchuk from '../world/regions/kremenchuk.js';
 const X = (uk, en, de) => ({ uk, en, de });
 /** Прокатний цех: з'являється у списку разом із курсом «Прокатка» */
 export const FRAMEBARS = { id: 'framebars', title: X('Штаби для рам сільгоспмашин', 'Flat bars for farm machinery frames', 'Flachstäbe für Landmaschinenrahmen'),
@@ -16,6 +17,30 @@ export const FLANGE = { id: 'flange40x', title: X('Фланці з маточи�
   material: 'st40x', part: 'flange', ops: ['heat', 'die', 'quench', 'temper', 'inspect'], count: Math.round(12000 / DIE_PARTS.flange.massKg / 100) * 100, unitKg: DIE_PARTS.flange.massKg, pay: 110000,
   from: 'dnipro_metal', via: OWN_SITE, to: 'poltava_agro', kit: 'press40',
   spec: { finish: 'die', part: 'flange', section: 42, hrc: [27, 34] } };
+/**
+ * Друга історія: Кременчук і Світловодськ (docs/review/story/kremenchuk.md). У списку з'являються разом із картою, коли в неї зникає trial.
+ * after – після яких замовлень відкривається; ship – година виїзду з партією; mild – цей рейс не взимку. Плата – пропозиція, як у FLANGE.
+ */
+const gears = Math.round(12000 / DIE_PARTS.gear.massKg / 100) * 100;
+export const HARBOUR = [
+  { id: 'pierst3', title: X('Швелери для пірса', 'Channels for a pier', 'U-Profile für einen Steg'),
+    why: X('Холодну штабу Ст3 згинають у валках на швелер. Пірс будують у Світловодську, біля самої води.', 'Cold S235 strip is roll-formed into channels. The pier is being built in Svitlovodsk, right by the water.', 'Kaltes Band aus S235 wird zu U-Profilen gewalzt. Der Steg entsteht in Switlowodsk, direkt am Wasser.'),
+    material: 'st3', part: 'channel', ops: ['profile'], count: 2000, unitKg: 4.16, pay: 88000,
+    from: 'dnipro_metal', via: 'poltava_profile', to: 'svitlovodsk_boats', after: ['washer45', 'winch40x', 'gear40x', 'tentpost', 'share65g'],
+    spec: { web: 60, flange: 30, s: 2, r: 10, dist: 300, tol: 1, length: 2500, count: 2000 } },
+  { id: 'armgear40x', title: X('Шестерні для маніпулятора', 'Gears for a robot arm', 'Zahnräder für einen Roboterarm'),
+    why: X('Заготовки зі сталі 40Х штампують у кузні. Зуби наріжуть уже в Кременчуці, у цеху мехатроніки.', 'The 41Cr4 blanks are die-forged in the forge. The teeth are cut in Kremenchuk, at the mechatronics shop.', 'Die Rohlinge aus 41Cr4 werden in der Schmiede gepresst. Verzahnt wird in Krementschuk, in der Mechatronik-Werkstatt.'),
+    material: 'st40x', part: 'gear', ops: ['heat', 'die', 'quench', 'temper', 'inspect'], count: gears, unitKg: DIE_PARTS.gear.massKg, pay: 108000,
+    from: 'dnipro_metal', via: 'kharkiv_forge', to: 'kremenchuk_mecha', after: ['pierst3'], ship: 7,
+    spec: { finish: 'die', part: 'gear', section: 30, hrc: [27, 34] } },
+  { id: 'boatgear40x', title: X('Шестерні для човнових лебідок', 'Gears for boat winches', 'Zahnräder für Bootswinden'),
+    why: X('Автоматична лінія штампує сама. Твоя робота – датчики, умова ходу, регулятор і рух преса.', 'The automatic line forges by itself. Your job is the sensors, the stroke condition, the controller and the press motion.', 'Die automatische Linie schmiedet selbst. Deine Arbeit sind Sensoren, Hubbedingung, Regler und Pressenbewegung.'),
+    material: 'st40x', part: 'gear', ops: ['line'], count: gears, unitKg: DIE_PARTS.gear.massKg, pay: 104000,
+    from: 'dnipro_metal', via: 'kremenchuk_mecha', to: 'svitlovodsk_boats', after: ['armgear40x'], ship: 13.75, mild: true,
+    spec: { part: 'gear', count: gears } }
+];
+/** Замовлення ще чекає: замало виконаних (needs) або не зроблено попереднє (after) */
+export const waits = (o, done) => (o.needs ?? 0) > done.length || !!o.after?.some(id => !done.includes(id));
 export const ORDERS = [
   { id: 'washer45', title: X('Заготовки опорних шайб', 'Thrust washer blanks', 'Rohlinge für Druckscheiben'),
     why: X('Перше замовлення, для комбайнів: осадка на молоті й поліпшення сталі 45.', 'First job, for combines: hammer upsetting and quench-and-temper of C45.', 'Erster Auftrag, für Mähdrescher: Stauchen am Hammer und Vergüten von C45.'),
@@ -43,7 +68,8 @@ export const ORDERS = [
     from: 'dnipro_metal', via: 'kharkiv_forge', to: 'poltava_agro', needs: 2,
     spec: { finish: 'hammer', stock: { d: 32, h: 65 }, h: 15, tol: 1, section: 15, hrc: [38, 45] } },
   ...(TAUGHT.includes('roll') ? [FRAMEBARS] : []),
-  ...(READY.includes('press40') ? [FLANGE] : [])
+  ...(READY.includes('press40') ? [FLANGE] : []),
+  ...(kremenchuk.trial ? [] : HARBOUR)
 ];
 export const jobOf = o => ({ id: o.id, title: o.title, material: o.material, part: o.part, ops: o.ops, spec: o.spec });
 

@@ -199,8 +199,8 @@ ROAD.push(
   { id: 'b8.1', who: 'olia', leg: 'toMetal', slot: 'early', ep: 8, text: X('Гаразд, човен мій. Двадцять років бачу синє лише на карті. Схотіла перевірити.', 'All right, the boat is mine. Twenty years of blue on a map. I wanted to check.', 'Gut, das Boot ist meins. Zwanzig Jahre Blau auf der Karte. Ich wollte nachsehen.') },
   { id: 'b8.2', who: 'hnat', leg: 'toForge', slot: 'early', ep: 8, text: X('Мовчала про човен! І правильно. Я про вітряк теж мовчав.', 'Not a word about the boat! Quite right. I kept quiet about the windmill too.', 'Kein Wort über das Boot! Richtig so. Ich habe auch über die Mühle geschwiegen.') },
   { id: 'b8.3', who: 'olia', leg: 'toForge', slot: 'late', ep: 8, text: X('У будні на ньому вчитимуться діти. А в неділю він мій.', 'On weekdays children will learn to sail on it. On Sundays it\'s mine.', 'Werktags lernen Kinder darauf segeln. Und sonntags gehört es mir.') },
-  { id: 'b8.9', who: 'nina', leg: 'toCustomer', slot: 'bridge', ep: 8, text: X('Кав\'ярню зачинено, на дверях записка: «Пішла в море». Побачимось на пірсі.', 'The café is shut, the note says “Gone to sea”. See you on the pier.', 'Das Café ist zu, am Zettel steht: „Bin auf See“. Wir sehen uns am Steg.') },
-  { id: 'b8.10', who: 'olia', leg: 'toCustomer', slot: 'shore', ep: 8, text: X('{Side} синє. Точно як на карті, тільки ворушиться.', 'The blue is {side}. Just like on the map, only it moves.', '{Side} ist das Blau. Genau wie auf der Karte, nur bewegt es sich.') }
+  { id: 'b8.9', who: 'olia', leg: 'toCustomer', slot: 'shore', ep: 8, text: X('{Side} синє. Точно як на карті, тільки ворушиться.', 'The blue is {side}. Just like on the map, only it moves.', '{Side} ist das Blau. Genau wie auf der Karte, nur bewegt es sich.') },
+  { id: 'b8.10', who: 'nina', leg: 'toCustomer', slot: 'pier', ep: 8, text: X('Кав\'ярню зачинено, на дверях записка: «Пішла в море». Побачимось на пірсі.', 'The café is shut, the note says “Gone to sea”. See you on the pier.', 'Das Café ist zu, am Zettel steht: „Bin auf See“. Wir sehen uns am Steg.') }
 );
 STOPS.push(
   { id: 'b6.4', who: 'taras', at: 'before', ep: 6, text: X('Сталь три, звичайна. У воді вона іржавіє, тому пірс потім пофарбують.', 'Plain S235. It rusts in water, so they\'ll paint the pier afterwards.', 'Einfacher S235. Im Wasser rostet er, darum wird der Steg später gestrichen.') },
@@ -230,8 +230,7 @@ STOPS.push(
 /** Гачки другої історії: who і radio – хто кличе далі */
 Object.assign(HOOKS, {
   armgear40x: { who: 'olia', radio: true, ready: X('Далі шестерні для Кременчука. Гнат уже гріє штамп.', 'Next, gears for Kremenchuk. Hnat is already warming the die.', 'Als Nächstes Zahnräder für Krementschuk. Hnat wärmt schon das Gesenk.') },
-  boatgear40x: { who: 'taras', ready: X('Далі шестерні для човнових лебідок. Курс у тебе є, рука чекає.', 'Next, gears for boat winches. You\'ve passed the course, and the arm is waiting.', 'Als Nächstes Zahnräder für Bootswinden. Den Kurs hast du, der Arm wartet.'),
-    study: X('Далі шестерні для човнових лебідок. Лінія ще сліпа, тож спершу зазирни на кафедру.', 'Next, gears for boat winches. The line is still blind, so drop by the department first.', 'Als Nächstes Zahnräder für Bootswinden. Die Linie ist noch blind, schau erst am Lehrstuhl vorbei.') }
+  boatgear40x: { who: 'taras', ready: X('Далі шестерні для човнових лебідок. Лінію можна спершу спробувати на кафедрі.', 'Next, gears for boat winches. You can try the line at the department first.', 'Als Nächstes Zahnräder für Bootswinden. Die Linie kannst du vorher am Lehrstuhl testen.') }   // заняття з мехатроніки – за бажанням, замовлення воно не замикає
 });
 REJECTED.svitlovodsk = [{ id: '7.4', who: 'olia', radio: true, text: X('Цю партію повернули. Нічого, море нікуди не дінеться.', 'This batch came back. Never mind, the sea isn\'t going anywhere.', 'Diese Partie kam zurück. Macht nichts, das Meer läuft nicht weg.') }];
 

@@ -14,7 +14,7 @@ export function createTrafficSound(ctx) {
   const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -12; comp.connect(ctx.destination); const master = gain(0, comp), wall = filter('lowpass', 9000, 0.4, master);
   const sr = ctx.sampleRate, n = Math.round(sr * 2.7), x = Math.round(sr * 0.1), buf = ctx.createBuffer(1, n, sr), d = buf.getChannelData(0), r = rng(77), raw = new Float32Array(n + x); let a = 0; for (let i = 0; i < n + x; i++) { a = a * 0.86 + (r() * 2 - 1) * 0.3; raw[i] = a; } for (let i = 0; i < n; i++) d[i] = i < x ? raw[i] * (i / x) + raw[n + i] * (1 - i / x) : raw[i];   // стик без клацання
   const V = Array.from({ length: VOICES }, (_, i) => { const pan = node(ctx.createStereoPanner(), wall), g = gain(0, pan), f = filter('bandpass', 700, 0.5, g), hum = gain(0, pan), o = ctx.createOscillator(), s = ctx.createBufferSource(); o.type = 'sawtooth'; o.frequency.value = 48; o.connect(filter('lowpass', 160, 0.7, hum)); o.start(); s.buffer = buf; s.loop = true; s.connect(f); s.start(0, i * 0.6); return { pan, g, f, hum, o, s, id: -1 }; });
-  const set = (p, v, tau = 0.05) => p.setTargetAtTime(v, ctx.currentTime, tau); let hornT = 0;
+  const set = (p, v, tau = 0.05) => { if (Number.isFinite(v)) p.setTargetAtTime(v, ctx.currentTime, tau); }; let hornT = 0;   // тягач миттєво переставили – відстань на кадр не число: звук лишається, як був
   return {
     /** list – до чотирьох найближчих: { id, kind, d, v, closing, side (−1 ліворуч … 1 праворуч) } */
     update(dt, list, { inside = true, wetness = 0 } = {}) {

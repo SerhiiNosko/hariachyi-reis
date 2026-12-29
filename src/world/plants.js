@@ -37,7 +37,7 @@ export function plantTrees(roads, terrain, land, max, blocked = () => false, gar
   const free = (x, z, m) => { const r = roads.nearestRing(x, z, 40); if (r && r.dist < m || roads.hubGap(x, z) < m - 4) return false; for (const f of roads.branches) { const { u, b } = roads.local(f, x, z); if (b > -5 && b < f.len + 6 && Math.abs(u) < 14) return false; if (f.yard && u > -84 && u < 44 && b > 82 && b < 214) return false; } return shore(x, z) > 5 && !blocked(x, z) && !land.held(x, z, 4); };
   const push = (to, x, y, z, sp, s, white) => { if (lite && sp === S.maple) sp = S.oak; const u = R(), v = R(), t = TURN[sp] ?? 0; to.push(x, y, z, s, sp, R() * 6.283, leafTone(x, z, sp, u, v), white + (R() < t ? 0.25 + 0.65 * R() : 0)); };
   let white = 0; const add = (to, x, z, sp, s, m = 13) => { if (Math.abs(x) > roads.map.half - 20 || Math.abs(z) > roads.map.half - 20 || land.inView(x, z) || !free(x, z, m)) return false; push(to, x, terrain.gridHeight(x, z) - 0.12, z, sp, s, white); return true; };
-  const spans = a => (a ?? []).map(p => ({ s: roads.nearestRing(...p.near).s, half: p.half })), openAt = spans(roads.map.open), pineAt = spans(roads.map.pines), inside = (a, s, m = 0) => a.some(p => Math.abs(roads.wrapD(s, p.s)) < p.half + m);
+  const spans = a => (a ?? []).map(p => ({ s: roads.nearestRing(...p.near).s, half: p.half, side: p.side })), openAt = spans(roads.map.open), pineAt = spans(roads.map.pines), inside = (a, s, m = 0, side = 0) => a.some(p => (!p.side || !side || p.side === side) && Math.abs(roads.wrapD(s, p.s)) < p.half + m);      // side – відкрито лише з одного боку
   // Ліси з карти (map.woods): еліпс, частки порід і густота; межу з рваним краєм дає land.oak. Без них нічого не змінюється
   const woods = roads.map.woods ?? [], oak = woods.length && land.oak ? land.oak : () => 0;
   const woodAt = (x, z) => woods.find(w => { const c = Math.cos(w.turn ?? 0), s = Math.sin(w.turn ?? 0), dx = x - w.at[0], dz = z - w.at[1]; return ((dx * c + dz * s) / w.a) ** 2 + ((dz * c - dx * s) / w.b) ** 2 < 1.7; }) ?? woods[0];
@@ -64,7 +64,7 @@ export function plantTrees(roads, terrain, land, max, blocked = () => false, gar
       const k = inside(pineAt, s, 0) ? 1 : 0.45; for (let lat = 12.5; lat < 62; lat += 4.2) if (R() < k * (lat < 26 ? 0.66 : 0.56)) { const e = lat < 21 ? 0.3 : 0.1, u = R(); put(lat + R() * 4, u > e ? S.pine : u < e * 0.6 ? S.birch : S.oak, u > e ? 0.82 + R() * 0.36 : 0.5 + R() * 0.4, 12.2, bir); }
       if (R() < 0.8 * k) put(12.8 + R() * 5, S.shrub, 0.5 + R() * 0.6, 12.4); if (R() < 0.7 * k) put(18 + R() * 16, S.shrub, 0.4 + R() * 0.6, 12.4); continue;
     }
-    if (inside(openAt, s)) { if (R() < 0.012) put(20 + R() * 9, R() < 0.5 ? S.shrub : S.willow, 0.7 + R() * 0.4); continue; }
+    if (inside(openAt, s, 0, side)) { if (R() < 0.012) put(20 + R() * 9, R() < 0.5 ? S.shrub : S.willow, 0.7 + R() * 0.4); continue; }
     const g = smoothstep(0, 0.07, fr) * smoothstep(1, 0.93, fr);
     if (kind === 'poplar') { if (Math.round(s / 4.4) % 2) put(15.5, S.poplar, 0.86 + R() * 0.3); if (R() < 0.62) put(16.5 + R() * 3, S.shrub, 0.6 + R() * 0.6); if (R() < 0.3 * g) put(20.5 + R() * 2, R() < 0.6 ? S.maple : S.acacia, 0.5 + R() * 0.3); }
     else if (kind === 'belt') {       // 2–4 ряди; порода ряду тримається 20–40 м, у стіні зрідка просвіти
@@ -94,7 +94,7 @@ export function plantTrees(roads, terrain, land, max, blocked = () => false, gar
   // 3. полезахисні смуги на межах полів, поруч із польовою дорогою (вона з додатного боку межі): ближче до траси – у 2–3 ряди з кущами, вдалині – один ряд
   const strip = (i, j, along, n, sp, u, few, many) => {      // u – чи ростиме смуга: удалині частка few, біля траси – many
     let rows = 0, thin = false; for (let q = 0, next = 0; q < n; q += 5.2) {
-      if (q >= next) { next = q + 40; const c = along(q + 20, 0), r = roads.nearestRing(c.x, c.z, 1000); rows = u > (r && r.dist < 420 ? many : few) ? 0 : !r ? 1 : r.dist < 420 ? 3 : 2; thin = !!r && r.dist < 330 && inside(openAt, r.s, 60); }
+      if (q >= next) { next = q + 40; const c = along(q + 20, 0), r = roads.nearestRing(c.x, c.z, 1000); rows = u > (r && r.dist < 420 ? many : few) ? 0 : !r ? 1 : r.dist < 420 ? 3 : 2; thin = !!r && r.dist < 330 && inside(openAt, r.s, 60, Math.sign(r.lat)); }
       for (let k = 0; k < rows; k++) { if (R() > (thin ? 0.3 : rows > 1 ? 0.86 : 0.6)) continue; const p = along(q + R() * 3, (k - (rows - 1) / 2) * 3.2 - 3.6 + R() * 1.6 - 0.8); if (soil(p)) add(rows > 2 ? mid : far, p.x, p.z, pick(sp, clamp(0.5 + 0.6 * noise2(q / 29, i * 7 + j + k * 3.1, 54) + 0.5 * (R() - 0.5), 0, 0.999)), 0.72 + R() * 0.45, 26); }
       if (rows > 1 && !thin && R() < 0.7) { const p = along(q + R() * 4, R() < 0.5 ? -0.4 - R() : -3.6 - rows * 1.6 - R() * 1.6); if (soil(p)) bush(rows > 2 ? mid : far, p.x, p.z, 1.1, 26); }
     }

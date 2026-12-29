@@ -46,10 +46,10 @@ function bend(before, after) {
   const s = Math.sign(turn), n = right(u), w = right(v), wide = turn > 0 ? SWING : [-WIDE[0], -WIDE[1]], A = add(P, n, -wide[0]), B = add(Q, w, -wide[1]), k = ((B[0] - A[0]) * v[1] - (B[1] - A[1]) * v[0]) / sin, I = add(A, u, k);
   const half = Math.tan(Math.abs(turn) / 2), T = Math.min((turn > 0 ? RIGHT : LEFT) * half, Math.max(1, Math.min(k, dot([B[0] - I[0], B[1] - I[1]], v)))), R = T / half, a0 = add(I, u, -T), a1 = add(I, v, T), c = add(a0, n, s * R), arc = [];
   for (let i = 0, m = Math.max(4, Math.ceil(Math.abs(turn) * R / 2)); i <= m; i++) { const a = turn * i / m, x = a0[0] - c[0], z = a0[1] - c[1]; arc.push([c[0] + x * Math.cos(a) - z * Math.sin(a), c[1] + x * Math.sin(a) + z * Math.cos(a)]); }
-  // смуги дотягуємо до дуги; на FADE м від неї тягач вертається у свою смугу
-  const fade = (q, d, e, by) => add(q, e, -by * (1 - smooth(d / FADE))), line = (q, d, l) => Array.from({ length: Math.max(0, Math.ceil(l / 2)) }, (_, i) => add(q, d, 2 * (i + 1)));
-  const head = [...before, ...line(P, u, k - T)].map(q => [q, dot([a0[0] - q[0], a0[1] - q[1]], u)]).filter(([q, d]) => d > 0.5 || Math.hypot(q[0] - a0[0], q[1] - a0[1]) > 80).map(([q, d]) => fade(q, d, n, wide[0]));
-  const tail = [...line(Q, [-v[0], -v[1]], dot([Q[0] - a1[0], Q[1] - a1[1]], v)).reverse(), ...after].map(q => [q, dot([q[0] - a1[0], q[1] - a1[1]], v)]).filter(([q, d]) => d > 0.5 || Math.hypot(q[0] - a1[0], q[1] - a1[1]) > 80).map(([q, d]) => fade(q, d, w, wide[1]));
+  // смуги дотягуємо до дуги; на FADE м від неї тягач вертається у свою смугу. Саме відстань, а не проєкція на напрям: траса – кільце, і далеко звідси проєкція знову від'ємна
+  const fade = (q, c, e, by) => add(q, e, -by * (1 - smooth(Math.hypot(q[0] - c[0], q[1] - c[1]) / FADE))), line = (q, d, l) => Array.from({ length: Math.max(0, Math.ceil(l / 2)) }, (_, i) => add(q, d, 2 * (i + 1)));
+  const head = [...before, ...line(P, u, k - T)].map(q => [q, dot([a0[0] - q[0], a0[1] - q[1]], u)]).filter(([q, d]) => d > 0.5 || Math.hypot(q[0] - a0[0], q[1] - a0[1]) > 80).map(([q]) => fade(q, a0, n, wide[0]));
+  const tail = [...line(Q, [-v[0], -v[1]], dot([Q[0] - a1[0], Q[1] - a1[1]], v)).reverse(), ...after].map(q => [q, dot([q[0] - a1[0], q[1] - a1[1]], v)]).filter(([q, d]) => d > 0.5 || Math.hypot(q[0] - a1[0], q[1] - a1[1]) > 80).map(([q]) => fade(q, a1, w, wide[1]));
   return [...head, ...arc, ...tail];
 }
 /** Маршрут у тому самому вигляді, що й roads.route(): рівномірний крок, { points: x,z,…; length } */

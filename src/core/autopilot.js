@@ -213,7 +213,7 @@ export function createAutopilot() {
     const hold = v < 0.15 && (room < 0.6 || free <= 0.05 || (leader && leader.gap < 4)), done = left < step * 1.5 && v < 0.4; if (hold) { want = Math.max(0, want); want = 0; meas = extra = grab = ref = 0; slowing = false; }
     const top = Math.min(1.6, 9.5 / Math.max(1, v)), gas = (want + 0.064 + 1.1e-4 * v * v) / top + extra, press = want < (was > 0 ? -0.2 : -0.32) && v > 0.1 ? clamp((-want - 0.12) / 8 + grab, 0.01, v < 0.4 ? 0.09 : 1) : 0;
     grab = press ? clamp(grab + clamp(meas - ref, -0.5, 0.5) * 0.10 * dt, -0.12, 0.3) : 0; if (!press && gas > 0 && gas < 1 && v > 0.5) extra = clamp(extra + clamp(ref - meas, -0.4, 0.4) * 0.35 * dt, -0.4, 0.8); was = press;
-    return { throttle: hold || press || want < -0.12 ? 0 : clamp(gas, 0, 1), brake: hold ? 0 : press, steer: clamp(angle / max, -1, 1), handbrake: hold || done, run: false, pressed: NOPRESS, done, left };
+    return { throttle: hold || press || want < -0.12 ? 0 : clamp(gas, 0, 1), brake: hold ? 0 : press, steer: clamp(angle / max, -1, 1), handbrake: hold || done, run: false, auto: true, pressed: NOPRESS, done, left };
   };
 }
 /** Зупинка на узбіччі заради вантажу: змістити автопоїзд праворуч і плавно стати. need – подія чекає на гравця. Повертає { side, stop } */

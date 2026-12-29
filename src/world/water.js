@@ -5,7 +5,8 @@ export function createWater({ sky, roads, root, terrain }) {
   const { level: WATER, streams: STREAMS, mainShore, riverHalf, riverZ } = roads.rivers, { half } = roads.map;
   const pos = [], dep = [], idx = [], STEP = 32, K = 12, X = half + 2400;
   for (let x = -X, i = 0; x <= X; x += STEP, i++) for (let k = 0; k <= K; k++) {
-    const t = k / K * 2 - 1, w = riverHalf(x) + 16, z = riverZ(x) + t * w; pos.push(x, WATER, z); const g = Math.abs(x) < half && Math.abs(z) < half ? terrain.gridHeight(x, z) : WATER - 4; dep.push(Math.max(0, Math.min(1, (WATER - g) / 4)));
+    const t = k / K * 2 - 1, w = riverHalf(x) * Math.hypot(1, (riverZ(x + 4) - riverZ(x - 4)) / 8) + 16, z = riverZ(x) + t * w;   // берег відміряно впоперек течії (river.js, mainShore), а полотно – уздовж z
+    pos.push(x, WATER, z); const g = Math.abs(x) < half && Math.abs(z) < half ? terrain.gridHeight(x, z) : WATER - 4; dep.push(Math.max(0, Math.min(1, (WATER - g) / 4)));
     if (i && k) { const a = i * (K + 1) + k, b = a - 1, c = a - K - 1, d = c - 1; idx.push(d, b, c, c, b, a); }
   }
   for (const s of STREAMS) for (let i = 0, first = pos.length / 3; i < s.n; i++) {

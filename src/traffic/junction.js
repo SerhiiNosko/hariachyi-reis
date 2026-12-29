@@ -6,7 +6,7 @@
 // Учасник: { path, d, v, len, a, top, side, soft, go } – d: м уздовж свого шляху до носа, a – розгін, top – найбільша швидкість, side – бік, з яким він проходить дуги, go – вже вирішив їхати й не зупиниться, held – скільки секунд стоїть біля лінії, stood – скільки стоїть загалом, разом із чергою, by – кого зараз пропускає, tail – перед ним до лінії ще хтось є, plan – перед ким (1) і після кого (−1) вирішив їхати, firm – не пропускає з ввічливості (гравець).
 const LANE = 1.875, NEAR = 2.9;                      // середина смуги від осі, м; ближче за це два шляхи заважають один одному (дві ширини навпіл і запас)
 const TAU = Math.PI * 2, HALF = Math.PI / 2;
-export const GAP = { cross: 1.2, merge: 2.4, after: 0.4, soft: 4, side: 1.6, slow: 1.4, keep: 20, long: 12, polite: 30, patient: 40 };
+export const GAP = { cross: 1.2, merge: 2.4, after: 0.4, soft: 4, side: 1.6, slow: 1.4, keep: 20, long: 12, polite: 25, patient: 32, cycle: 20 }, GAP_SNOW = { polite: 30, patient: 40, cycle: 30 };   // у сніг терплять довше: рушають і стають повільніше
 const LET = 8;   // с: довше перед колом нікого не пропускають – раптом той, хто чекає, сам не може рушити
 // cross, merge – запас часу перед тим, кого пропускають, с; after – після нього; soft – v²/soft м до лінії: далі рішення «їхати» вже не міняється (в автопоїзда me.soft = 2.2);
 // side – бік на дузі, slow – гальмування перед нею, м/с²; keep – за скільки метрів до дуги чекають, доки на ній автопоїзд; long – довший за це, м, зрізає причепом; polite – стільки секунд машина стоїть (разом із чергою), перш ніж її пропустить той, хто має перевагу; patient – після стількох секунд перед нею вже стають, а не лише вповільнюються
@@ -94,7 +94,9 @@ export function createJunction(j, { lane = LANE } = {}) {
   /** Чи має учасник q перевагу над me */
   const prior = (q, me) => guest(q, me.path) || (!guest(me, q.path) && first(q.path, me.path));
   /** Чи пропустить a того, хто довго чекає (b), хоча має перевагу: без світлофора – той, хто їде головною; на спільному зеленому бічних – той, хто чекає менше; перед колом – той, хто під'їжджає. Лише коли може спокійно стати; гравець – ніколи */
-  const yielded = (a, b) => !a.go && !a.firm && (round ? (a.held ?? 0) < LET : !b.path.A.main && (j.light ? !a.path.A.main && (a.stood ?? 0) < b.stood : !!a.path.A.main)) && b.wait && (b.stood ?? 0) > GAP.polite && a.v * a.v / 3 < a.path.stop - a.d;
+  const icy = a => (a.side ?? 1.6) < 1, wait = (a, b) => { const G = icy(a) ? GAP_SNOW : GAP; return b.firm ? (j.light ? G.cycle : G.polite) : G.patient; };   // скільки b має простояти, щоб a став і пропустив
+  // без світлофора пропускають і того, хто повертає ліворуч із головної: інакше він чекав на всю зустрічну колону
+  const yielded = (a, b) => !a.go && !a.firm && (round ? (a.held ?? 0) < LET : j.light ? !a.path.A.main === !b.path.A.main && (a.stood ?? 0) < b.stood : (!b.path.A.main || !b.path.along && a.path.along) && !!a.path.A.main) && b.wait && (b.stood ?? 0) > (b.firm ? wait(a, b) : (icy(a) ? GAP_SNOW : GAP).polite) && a.v * a.v / (icy(a) ? 2 : 3) < a.path.stop - a.d;
   /**
    * Чи їхати: null – їхати, не зупиняючись; інакше скільки метрів від носа до місця, де чекати. all – усі учасники біля перехрестя (і me), t – час світлофора.
    * Рішення «їхати» стале: щойно до лінії менше, ніж треба для спокійної зупинки, me.go = true, і далі поступаються вже йому.
@@ -110,7 +112,7 @@ export function createJunction(j, { lane = LANE } = {}) {
       if (q.firm && !round && q.path.to === p.from && !q.path.straight && (q.go || q.d > q.path.stop) && q.d - q.len < q.path.out) { me.by = q; return hold; }   // автопоїзд повертає на моє плече: причіп іде всередину дуги, далеко від шляху тягача, – рушати, коли мине хвіст
       const c = clash(p, q.path); if (!c || q.d - q.len > c.b1 + 1) continue; const past = q.d > q.path.stop + 0.3;
       if (!q.go && !past) { if (yielded(q, me)) continue; if (!prior(q, me) && !yielded(me, q)) continue; } const qs = light(q.path.from, t); if (!q.go && !past && ((qs && qs !== 'green') || (q.wait && !yielded(me, q)) || (q.tail && q.v < 1))) continue;   // стоїть на червоний, сам чекає або стоїть за іншим – не заважає
-      if ((round || (q.stood ?? 0) > GAP.patient && (me.held ?? 0) < LET) && yielded(me, q)) { me.by = q; return hold; }   // на колі проміжку між машинами замало, а на перехресті в щільній колоні його немає зовсім: стати й дати йому рушити
+      if ((round || (q.stood ?? 0) > wait(me, q) && (me.held ?? 0) < LET) && yielded(me, q)) { me.by = q; return hold; }   // на колі проміжку між машинами замало, а на перехресті в щільній колоні його немає зовсім: стати й дати йому рушити
       const its = forecast(q, t, true), end = c.merge ? Math.min(c.b1, c.b0 + 3) : c.b1, gone = past && q.v < 0.8 && q.d < end + q.len ? 1e9 : its[Math.min(q.path.n - 1, Math.round(end + q.len))] * 1.1;
       const ahead = when(c.merge ? c.a0 + me.len : c.a1 + me.len + 1) + (c.merge ? GAP.merge : GAP.cross) * (1 - 0.45 * calm) + (guest(q, p) ? 2.5 : 0) < its[c.b0] * 0.95, behind = when(c.a0) > gone + GAP.after;
       if (!ahead && !behind) { me.by = q; return hold; } if (q.go || past) plan.set(q.id, ahead ? 1 : -1);
@@ -127,7 +129,9 @@ export function createJunction(j, { lane = LANE } = {}) {
     // уже стоїть біля лінії: рушає після довгого, що їде назустріч; обидва довгі щойно рушають – першим гравець, далі за номером
     if (dist <= 0 && me.d < p.stop + 1 && me.v < 2 && !me.firm) for (const q of all) if (q !== me && q.path.along && q.path.from !== p.from && q.len > GAP.long && q.d > q.path.stop - 14 && q.d - q.len < q.path.arc1 + 2 && (q.v > 1 || !q.tail && !q.wait && me.len > GAP.long && (q.firm || q.id < me.id))) return 0;
     if (dist < -1 || me.v * me.v / 5 > dist + 1 || dist > 90) return null;
-    for (const q of all) if (q !== me && q.path.along && q.path.from !== p.from && q.len > GAP.long && q.d > q.path.arc0 - 25 - q.v * 2 && q.d - q.len < q.path.arc1 + 2) return Math.max(0, dist); return null;
+    // гравець – першим: зустрічний, що вже стоїть біля лінії або ще встигає спокійно стати за GAP.keep м до дуги, за цим самим правилом чекає на нього
+    const waits = q => me.firm && !q.firm && (q.v < 1 && q.d < q.path.stop + 1 || q.v * q.v / (icy(q) ? 2 : 3) < q.path.arc0 - GAP.keep - q.d);
+    for (const q of all) if (q !== me && !waits(q) && q.path.along && q.path.from !== p.from && q.len > GAP.long && q.d > q.path.arc0 - 25 - q.v * 2 && q.d - q.len < q.path.arc1 + 2) return Math.max(0, dist); return null;
   }
   return { id: j.id, j, round, arms, path, place, clash, first, light, caps, forecast, gate, aside, room, leads, order, tang };
 }

@@ -77,3 +77,17 @@ test('норма часу додається раз на етап у кожно�
   assert.ok(newPart(t, 'krem', 1500)); assert.equal(t.partLen, 1500); assert.ok(!newPart(t, 'east', 900), 'туди й назад через межу'); assert.ok(!newPart(t, 'krem', 900));
   t.stage = 'toCustomer'; assert.ok(newPart(t, 'krem', 2000)); assert.equal(t.parFor, 'toCustomer@krem'); assert.ok(!newPart({ stage: 'toForge', parFor: 'toForge' }, 'east', 10), 'збереження до появи регіонів');
 });
+
+test('далі ніж 90 м від вузла маршрут до виїзду й від нього йде серединою смуги, з усіх дворів обох карт', () => {
+  for (const id of ['east', 'kremenchuk']) {
+    const L = createLayout(id).roads, w = openGates({ roads: L, sites: L.sites, route: L.route }); assert.ok(w.exits.length, id);
+    for (const g of w.exits) for (const s of L.sites) for (const back of [false, true]) {
+      const p = back ? w.route(g.enter, s.id).points : routeFrom(w, { x: s.dock.x, z: s.dock.z, heading: s.dock.heading }, g.id).points; let off = 0, n = 0;
+      for (let i = 0; i < p.length; i += 2) {
+        if (Math.hypot(p[i] - g.arm.o.x, p[i + 1] - g.arm.o.z) < 90 || Math.hypot(p[i] - s.dock.x, p[i + 1] - s.dock.z) < 145) continue; const q = L.nearestRoad(p[i], p[i + 1]); if (!q || q.hub) continue;
+        n++; if (Math.abs(Math.hypot(p[i] - q.x, p[i + 1] - q.z) - 1.875) > 0.6) off++;
+      }
+      assert.ok(n > 15 && off / n < 0.02, `${id}: ${g.id} ${back ? '→' : '←'} ${s.id}: ${off} точок із ${n} поза смугою`);
+    }
+  }
+});

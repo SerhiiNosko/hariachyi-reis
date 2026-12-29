@@ -3,6 +3,12 @@
 import { clamp, lerp, smoothstep } from './noise.js';
 
 export const ARM = 160;                                   // довжина бічного плеча від центра, м
+/**
+ * Плече, далі якого вантажівці не можна (junctions[].ends: { ключ плеча: 'gate' | 'ban' }): розворотний майданчик, за ним габаритні ворота ('gate') чи знак 3.3 ('ban'), а далі дорога повертає за посадку.
+ * Прибрати рядок ends – плече знову звичайне. b – середина майданчика від центра вузла, half, taper, pave – як у кишень траси (docs/review/turns.md), stop – де ворота чи знак, len – де починається поворот, bend і tail – його радіус і довжина, м
+ */
+export const TURN = { half: 35, taper: 14, pave: 12.8, bend: 75, tail: 50 };
+const endOf = (kind, round, side = 1) => { const b = round ? 160 : 130; return { ...TURN, kind, b, side, stop: b + 56, len: b + 66 }; };
 export const ROUND = { island: 11.9, apron: 13.6, edge: 21, rc: 17, entry: 24 };   // клумба, низька смуга для причепа, край асфальту, вісь смуги, радіус в'їзду (docs/review/turns.md)
 const HALF_W = 4.25, LANE_C = 1.875, FIL = 12, FLARE = 5.2, RF = 22;               // півширина полотна, вісь смуги, заокруглення кутів, півширина плеча біля кола, дуга його краю
 /** Розширення смуг на дузі радіуса R: [усередині, зовні], м. Виміряно автопоїздом (docs/review/turns.md, таблиця 1) */
@@ -28,9 +34,9 @@ export function createHubs(list, { ring, at, nearestRing, wrapD }) {
     hub.width = (p, side) => round ? HALF_W : HALF_W + grow[Math.sign(side) === -hub.turn ? 0 : 1] * smoothstep(0, 20, arcHalf + 20 - Math.abs(wrapD(p, mid)));
     const dirs = round ? { back: [-u[0], -u[1]], ahead: v } : { back: [-v[0], -v[1]], ahead: u };
     const arms = round ? { right: [-(u[1] + v[1]), u[0] + v[0]], left: [u[1] + v[1], -(u[0] + v[0])] } : dirs, names = q.arms ?? (q.kind === 'T' ? ['ahead'] : Object.keys(arms));
-    hub.arms = (Array.isArray(names) ? names : Object.keys(names)).map(key => { const l = Math.hypot(...arms[key]), d = arms[key].map(t => t / l); return { key, id: names[key] ?? `${q.id}:${key}`, d, heading: angle(d), len: q.len ?? ARM }; });
-    // усі плечі назовні. reach – звідки плече кільця йде своєю віссю; stop – де чекають: на колі за 3 м до його краю, на перехресті за 2,5–3 м до смуги, яку перетинають, зі світлофором – перед переходом
-    const far = P => Math.hypot(P[0] - C[0], P[1] - C[1]), wait = round ? 24 : q.light ? 16.5 : 10;
+    hub.arms = (Array.isArray(names) ? names : Object.keys(names)).map(key => { const l = Math.hypot(...arms[key]), d = arms[key].map(t => t / l); const e = q.ends?.[key], end = e ? endOf(e.kind ?? e, round, e.side) : null; return { key, id: names[key] ?? `${q.id}:${key}`, d, heading: angle(d), len: end ? end.len : q.len ?? ARM, end }; });
+    // усі плечі назовні. reach – звідки плече кільця йде своєю віссю; stop – де чекають: на колі за 3 м до його краю, на перехресті так далеко, щоб причіп, який звертає ліворуч на плече, не зачепив того, хто чекає (з 10 м заходив на нього до 1 м); зі світлофором – перед переходом
+    const far = P => Math.hypot(P[0] - C[0], P[1] - C[1]), wait = round ? 24 : q.light ? 16.5 : 16;
     hub.legs = [{ ring: 'in', d: [-u[0], -u[1]], reach: far(A), stop: round ? wait : far(A) + 9 }, { ring: 'out', d: v, reach: far(B), stop: round ? wait : far(B) + 9 }, ...hub.arms.map(a => Object.assign(a, { reach: 0, stop: wait }))];
     const legs = hub.legs.map(t => t.d), wedge = [];
     if (round) { wedge.Y = FLARE + RF; wedge.X = Math.sqrt((ROUND.edge + RF) ** 2 - wedge.Y ** 2); }

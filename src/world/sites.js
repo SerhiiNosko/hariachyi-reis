@@ -4,7 +4,7 @@ import { T } from './surfaces.js';
 import { SPUR, YARD } from './roads.js';
 import { rng } from './noise.js';
 import { gable, wall, walls } from './settlement.js';
-import { SHOPS } from './shops.js';
+import { LOW_FENCE, SHOPS } from './shops.js';
 const conc = { tex: T.concrete, rough: 0.95, scale: 3 }, zinc = { rough: 0.45, metal: 0.7 }, steel = { tex: T.steel, rough: 0.6, metal: 0.3, scale: 2 }, paint = { rough: 0.5, metal: 0.15 }, brick = { tex: T.brick, scale: 2.4, rough: 0.95 }, rib = { tex: T.ribbed, scale: 4, rough: 0.5, metal: 0.25 }, glass = { tex: T.glassgrid, rough: 0.5 };
 
 /** Кут відчиненої стулки воріт, рад: майже півоберта */
@@ -17,7 +17,7 @@ export function buildSites(ctx) {
     b.push(g.x, f.y, g.z, f.heading);
     // ── огорожа з бетонних панелей, ворота, прохідна, назва ──
     const run = (u0, v0, u1, v1) => { const L = Math.hypot(u1 - u0, v1 - v0), n = Math.round(L / 3), a = Math.atan2(-(v1 - v0), u1 - u0); for (let i = 0; i < n; i++) { const t = (i + 0.5) / n, u = u0 + (u1 - u0) * t, v = v0 + (v1 - v0) * t; b.push(u, 0, -v, -a).box(0, -0.4, 0, 3, 2.7, 0.12, '#e3e0d8', { tex: T.fence, rough: 0.95, scale: 2.7, skip: 'bew' }).box(1.5, -0.6, 0, 0.2, 3, 0.24, '#b9b6ae', conc).pop(); } solid((u0 + u1) / 2, (v0 + v1) / 2, L / 2, 0.15, -a, 'barrier'); };
-    const { u0, u1 } = YARD; run(u0, 0.5, -9, 0.5); run(9, 0.5, u1, 0.5); run(u0, 0.5, u0, D - 0.5); run(u1, D - 0.5, u1, 0.5); run(u1, D - 0.5, u0, D - 0.5);
+    const { u0, u1 } = YARD; run(u0, 0.5, -9, 0.5); run(9, 0.5, u1, 0.5); { const [a, c] = LOW_FENCE[roads.map.sites[f.idx].look] ?? []; if (c) { run(u0, 0.5, u0, a); run(u0, c, u0, D - 0.5); } else run(u0, 0.5, u0, D - 0.5); } run(u1, D - 0.5, u1, 0.5); run(u1, D - 0.5, u0, D - 0.5);
     for (const e of [-1, 1]) { b.box(e * 8.6, -0.5, -0.5, 0.7, 4, 0.7, '#b8b5ad', conc); solid(e * 8.6, 0.5, 0.4, 0.4, 0, 'barrier'); // стулка відчинена до кінця, уздовж паркану: причіп на повороті заходить на 1,2 м далі від осі, ніж тягач
       b.push(e * 8.4, 0, -0.9, e * -LEAF); solid(e * (8.4 + 3.7), 0.9 + 3.7 * Math.sin(Math.PI - LEAF), 3.7, 0.2, e * (Math.PI - LEAF), 'barrier'); for (const y of [0.25, 1.2, 2.1]) b.box(-e * 3.7, y, 0, 7.2, 0.07, 0.07, '#3f6d8f', paint); for (let i = 0; i < 25; i++) b.box(-e * (0.2 + i * 0.29), 0.25, 0, 0.03, 1.9, 0.03, '#3f6d8f', { ...paint, skip: 'tb' }); b.pop(); }
     b.box(13.2, 0, -4.5, 4.2, 2.9, 3.6, '#ded6c4', { tex: T.plaster, scale: 3 }).box(13.2, 2.9, -4.5, 4.8, 0.25, 4.2, '#7b7871', conc).box(11.08, 1, -4.5, 0.05, 1.3, 2.4, '#26323a', { rough: 0.08, skip: '' }).box(13.2, 1, -2.68, 2.4, 1.3, 0.05, '#26323a', { rough: 0.08, skip: '' }); solid(13.2, 4.5, 2.1, 1.8);

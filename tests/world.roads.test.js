@@ -158,10 +158,23 @@ test('міська вулиця: асфальт до бордюру лише в 
 test('бічні вулиці міських перехресть: тротуар від вузла до кінця плеча без обриву, у селах його немає', async () => {
   const { REGIONS, createLayout } = await import('../src/world/layout.js'); let n = 0;
   for (const id of Object.keys(REGIONS)) { const { roads: Q } = createLayout(id); for (const f of Q.branches) {
-    if (!f.hub?.city) { assert.equal(f.pave, undefined, f.id); continue; } n++; assert.ok(f.pave.to - f.pave.from > 80 && f.pave.to < f.len, f.id);
+    if (!f.hub?.city) { assert.equal(f.pave, undefined, f.id); continue; } n++; const wide = f.end ? f.end.b - f.end.half - f.end.taper : f.len; assert.ok(f.pave.to - f.pave.from > (f.end ? 24 : 80) && f.pave.to < wide, f.id);      // тротуар кінчається перед розворотним майданчиком
     for (const u of [-7.5, 7.5]) for (let b = f.pave.from - 6; b < f.pave.to; b += 2) { const p = f.world(u, b), y = Q.ribbonHeight(p.x, p.z) - f.at(b); assert.equal(Q.surfaceKind(p.x, p.z), 'yard', `${id} ${f.id} ${u} ${b}`); assert.ok(Math.abs(y - Q.paveY) < 0.03, `${f.id} ${b}: ${y}`); }
-    const e = f.world(7.5, f.len - 1); assert.equal(Q.surfaceKind(e.x, e.z), 'grass', f.id);
+    const e = f.world(7.5, wide - 1); assert.equal(Q.surfaceKind(e.x, e.z), 'grass', f.id);
   } } assert.ok(n >= 10, `${n}`);
+});
+
+test('плечі, далі яких вантажівці не можна: майданчик на 12,8 м в обидва боки, далі поворот за посадку; без ends плече звичайне', async () => {
+  const { createLayout } = await import('../src/world/layout.js'); for (const [id, all, gates] of [['east', 15, 7], ['kremenchuk', 6, 2]]) {
+  const { roads: Q, terrain } = createLayout(id), arms = Q.sides.filter(f => f.hub), ends = arms.filter(f => f.end), at = {}, map = Q.map; assert.equal(ends.length, all, id); assert.equal(ends.filter(f => f.end.kind === 'gate').length, gates, id);
+  const open = new Set((map.exits ?? []).map(e => e.at)); for (const f of arms) { assert.equal(!f.end, open.has(f.id), `${f.id}: розворот є скрізь, крім виїздів`); if (!f.end) assert.equal(f.len, 160); }
+  for (const f of ends) {
+    const { b, half, taper, pave, stop, tail } = f.end, arm = Q.network.junctions.flatMap(j => j.arms).find(a => a.id === f.id); assert.deepEqual(arm.turn, { b, half, taper, pave }); assert.equal(arm.len, f.len + tail); assert.ok(stop - b > half + taper, 'ворота далі за майданчик'); assert.ok(b - half - taper > f.hub.tan + 14, `${f.id}: майданчик починається за вузлом`);
+    for (let d = b - half; d <= b + half; d += 5) for (const u of [-pave + 0.3, -8, 0, 8, pave - 0.3]) { const p = f.world(u, d); assert.equal(Q.surfaceKind(p.x, p.z), 'asphalt', `${f.id} ${u} ${d}`); assert.ok(Math.abs(Q.ribbonHeight(p.x, p.z) - f.at(d)) < 0.12, `${f.id} ${u} ${d}`); assert.ok(terrain.heightAt(p.x, p.z) - f.at(d) < 0.03, `${f.id}: земля вище за асфальт ${u} ${d}`); }
+    let last = null; for (let d = 60; d <= arm.len; d += 2) { arm.at(d, at); assert.equal(Q.surfaceKind(at.x, at.z), 'asphalt', `${f.id} ${d}`); const r = Q.nearestRoad(at.x, at.z); assert.ok(r.dist < 0.05 && r.roadId === 'side:' + f.id && Math.cos(r.heading - at.heading) > 0.999, `${f.id} ${d}`); if (last) { const l = Math.hypot(at.x - last.x, at.z - last.z); assert.ok(l > 1.95 && l < 2.01); assert.ok(Math.abs(at.y - last.y) < 0.13, `${f.id}: ухил ${d}`); } last = { ...at }; }
+    assert.ok(Math.abs(at.heading - f.heading) > 0.6, 'кінець не видно з майданчика');
+  }
+  }
 });
 
 test('нові знаки – лише де є причина: 3.26 там, де далі справді можна обганяти; 1.6 і 1.7 за таблицею ДСТУ; 1.33 за 50–100 м від школи; 5.42.1 на стоянках закладів', async () => {

@@ -100,14 +100,21 @@ export function buildRoadGeometries(roads) {
   for (const h of roads.hubs) out.push(buildHub(roads, h));
   // під'їзди й другорядні дороги із закругленнями
   for (const site of roads.branches) {
-    const st = new Strip(), FC = ASPHALT + FILLET, city = roads.inStreet(site.s) ? 0.25 : 0, V = (u, b, lat, slope, kind) => { const w = site.world(u, b), g = Math.sign(u) * slope; return st.v(w.x, site.at(b) - drop(lat), w.z, site.U[0] * g, 1, site.U[1] * g, u, b, site.yard ? 2 : site.len * (site.hub ? 1.6 : 1), kind + city); };        // плече вузла йде далі за край карти, тож асфальт на ньому не обривається
+    const st = new Strip(), FC = ASPHALT + FILLET, city = roads.inStreet(site.s) ? 0.25 : 0, end = site.len + (site.end?.tail ?? 0), V = (u, b, lat, slope, kind) => { const on = b > site.len && site.end, w = on ? roads.armAt(site, b, u) : site.world(u, b), g = Math.sign(u) * slope, U = on ? [Math.cos(w.heading), -Math.sin(w.heading)] : site.U; return st.v(w.x, site.at(b) - drop(lat), w.z, U[0] * g, 1, U[1] * g, u, b, site.yard ? 2 : end * (site.hub ? 1.6 : 1), kind + city); };        // плече вузла йде далі за край карти, тож асфальт на ньому не обривається
     const hub = site.hub, from = hub ? hub.tan : FC; if (!hub) { const a = V(-ASPHALT, ASPHALT, 0, 0, 2), b = V(ASPHALT, ASPHALT, 0, 0, 2), c = V(ASPHALT, FC, 0, 0, 2), d = V(-ASPHALT, FC, 0, 0, 2); st.tri(a, b, c); st.tri(a, c, d); }
     if (site.pave) for (const sg of [-1, 1]) {      // берег тротуару вздовж міського плеча: той самий профіль, що й у смуг кільця
       const F = roads.hubFlat, Q = { flat: F }, lats = [SHOULDER, 6.35, 7.3, 8.3, 9.2, F, TOE, F + 1.7, F + roads.stripEnd], { from: b0, to: b1 } = site.pave, steps = []; let last = null; for (let b = b0; b < b1 - 0.01; b += 6) steps.push(b); for (let i = 0; i <= 10; i++) steps.push(b1 + roads.taper * i / 10);
       for (const b of steps) { const w = roads.armW(site, b), row = lats.map(a => { const p = site.world(sg * a, b), m = a > F ? 0.4 * sg : 0; return st.v(p.x, site.at(b) + roads.bermAt(Q, w, a), p.z, site.U[0] * m, 1, site.U[1] * m, Math.max(a, 7.5), 0, 2, 0); }); if (last) for (let j = 0; j + 1 < row.length; j++) { st.tri(last[j], last[j + 1], row[j]); st.tri(row[j], last[j + 1], row[j + 1]); } last = row; }
     }
-    let prev = null; const rows = Math.ceil((site.len - from) / 6);
-    for (let q = 0; q <= rows; q++) { const v = from + (site.len - from) * q / rows, row = LATS.map((l, j) => V(l, v, l, slopeAt[j], 2)); if (prev) for (let j = 0; j < 6; j++) { st.tri(prev[j], prev[j + 1], row[j]); st.tri(row[j], prev[j + 1], row[j + 1]); } prev = row; }
+    if (site.end) {      // розворотний майданчик: той самий асфальт, що й у кишенях траси
+      const { b: mid, half, taper, pave } = site.end, E = half + taper; for (const sg of [-1, 1]) { let last = null;
+        for (const d of [...[0, 1, 2, 3, 4, 5, 6].map(i => -E + i * taper / 7), ...Array.from({ length: 11 }, (_, i) => -half + i * half / 5), ...[1, 2, 3, 4, 5, 6, 7].map(i => half + i * taper / 7)]) {
+          const v = mid + d, p = roads.armEdge(site, v), row = [3.9, ASPHALT, ASPHALT + (p - ASPHALT) * 0.1, p, p + 2, p + TOE - ASPHALT].map((a, i) => { const w = site.world(sg * a, v), m = (i > 4 ? 0.4 : 0.02) * sg; return st.v(w.x, site.at(v) - drop(Math.max(ASPHALT, Math.min(TOE, a - p + ASPHALT))) + 0.01, w.z, site.U[0] * m, 1, site.U[1] * m, Math.max(0, ASPHALT + a - p), 0, 2, 4); });
+          if (last) for (let i = 0; i + 1 < row.length; i++) { st.tri(last[i], last[i + 1], row[i]); st.tri(row[i], last[i + 1], row[i + 1]); } last = row;
+        } }
+    }
+    let prev = null; const rows = Math.ceil((end - from) / 6);
+    for (let q = 0; q <= rows; q++) { const v = from + (end - from) * q / rows, row = LATS.map((l, j) => V(l, v, l, slopeAt[j], 2)); if (prev) for (let j = 0; j < 6; j++) { st.tri(prev[j], prev[j + 1], row[j]); st.tri(row[j], prev[j + 1], row[j + 1]); } prev = row; }
     if (!hub) for (const sg of [-1, 1]) {
       const K = V(sg * ASPHALT, ASPHALT, 0, 0, 3); let last = null;
       for (let q = 0; q <= 16; q++) {

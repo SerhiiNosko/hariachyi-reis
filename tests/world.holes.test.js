@@ -28,7 +28,8 @@ test('landAt: вода, ліс, забудова, поле', () => {
   const c = [0, 0, 0, 0]; for (let z = -3800; z < 3800; z += 60) for (let x = -3800; x < 3800; x += 60) c[N.landAt(x, z)]++; assert.ok(c[0] > c[1] && c[1] > 0 && c[2] > 0 && c[3] > 0);
 });
 test('sides: вісь кожної гілки від кільця до кінця, у дворів – ще й майданчик', () => {
-  assert.equal(N.sides.length, R.branches.length + R.sites.length); for (const { points, w } of N.sides) { assert.equal(points.length, 4); assert.ok(points.every(Number.isFinite) && w > 0); }
+  assert.equal(N.sides.length, R.branches.length + R.sites.length); const bent = R.branches.filter(f => f.end?.tail).length; assert.equal(N.sides.filter(q => q.points.length === 10).length, bent); assert.equal(N.sides.filter(q => q.points.length === 4).length, N.sides.length - bent);      // плече з майданчиком веде вісь і далі, за поворот
+  for (const { points, w } of N.sides) { assert.ok(points.every(Number.isFinite) && w > 0); }
   for (const f of R.branches) assert.ok(N.sides.some(q => Math.hypot(q.points[0] - f.o.x, q.points[1] - f.o.z) < 0.01 && Math.abs(Math.hypot(q.points[2] - q.points[0], q.points[3] - q.points[1]) - f.len) < 0.01));
   assert.equal(N.sides.filter(q => q.w === YARD.v1 - YARD.v0).length, R.sites.length);
 });

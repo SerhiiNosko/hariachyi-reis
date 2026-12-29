@@ -23,24 +23,30 @@ export default {
     { id: 'own_shop', kind: 'forge', near: [2354.3, -2168.6], city: N('Харків', 'Kharkiv', 'Charkiw'), name: N('Власний цех', 'Your own shop', 'Eigene Werkhalle') },
     { id: 'dnipro_rolling', kind: 'plant', op: 'roll', near: [232, 1949.96], city: N('Дніпро', 'Dnipro', 'Dnipro'), name: N('Прокатний цех', 'Rolling mill', 'Walzwerk') }
   ],
-  // вузли, де траса повертає: at – вузол осі (via), kind X – перехрестя на чотири дороги, T – на три, round – коло; light – зі світлофором. Бічні плечі рушій будує сам (hubs.js); arms – які з них є і як звуться
+  // вузли, де траса повертає: at – вузол осі (via), kind X – перехрестя на чотири дороги, T – на три, round – коло; light – зі світлофором. Бічні плечі рушій будує сам (hubs.js); arms – які з них є і як звуться.
+  // ends – плечі, далі яких автопоїздові не можна (розворот, а за ним 'gate' – габаритні ворота, 'ban' – знак 3.3). Відкривається виїзд – прибрати тут одне слово
   junctions: [
-    { id: 'x_dnipro', kind: 'X', at: [400, 1950], light: true, to: { ahead: N('Павлоград', 'Pavlohrad', 'Pawlohrad'), back: N('Запоріжжя', 'Zaporizhzhia', 'Saporischschja') } },
-    { id: 'x_berestyn', kind: 'X', at: [2830, 5], to: { ahead: N('Лозова', 'Lozova', 'Losowa'), back: N('Сахновщина', 'Sakhnovshchyna', 'Sachnowschtschyna') } },
-    { id: 'x_kharkiv', kind: 'X', at: [2171.4, -1125], light: true, to: { ahead: N('Мерефа', 'Merefa', 'Merefa'), back: N('Зміїв', 'Zmiiv', 'Smijiw') } },
-    { id: 'x_valky', kind: 'X', at: [-1040, -1985], light: true, to: { ahead: N('Коломак', 'Kolomak', 'Kolomak'), back: N('Нова Водолага', 'Nova Vodolaha', 'Nowa Wodolaha') } },
-    { id: 'kolo_poltava', kind: 'round', at: [-2142, -1345], to: { right: N('Київ', 'Kyiv', 'Kyjiw'), left: N('Суми', 'Sumy', 'Sumy') } },
-    { id: 'x_poltava', kind: 'X', at: [-2026, -662], light: true, to: { ahead: N('Кременчук', 'Kremenchuk', 'Krementschuk'), back: N('Карлівка', 'Karlivka', 'Karliwka') } },
-    { id: 'x_tsarychanka', kind: 'X', at: [-2950, 220], to: { ahead: N('Китайгород', 'Kytaihorod', 'Kytajhorod'), back: N('Магдалинівка', 'Mahdalynivka', 'Mahdalyniwka') } },
-    { id: 'kolo_dnipro', kind: 'round', at: [-560, 1880], arms: { right: 'dnipro_south', left: 'dnipro_port' }, to: { right: N('Кривий Ріг', 'Kryvyi Rih', 'Krywyj Rih'), left: N('Порт', 'Port', 'Hafen') } }
+    { id: 'x_dnipro', kind: 'X', at: [400, 1950], light: true, ends: { ahead: 'ban', back: 'ban' }, to: { ahead: N('Павлоград', 'Pavlohrad', 'Pawlohrad'), back: N('Запоріжжя', 'Zaporizhzhia', 'Saporischschja') } },
+    { id: 'x_berestyn', kind: 'X', at: [2830, 5], ends: { ahead: 'ban', back: 'gate' }, to: { ahead: N('Лозова', 'Lozova', 'Losowa'), back: N('Сахновщина', 'Sakhnovshchyna', 'Sachnowschtschyna') } },
+    { id: 'x_kharkiv', kind: 'X', at: [2171.4, -1125], light: true, ends: { ahead: 'ban', back: 'ban' }, to: { ahead: N('Мерефа', 'Merefa', 'Merefa'), back: N('Зміїв', 'Zmiiv', 'Smijiw') } },
+    { id: 'x_valky', kind: 'X', at: [-1040, -1985], light: true, ends: { ahead: 'gate', back: 'gate' }, to: { ahead: N('Коломак', 'Kolomak', 'Kolomak'), back: N('Нова Водолага', 'Nova Vodolaha', 'Nowa Wodolaha') } },
+    { id: 'kolo_poltava', kind: 'round', at: [-2142, -1345], ends: { right: 'ban', left: 'ban' }, to: { right: N('Київ', 'Kyiv', 'Kyjiw'), left: N('Суми', 'Sumy', 'Sumy') } },
+    { id: 'x_poltava', kind: 'X', at: [-2026, -662], light: true, ends: { back: 'gate' }, to: { ahead: N('Кременчук', 'Kremenchuk', 'Krementschuk'), back: N('Карлівка', 'Karlivka', 'Karliwka') } },
+    { id: 'x_tsarychanka', kind: 'X', at: [-2950, 220], ends: { ahead: 'gate', back: 'gate' }, to: { ahead: N('Китайгород', 'Kytaihorod', 'Kytajhorod'), back: N('Магдалинівка', 'Mahdalynivka', 'Mahdalyniwka') } },
+    { id: 'kolo_dnipro', kind: 'round', at: [-560, 1880], arms: { right: 'dnipro_south', left: 'dnipro_port' }, ends: { right: 'ban', left: 'gate' }, to: { right: N('Кривий Ріг', 'Kryvyi Rih', 'Krywyj Rih'), left: N('Порт', 'Port', 'Hafen') } }
   ],
   // виїзди до інших регіонів (src/core/exits.js): at – плече вузла або бічна дорога, near – двір, біля міста якого виїзд
   exits: [{ id: 'to_kremenchuk', at: 'x_poltava:ahead', to: 'kremenchuk', near: 'poltava_agro', label: N('Виїзд на Кременчук', 'Road to Kremenchuk', 'Straße nach Krementschuk'), go: N('Їхати до Кременчука', 'Drive to Kremenchuk', 'Nach Krementschuk fahren') }],
-  // містечка, крізь які йде траса: порядок і сусідство справжні, відстані стиснуто
+  // містечка, крізь які йде траса: порядок і сусідство справжні, відстані стиснуто. marks – прикмети, за якими містечко впізнають (towns.js), джерела – docs/review/world_towns.md
   villages: [
     { near: [1496.9, 442.1], half: 230, name: N('Самар', 'Samar', 'Samar') },
-    { near: [2808.4, 0.3], half: 235, name: N('Берестин', 'Berestyn', 'Berestyn') },
-    { near: [-1036.6, -1999.6], half: 260, name: N('Валки', 'Valky', 'Walky'), church: true, cafe: true },
+    { near: [2808.4, 0.3], half: 235, name: N('Берестин', 'Berestyn', 'Berestyn'), marks: [
+      { kind: 'tower', at: [2877.2, 31.5], face: [2830, 8] }, { kind: 'uprava', near: [2841.2, -58.2], lat: 32.5 },
+      { kind: 'shops', near: [2663, 1.9], lat: 20, list: [{ look: 'bank', w: 19, sign: 'КВІТИ' }, { look: 'ochre', w: 15, sign: 'ПЕКАРНЯ' }, { look: 'dark', w: 17, sign: 'КНИГАРНЯ' }] }] },
+    { near: [-1036.6, -1999.6], half: 260, name: N('Валки', 'Valky', 'Walky'), church: true, cafe: true, marks: [
+      { kind: 'bazar', near: [-1040, -2060.1], lat: -21, gap: 5, signs: ['ХЛІБ', null, 'ПОСУД', null, 'НАСІННЯ'] },
+      { kind: 'stalls', near: [-1040, -2042], lat: 14.6, list: [['pots', '#b5452f', 'ГЛЕЧИКИ'], ['plums', '#3f7d58', 'СЛИВИ'], ['toys', '#c08a2c', 'СВИЩИКИ'], ['plums', '#3a6d9c', null]] },
+      { kind: 'orchard', near: [-1040.1, -2098], lat: 17, len: 112, step: 8, rows: 3 }] },
     { near: [-2033.4, -2439.8], half: 235, name: N('Чутове', 'Chutove', 'Tschutowe') },
     { near: [-2945.2, 229.3], half: 250, name: N('Царичанка', 'Tsarychanka', 'Zarytschanka') },
     { near: [-1768.5, 663.6], half: 250, name: N('Петриківка', 'Petrykivka', 'Petrykiwka') }
@@ -73,7 +79,9 @@ export default {
     // ставки, які дорога обходить: перед Берестином і за Полтавою
     { id: 'stavok_berestyn', pond: true, name: N('Ставок', 'Pond', 'Teich'), w: 27, level: -4.6, pts: [[2465.4, 216.7], [2505.8, 182.3], [2545.6, 144.1]] },
     { id: 'stavok_poltava', pond: true, name: N('Ставок', 'Pond', 'Teich'), w: 27, level: 7.2, pts: [[-2244.4, -493.9], [-2284.2, -461.3], [-2308.2, -415.8]] },
-    { id: 'vorskla', name: N('Ворскла', 'Vorskla', 'Worskla'), w: 13, level: -5, pts: [[-3950, -2150], [-3500, -2040], [-3050, -1900], [-2700, -1820], [-2420, -1760], [-2100, -1700], [-1800, -1640], [-1500, -1560], [-1250, -1460], [-1100, -1280], [-1110, -1040], [-1060, -750], [-950, -500], [-960, -250], [-880, 0], [-790, 280], [-740, 560], [-710, 830], [-690, 1030]] }
+    { id: 'vorskla', name: N('Ворскла', 'Vorskla', 'Worskla'), w: 13, level: -5, pts: [[-3950, -2150], [-3500, -2040], [-3050, -1900], [-2700, -1820], [-2420, -1760], [-2100, -1700], [-1800, -1640], [-1500, -1560], [-1250, -1460], [-1100, -1280], [-1110, -1040], [-1060, -750], [-950, -500], [-960, -250], [-880, 0], [-790, 280], [-740, 560], [-710, 830], [-690, 1030]] },
+    // ставок на Мжі за Валками, видно зі спуску; rim – рельєф міняється лише біля берега, траса лишається, де була
+    { id: 'stavok_valky', pond: true, rim: 18, name: N('Мжа', 'Mzha', 'Mscha'), w: 52, level: -8.3, pts: [[-972.6, -2228.9], [-1009.7, -2330.6], [-1048.7, -2431.7]] }
   ],
   island: { x: 640, a: 150, b: 46, top: 7 },              // Монастирський острів: середина за x, півосі, висота над водою
   // rise – скільки додати, a/b – півосі, edge – частка півосі, на якій спадає схил (менша – крутіша круча)
@@ -84,7 +92,7 @@ export default {
     { id: 'mill', at: MILL, a: 72, b: 72, rise: 8, edge: 0.74 }
   ],
   pines: [{ near: [1012, 690], half: 200, depth: 170 }, { near: [-566, -1811], half: 170, depth: 190 }],
-  open: [{ near: [-1559, -2560], half: 330 }, { near: [-2405, -1756], half: 280 }, { near: [-2520, 716], half: 330 }, { near: [2230, 325], half: 170 }],
+  open: [{ near: [-1559, -2560], half: 330 }, { near: [-2405, -1756], half: 280 }, { near: [-2520, 716], half: 330 }, { near: [2230, 325], half: 170 }, { near: [-1086.5, -2301.3], half: 85, side: 1 }],
   // діброви: еліпси a × b, повернуті на turn; kinds – частки порід
   woods: [{ id: 'lisopark', at: [2330, -2560], a: 430, b: 300, turn: 0, kinds: { oak: 0.7, birch: 0.1, acacia: 0.1, shrub: 0.1 }, density: 0.8 },
     // сквери біля обох кіл: коло стоїть у місті, а не в полі

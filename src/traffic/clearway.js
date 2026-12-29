@@ -38,7 +38,7 @@ export function createClearway(net, sim) {
     // стоїмо перед нерухомим
     const still = ob && ob.gap < 17 && Math.abs(ob.v) < 0.4 && !queue(ob.who); if (ob && Math.abs(ob.v) < 0.4 && !queue(ob.who) && !chore) see.leader.gap = Math.max(0.3, Math.min(see.leader.gap, ob.gap - NEED + 2));   // зупинитися не впритул, а так, щоб потім вивернути
     if (back > 0) { if (dist - from > back || sim.behind(pl) < 1.2 || !ob) { back = 0; stuck = WAIT; ready = 60; } else return (way.on = way.back = true); }
-    ready = still ? Math.max(0, ready - dt) : 0; stuck = still && v < 0.4 && !red && !chore ? stuck + dt : Math.max(0, stuck - dt * 2); if (ready) see.stop = 0.3; if (stuck < WAIT) return false;
+    ready = still ? Math.max(0, ready - dt) : 0; stuck = still && v < 0.4 && !red && !chore ? stuck + dt : Math.max(0, stuck - dt * 2); if (ready) see.stop = 0.3; if (stuck < WAIT || !ob) return false;   // авто, за яким довго стояли, могло зникнути за один кадр
     const w = ob.lo - pl.hw - SPACE - LANE, shift = Math.min(0, w), over = LANE + shift - pl.hw < 0.1, len = ob.gap + pl.front + 2 * ob.who.k.hl + pl.rear + 12, need = Math.min(NEED + 5, 3 + (NEED - 3) * clamp((lat - LANE - shift) / 3.5, 0, 1) + tries * 1.5);
     if (shift > -4.4 && ob.gap >= need) { if (!over || sim.laneFree(pl, LANE + shift, len, len / (stuck > 15 ? 6 : 4), ob.who)) { pass = { who: ob.who, side: shift, lo: ob.lo, t: 0 }; side = shift; stuck = ready = 0; if (!red) see.stop = null; return false; } }
     else if (ob.gap < need && tries < 6) { const room = sim.behind(pl) - 1.5; if (room > 1) { back = Math.min(room, need - ob.gap + 2); from = dist; tries++; return (way.on = way.back = true); } }

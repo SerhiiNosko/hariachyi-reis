@@ -64,6 +64,9 @@ input[type=range] { width:220px; min-height:44px; accent-color:var(--sign); } de
   .menu .map { padding:8px 12px; } .objs li button { padding:1px 4px; line-height:1.18; } .objs section + section { margin-top:5px; } .objs h3 { margin:0 0 1px; } }
 #night { position:fixed; inset:0; z-index:30; display:grid; place-items:center; padding:24px; text-align:center; background:#0b1214; color:#f3efe2; font-size:clamp(20px,2.4vw,32px); font-weight:600; animation:night 2.6s ease both; } #night[hidden] { display:none; } @keyframes night { 0% { opacity:0; } 14%, 74% { opacity:1; } 100% { opacity:0; } }
 /* переїзд між регіонами: рухається лише transform, тож вантажівка їде й тоді, коли сторінка будує новий світ */
-.trek { position:relative; } .trek .ua { display:block; width:100%; height:auto; } .trek i { position:absolute; inset:0; will-change:transform; animation:trek 5s cubic-bezier(.3,.5,.3,1) both; } .trek b { position:absolute; width:26px; height:26px; margin:-13px; border-radius:50%; background:#f2c230; border:4px solid #1c2420; box-sizing:border-box; }
+.trek { position:relative; overflow:clip; } .trek .ua { display:block; width:100%; height:auto; } .trek i { position:absolute; inset:0; will-change:transform; animation:trek 5s cubic-bezier(.3,.5,.3,1) both; } .trek b { position:absolute; width:26px; height:26px; margin:-13px; border-radius:50%; background:#f2c230; border:4px solid #1c2420; box-sizing:border-box; }
 #map .objs { max-height:calc(100vh - 144px); overflow:auto; }
 @keyframes trek { from { transform:translate(var(--ax),var(--ay)); } to { transform:translate(var(--bx),var(--by)); } }
+#hud.film { visibility:hidden; }   /* розмова на пірсі: кадр без приладів */
+
+.menu .gpu { max-width:580px; margin:8px 0 0; font-size:14px; line-height:1.35; opacity:.8; } .menu details.gpu { margin-top:4px; } .menu details.gpu p { margin:4px 0 0; }

@@ -186,7 +186,7 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
   // вузли: перехрестя, де повертає сама траса, і кола; їхні бічні плечі – такі самі гілки, лише рахуються від центра вузла
   const hubs = createHubs(map.junctions ?? [], { ring: { ...ring, L }, at, nearestRing, wrapD });
   for (const h of hubs) reserve.push({ id: h.id, x: h.x, z: h.z, s: h.s, r: h.round ? 38 : 36, lat: 0 });
-  const armOf = (h, a) => { const V = a.d, U = [-V[1], V[0]], o = { x: h.x, z: h.z }; return { s: h.s, side: h.round ? (a.key === 'right' ? 1 : -1) : h.turn, heading: a.heading, o, U, V, y: 0, world: (u, b) => ({ x: o.x + U[0] * u + V[0] * b, z: o.z + U[1] * u + V[1] * b }), id: a.id, key: a.key, len: a.len, light: !!h.light, lot: null, park: null, hub: h }; };
+  const armOf = (h, a) => { const V = a.d, U = [-V[1], V[0]], o = { x: h.x, z: h.z }; return { s: h.s, side: h.round ? (a.key === 'right' ? 1 : -1) : h.turn, heading: a.heading, o, U, V, y: 0, world: (u, b) => ({ x: o.x + U[0] * u + V[0] * b, z: o.z + U[1] * u + V[1] * b }), id: a.id, key: a.key, len: a.len, end: a.end, light: !!h.light, lot: null, park: null, hub: h }; };
   const hubAt = s => { for (let i = 0; i < hubs.length; i++) if (Math.abs(wrapD(s, hubs[i].s)) <= hubs[i].half) return hubs[i]; return null; };
   /** Чи є ближче d м до пікета s гілка (side – лише з цього боку); вузол рахується від свого краю */
   /** Місця для розвороту (docs/review/turns.md): half – півдовжина повної ширини, taper – плавний кінець, pave – край асфальту від осі, м; однакові з обох боків, тож служать обом напрямкам */
@@ -194,6 +194,15 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
   const pocketAt = s => { for (let i = 0; i < pockets.length; i++) if (Math.abs(wrapD(s, pockets[i].s)) < pockets[i].half + pockets[i].taper) return pockets[i]; return null; };
   /** Край асфальту кишені від осі на пікеті s, м */
   const pocketW = (q, s) => ASPHALT + (q.pave - ASPHALT) * clamp((q.half + q.taper - Math.abs(wrapD(s, q.s))) / q.taper, 0, 1);
+  // плечі з розворотом (hubs.js, TURN)
+  /** Край асфальту плеча від осі на глибині b, м */
+  const armEdge = (f, b) => (f.end ? ASPHALT + (f.end.pave - ASPHALT) * clamp((f.end.half + f.end.taper - Math.abs(b - f.end.b)) / f.end.taper, 0, 1) : ASPHALT);
+  /** Точка за прямою плеча: b далі рахується дугою, u – від її осі; поза дугою – null */
+  const bent = { u: 0, b: 0 }, onBend = (f, u, b) => { const e = f.end; if (!e || b <= f.len) return null; const c = e.side * e.bend, du = u - c, dv = b - f.len, a = Math.atan2(dv, -e.side * du) * e.bend; if (a > e.tail + 0.01 || a < 0) return null; bent.u = e.side * (e.bend - Math.hypot(du, dv)); bent.b = f.len + a; return bent; };
+  /** Точка осі плеча за d м від початку: пряма, а де є поворот – і він */
+  const armAt = (f, d, u = 0, out = {}) => { const e = f.end, over = e ? Math.min(d - f.len, e.tail) : 0; if (over <= 0) { const w = f.world(u, d); out.x = w.x; out.z = w.z; out.heading = f.heading; return out; } const a = over / e.bend, r = e.bend - e.side * u, w = f.world(e.side * (e.bend - r * Math.cos(a)), f.len + r * Math.sin(a)); out.x = w.x; out.z = w.z; out.heading = f.heading - e.side * a; return out; };
+  /** Відстань до краю асфальту там, де плече ширше за звичайну дорогу або повертає; < 0 – на ньому, далеко – 1e9 */
+  const turnGap = (x, z) => { let g = 1e9; for (let i = 0; i < sides.length; i++) { const f = sides[i], e = f.end; if (!e) continue; const dx = x - f.o.x, dz = z - f.o.z, u = dx * f.U[0] + dz * f.U[1], b = dx * f.V[0] + dz * f.V[1], b0 = e.b - e.half - e.taper; if (b < b0 - 45 || b > f.len + e.tail + 45 || Math.abs(u) > 80) continue; const p = b > f.len && onBend(f, u, b); g = Math.min(g, p ? Math.abs(p.u) - ASPHALT : b > f.len ? (() => { const q = armAt(f, f.len + e.tail, 0, endPt); return Math.hypot(x - q.x, z - q.z) - ASPHALT; })() : Math.hypot(Math.max(0, Math.abs(u) - armEdge(f, b)), Math.max(0, b0 - b)) || Math.abs(u) - armEdge(f, b)); } return g; }, endPt = {};
   const nearBranch = (s, d, side = 0) => pockets.some(q => Math.abs(wrapD(s, q.s)) < q.half + q.taper + Math.min(d, 20) - 6) || branches.some(f => (!side || f.side === side || f.hub) && Math.abs(wrapD(s, f.s)) < d + (f.hub ? f.hub.half - 20 : 0));
   const crossings = map.sides.map(d => ({ ...d, s: nearestRing(...d.near).s }));
   const sides = crossings.flatMap(d => d.arms.map(k => Object.assign(frame(d.s, k), { id: d.id, len: d.len, light: d.light, lot: d.lot ?? null, park: d.park ?? null, crossing: d })));
@@ -211,10 +220,10 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
   for (const h of hubs) { h.y = ring.y[Math.round(h.s / ds) % n]; for (let i = h.i0; i <= h.i1; i++) ring.y[mod(i, n)] = h.y; }      // вузол рівний увесь
   for (const p of plazas) p.y = ring.y[Math.round(p.s / ds) % n];
   for (const f of branches) {
-    f.y = ring.y[Math.round(f.s / ds) % n]; f.r = f.len + (f.campus ? 215 : f.yard ? 110 : f.lot ? 60 : 25);
+    f.y = ring.y[Math.round(f.s / ds) % n]; f.r = f.len + (f.campus ? 215 : f.yard ? 110 : f.lot ? 60 : f.end ? f.end.tail + 25 : 25);
     if (f.yard) { f.at = () => f.y; continue; }
     // другорядна дорога: перші 40 м – на рівні кільця, далі плавно виходить на рельєф
-    const e = f.world(0, f.len), flat = f.hub ? f.hub.tan + 2 : 40, y1 = f.lot ? f.y : clamp(base(e.x, e.z), f.y - (f.len - flat) * 0.05, f.y + (f.len - flat) * 0.05); f.y1 = y1; f.at = b => lerp(f.y, y1, smoothstep(flat, f.len, b));
+    const e = f.world(0, f.len), flat = f.hub ? f.hub.tan + 2 : 40, k = f.end ? 0.035 : 0.05, y1 = f.lot ? f.y : clamp(base(e.x, e.z), f.y - (f.len - flat) * k, f.y + (f.len - flat) * k); f.y1 = y1; f.at = b => lerp(f.y, y1, smoothstep(flat, f.len, b));
   }
   const loc = { u: 0, b: 0 };
   const local = (f, x, z) => { const dx = x - f.o.x, dz = z - f.o.z; loc.u = dx * f.U[0] + dz * f.U[1]; loc.b = dx * f.V[0] + dz * f.V[1]; return loc; };
@@ -275,8 +284,8 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
   const wayside = [], strips = [];
   /** Для потоку й автопілота: вузли з плечима. x, z – де сходяться осі плечей (на X і T лежить збоку від траси), s – середина дуги. at(d) – точка плеча за d м від центра (плечі траси – сама вісь із дугою; ближче за її середину не буває), stop – де чекають, м від центра уздовж плеча; line – пікет середини намальованої стоп-лінії на трасі (ширина 0,4 м; на бічному плечі – null, там лінія за stop від центра) */
   network.junctions = hubs.map(h => ({ id: h.id, kind: h.kind, s: h.s, half: h.half, x: h.x, z: h.z, y: h.y, light: h.light ? h.id : null, r: h.round ? ROUND.rc : null, turn: h.turn, ...(h.round ? ROUND : {}),
-    arms: h.legs.map((t, i) => { const f = sides.find(q => q.hub === h && q.id === t.id), ringS = d => i ? h.mid + h.arcHalf + (d - t.reach) : h.mid - h.arcHalf - (d - t.reach); return { id: t.id ?? `${h.id}:${t.ring}`, a: Math.atan2(-t.d[0], -t.d[1]), ring: t.ring ?? null, main: h.round ? false : !!t.ring, stop: t.stop, line: f ? null : mod(ringS(t.stop), L), len: f ? f.len : 400, limitKmh: f ? 50 : limitAt(ringS(h.half + 40)),
-      at(d, out = {}) { if (f) { const w = f.world(0, d); out.x = w.x; out.z = w.z; out.y = f.at(d); out.heading = f.heading; return out; } at(ringS(Math.max(d, t.reach - h.arcHalf)), 0, out); out.heading = i ? out.h : out.h + Math.PI; return out; } }; }) }));
+    arms: h.legs.map((t, i) => { const f = sides.find(q => q.hub === h && q.id === t.id), ringS = d => i ? h.mid + h.arcHalf + (d - t.reach) : h.mid - h.arcHalf - (d - t.reach); return { id: t.id ?? `${h.id}:${t.ring}`, a: Math.atan2(-t.d[0], -t.d[1]), ring: t.ring ?? null, main: h.round ? false : !!t.ring, stop: t.stop, line: f ? null : mod(ringS(t.stop), L), len: f ? f.len + (f.end?.tail ?? 0) : 400, ...(f?.end ? { turn: { b: f.end.b, half: f.end.half, taper: f.end.taper, pave: f.end.pave } } : {}), limitKmh: f ? 50 : limitAt(ringS(h.half + 40)),
+      at(d, out = {}) { if (f) { armAt(f, d, 0, out); out.y = f.at(d); return out; } at(ringS(Math.max(d, t.reach - h.arcHalf)), 0, out); out.heading = i ? out.h : out.h + Math.PI; return out; } }; }) }));
   function clearAt(s, side, town = false) {
     for (let k = 0; k < 60; k++) {
       const t = mod(s + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 12, L);
@@ -292,7 +301,7 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
   network.bridges = bridges.map(b => ({ s: b.s, half: b.half }));
   network.holes = layHoles({ L, wrapD, zones, bridges, controls, branches: branches.map(f => f.hub ? { s: f.s, half: f.hub.half } : f), stops: network.stops, slabs: map.slabs && { s: nearestRing(...map.slabs.near).s, half: map.slabs.half } });   // ями: { s, lat, r, depth } за зростанням s
   /** Осі бічних доріг і дворів для карти: points = [x, z, …], w – ширина, м */
-  network.sides = branches.flatMap(f => { const line = (w, ...q) => ({ points: q.flatMap(([u, b]) => { const p = f.world(u, b); return [p.x, p.z]; }), w }); return [line(2 * ASPHALT, [0, 0], [0, f.len]), ...(f.yard ? [line(YARD.v1 - YARD.v0, [YARD.u0, (YARD.v0 + YARD.v1) / 2], [YARD.u1, (YARD.v0 + YARD.v1) / 2])] : [])]; });
+  network.sides = branches.flatMap(f => { const line = (w, ...q) => ({ points: q.flatMap(([u, b]) => { const p = f.world(u, b); return [p.x, p.z]; }), w }); const axis = line(2 * ASPHALT, [0, 0], [0, f.len]); if (f.end?.tail) axis.points.push(...[0.34, 0.67, 1].flatMap(k => { const p = armAt(f, f.len + k * f.end.tail); return [p.x, p.z]; })); return [axis, ...(f.yard ? [line(YARD.v1 - YARD.v0, [YARD.u0, (YARD.v0 + YARD.v1) / 2], [YARD.u1, (YARD.v0 + YARD.v1) / 2])] : [])]; });
   network.park = sides.flatMap(f => (f.park?.cars ?? []).map(i => ({ ...f.world(f.park.u + i * f.park.step, f.park.b), heading: f.heading + (i % 3 ? Math.PI : 0) })));   // машини на стоянках закладів: { x, z, heading }
   for (const z of zones) if (z.kind === 'town' && !z.village) for (const side of [1, -1]) strips.push({ s: z.s, side, half: z.half - 6, pave: 8.55, flat: 9.6, kind: 'walk' });
   for (const w of wayside) if (w.id.startsWith('stop_')) strips.push({ s: w.s, side: w.side, half: 5, pave: 11.2, flat: 11.6, kind: 'stop' }); else if (w.id === 'stall_melons') strips.push({ s: w.s, side: w.side, half: 9, pave: 0, flat: 10.8, kind: 'gravel' });
@@ -306,7 +315,7 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
   /** Міські вулиці: асфальт до бордюру, край 4,15–6,25 м – для стоянки. Смуга руху від цього не ширша. Перехрестя в місті – такі самі, без ґрунтового узбіччя (hub.city) */
   const streets = zones.filter(z => z.kind === 'town' && !z.village).map(z => ({ s: z.s, half: z.half - 6 })), inStreet = s => streets.some(z => Math.abs(wrapD(s, z.s)) < z.half); for (const h of hubs) h.city = inStreet(h.s);
   /** Тротуар уздовж бічного плеча міського вузла: від вузла (pave.from) до pave.to, далі за TAPER м сходить у траву. armW – частка на глибині b */
-  for (const f of branches) if (f.hub?.city) f.pave = { from: f.hub.tan, to: f.len - TAPER - 4 }; const armW = (f, b) => f.pave && b >= f.pave.from ? clamp((f.pave.to + TAPER - b) / TAPER, 0, 1) : 0;
+  for (const f of branches) if (f.hub?.city) f.pave = { from: f.hub.tan, to: (f.end ? f.end.b - f.end.half - f.end.taper : f.len) - TAPER - 4 }; const armW = (f, b) => f.pave && b >= f.pave.from ? clamp((f.pave.to + TAPER - b) / TAPER, 0, 1) : 0;
   function stripHeight(s, lat) {
     const a = Math.abs(lat), side = Math.sign(lat); let y = -Infinity; if (a <= ASPHALT) return y;
     for (let i = 0; i < strips.length; i++) { const q = strips[i]; if (q.side !== side || a > q.flat + END || (a <= SHOULDER && q.kind !== 'pocket') || Math.abs(wrapD(s, q.s)) > q.half + (q.taper ?? TAPER)) continue; const w = stripW(q, s); if (q.kind === 'pocket') { if (w > 0 && a <= ASPHALT + (q.pave - ASPHALT) * w + 4) y = Math.max(y, bermAt(q, w, a)); continue; } if (w > 0) y = Math.max(y, w >= 1 && a >= 6.35 && a <= q.pave ? PAVE : bermAt(q, w, a)); }
@@ -348,6 +357,7 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
       const f = branches[i], dx = x - f.o.x, dz = z - f.o.z; if (dx * dx + dz * dz > f.r * f.r) continue;
       const { u, b } = local(f, x, z), au = Math.abs(u);
       if (b >= 0 && b <= f.len && au <= TOE) y = Math.max(y, f.at(b) - drop(au));
+      if (f.end) { const t = onBend(f, u, b), w = armEdge(f, b); if (t && Math.abs(t.u) <= TOE) y = Math.max(y, f.y1 - drop(Math.abs(t.u))); else if (w > ASPHALT && au > ASPHALT && au - w <= TOE - ASPHALT) y = Math.max(y, f.at(b) - drop(Math.max(ASPHALT, au - w + ASPHALT))); }
       if (f.pave && au > SHOULDER && au <= HUB_FLAT + END) { const w = armW(f, b); if (w > 0) y = Math.max(y, f.at(b) + (w >= 1 && au >= 6.35 && au <= WALK ? PAVE : bermAt({ flat: HUB_FLAT }, w, au))); }
       if (!f.hub && au >= ASPHALT && au <= FC && b >= ASPHALT && b <= FC) { const t = FILLET - Math.hypot(au - FC, b - FC); if (t <= TOE - ASPHALT) y = Math.max(y, f.y - drop(ASPHALT + Math.max(0, t))); }
       if (f.yard) { const du = Math.max(YARD.u0 - u, u - YARD.u1, 0), db = Math.max(YARD.v0 - b, b - YARD.v1, 0), t = Math.max(du, db); if (t <= YARD.skirt) y = Math.max(y, f.y - t * 0.4); }
@@ -366,7 +376,7 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
   const fold = [];
   /** Куди тягнути рельєф: висота споруд і відстань від їхнього краю */
   /** Відстань до краю асфальту найближчого вузла (< 0 – на ньому), далі 60 м – 1e9 */
-  const hubGap = (x, z) => { let e = 1e9; if (pockets.length) { const r = nearestRing(x, z, 45), q = r && pocketAt(r.s); if (q) e = r.dist - pocketW(q, r.s); } for (let i = 0; i < hubs.length; i++) if (hubs[i].near(x, z, 45)) e = Math.min(e, hubs[i].edge(x, z)); return e; };
+  const hubGap = (x, z) => { let e = 1e9; if (pockets.length) { const r = nearestRing(x, z, 45), q = r && pocketAt(r.s); if (q) e = r.dist - pocketW(q, r.s); } e = Math.min(e, turnGap(x, z)); for (let i = 0; i < hubs.length; i++) if (hubs[i].near(x, z, 45)) e = Math.min(e, hubs[i].edge(x, z)); return e; };
   function influence(x, z, out) {
     let wsum = 0, ysum = 0, dmin = 1e9;
     const add = (d, y) => { const w = 1 / (d + 0.5) ** 3; wsum += w; ysum += w * y; if (d < dmin) dmin = d; };
@@ -374,7 +384,8 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
     for (let i = 0; i < hubs.length; i++) { const h = hubs[i]; if (h.near(x, z, 60)) { const e = h.edge(x, z); if (e < 60) add(Math.max(0, e - (TOE - ASPHALT)) + h.beyond(x, z), h.y); } }
     for (let i = 0; i < branches.length; i++) {
       const f = branches[i], { u, b } = local(f, x, z); if (Math.abs(u) > 260 || b < -130 || b > f.len + 290) continue;
-      add(Math.hypot(Math.max(0, Math.abs(u) - TOE), Math.max(0, -b, b - f.len)), f.at(clamp(b, 0, f.len)));
+      add(Math.hypot(Math.max(0, Math.abs(u) - TOE - armEdge(f, b) + ASPHALT), Math.max(0, -b, b - f.len)), f.at(clamp(b, 0, f.len)));
+      if (f.end) { const t = onBend(f, u, b); if (t) add(Math.max(0, Math.abs(t.u) - TOE), f.y1); }
       if (f.yard) add(Math.hypot(Math.max(YARD.u0 - 8 - u, u - YARD.u1 - 8, 0), Math.max(YARD.v0 - 4 - b, b - YARD.v1 - (f.campus ? 0 : 30), 0)), f.y);
       if (f.lot) add(Math.max(0, lotEdge(f, u, b)), f.y);
       if (f.campus) add(Math.hypot(Math.max(CAMPUS.u0 - u, u - CAMPUS.u1, 0), Math.max(CAMPUS.b0 - b, b - CAMPUS.b1, 0)), f.y + campusRise(b));
@@ -387,7 +398,7 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
       const f = branches[i], dx = x - f.o.x, dz = z - f.o.z; if (dx * dx + dz * dz > f.r * f.r) continue;
       const { u, b } = local(f, x, z), au = Math.abs(u); if (b < 0) continue;
       if (f.yard && inYard(u, b)) return 'yard'; if (f.lot && lotEdge(f, u, b) <= 0) return 'asphalt'; if (f.campus && campusEdge(u, b) < 0) return campusPaved(u, b) ? 'yard' : 'grass';
-      if (b <= f.len && au <= ASPHALT) return 'asphalt';
+      if (b <= f.len && au <= ASPHALT) return 'asphalt'; if (f.end) { const t = onBend(f, u, b), e = t ? Math.abs(t.u) - ASPHALT : b <= f.len && armEdge(f, b) > ASPHALT ? au - armEdge(f, b) : 9; if (e <= 0) return 'asphalt'; if (e <= (t ? 2 : 1.2)) return 'shoulder'; }
       if (b <= f.len && b > FC && au <= SHOULDER) return 'shoulder'; if (au <= WALK && armW(f, b) >= 1) return 'yard';
       if (!f.hub && au <= FC && b >= ASPHALT && b <= FC) { const t = FILLET - Math.hypot(au - FC, b - FC); if (t <= 0) return 'asphalt'; if (t <= SHOULDER - ASPHALT) return 'shoulder'; }
     }
@@ -405,6 +416,7 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
         const q = YARD_PATH.nearest(u, b), p = YARD_PATH.at(q.t), w = f.world(...p), e = f.world(...YARD_PATH.at(q.t + 0.8)), a = f.world(...YARD_PATH.at(q.t - 0.8)), h = Math.atan2(-(e.x - a.x), -(e.z - a.z));
         out.x = w.x; out.z = w.z; out.heading = h; out.dist = q.d; out.lateral = Math.sign((x - w.x) * Math.cos(h) - (z - w.z) * Math.sin(h)) * q.d; out.limitKmh = 20; out.roadId = 'yard:' + f.id; return out;
       }
+      if (f.end && b > f.len && Math.abs(u) < 60) { const t = onBend(f, u, b); if (t && Math.abs(t.u) < 40) { const lat = t.u; armAt(f, t.b, 0, out); out.lateral = lat; out.dist = Math.abs(lat); out.limitKmh = 50; out.roadId = 'side:' + f.id; return out; } }
       if (b > (f.hub ? f.hub.tan : FC) && b <= f.len && Math.abs(u) < 40) { const w = f.world(0, b); out.x = w.x; out.z = w.z; out.heading = f.heading; out.lateral = u; out.dist = Math.abs(u); out.limitKmh = f.yard ? 30 : 50; out.roadId = (f.yard ? 'spur:' : 'side:') + f.id; return out; }
     }
     const r = nearestRing(x, z);
@@ -458,5 +470,5 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
   }
   /** Те саме, що surfaceKind, але в місті край дороги – асфальт: на кільці, на перехрестях і бічних вулицях */
   const groundKind = (x, z) => { const k = surfaceKind(x, z); if (k !== 'shoulder') return k; const r = nearestRing(x, z, 14); if (r && inStreet(r.s) && (r.dist <= SHOULDER || !walkAt(r.s, r.lat))) return 'asphalt'; if (hubs.some(h => h.city && h.near(x, z, 8) && h.edge(x, z) <= 2.1)) return 'asphalt'; return branches.some(f => { if (!inStreet(f.s)) return false; const { u, b } = local(f, x, z); return Math.abs(u) <= SHOULDER && b > SHOULDER && b < f.len; }) ? 'asphalt' : k; };
-  return { ring, hubs, hubAt, hubTop, hubGap, hubWalk, hubEnd, armW, hubFlat: HUB_FLAT, pockets, pocketAt, pocketW, nearBranch, sites, sides, lotEdge, branches, crossings, controls, network, noPass, zones, bridges, bridgeAt, plazas, plazaAt, plazaLocal, campusAt, reserve, wide, reserved, widen, plazaSkirt: SKIRT, plazaFall: FALL, walkEdge: WALK, paveY: PAVE, L, at, nearestRing, nearestRoad, route, ribbonHeight, walkAt, strips, stripW, bermAt, stripEnd: END, taper: TAPER, wayside, influence, surfaceKind: groundKind, streets, inStreet, asphalt: ASPHALT, limitAt, legAt, local, inYard, wrapD, yardPath: YARD_PATH, fc: FC, map, base, rivers, fields, exits, onExit };
+  return { ring, hubs, hubAt, hubTop, hubGap, turnGap, armEdge, armAt, onBend, hubWalk, hubEnd, armW, hubFlat: HUB_FLAT, pockets, pocketAt, pocketW, nearBranch, sites, sides, lotEdge, branches, crossings, controls, network, noPass, zones, bridges, bridgeAt, plazas, plazaAt, plazaLocal, campusAt, reserve, wide, reserved, widen, plazaSkirt: SKIRT, plazaFall: FALL, walkEdge: WALK, paveY: PAVE, L, at, nearestRing, nearestRoad, route, ribbonHeight, walkAt, strips, stripW, bermAt, stripEnd: END, taper: TAPER, wayside, influence, surfaceKind: groundKind, streets, inStreet, asphalt: ASPHALT, limitAt, legAt, local, inYard, wrapD, yardPath: YARD_PATH, fc: FC, map, base, rivers, fields, exits, onExit };
 }

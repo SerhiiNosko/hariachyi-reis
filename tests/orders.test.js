@@ -54,3 +54,20 @@ test('альбом місць: табличка біля дороги один �
   assert.equal(spotNear(spots, [], 0, 0), null); assert.equal(spotNear(spots, [], 500, 0), 'derzhprom'); assert.equal(spotNear(spots, ['derzhprom'], 500, 0), null); assert.equal(spotNear(spots, [], 500, 0, null, false), null, 'з двору чи вночі табличка мовчить'); assert.equal(spotNear([{ ...spots[0], yard: true }], [], 500, 0, null, false), 'derzhprom', 'у своєму дворі – завжди');
   for (const [n, f] of Object.values(PLACES)) for (const l of ['uk', 'en', 'de']) assert.ok(n[l] && f[l]);
 });
+
+import { HARBOUR, waits } from '../src/core/orders.js';
+import kremenchuk from '../src/world/regions/kremenchuk.js'; import { OBJECTS } from '../src/core/objects.js'; import { STORY, SECOND } from '../src/story/script.js';
+test('замовлення Кременчука: у списку лише разом із картою, відкриваються по черзі після першої історії', () => {
+  for (const o of HARBOUR) assert.equal(ORDERS.includes(o), !kremenchuk.trial, o.id);
+  assert.deepEqual(HARBOUR.map(o => o.id), SECOND); const done = []; for (const id of STORY) { assert.ok(HARBOUR.every(o => waits(o, done)), 'перша історія ще не закінчена'); done.push(id); }
+  for (const o of HARBOUR) { assert.deepEqual(HARBOUR.filter(q => !done.includes(q.id) && !waits(q, done)).map(q => q.id), [o.id], 'чекає рівно одне нове'); done.push(o.id); }
+  assert.ok(waits({ needs: 2 }, ['a']) && !waits({ needs: 1 }, ['a']) && !waits({}, []));
+});
+test('замовлення Кременчука: двори існують, вантаж на фуру, деталь та сама, що вже розв\'язна в цехах, тексти трьома мовами', () => {
+  const same = { pierst3: 'tentpost', armgear40x: 'gear40x' };
+  for (const o of HARBOUR) {
+    for (const id of [o.from, o.via, o.to]) assert.ok(OBJECTS.some(q => q.id === id), `${o.id}: ${id}`); const t = o.count * o.unitKg / 1000; assert.ok(t > 6 && t * 1.2 <= 25, `${o.id}: ${t.toFixed(1)} т`);
+    for (const l of ['uk', 'en', 'de']) assert.ok(o.title[l] && o.why[l], `${o.id} ${l}`); const twin = ORDERS.find(q => q.id === same[o.id]); if (twin) { assert.deepEqual(o.spec, twin.spec); assert.deepEqual(o.ops, twin.ops); assert.equal(o.material, twin.material); assert.ok(o.pay > twin.pay, 'дорога довша – плата більша'); }
+  }
+  const boat = HARBOUR.find(o => o.id === 'boatgear40x'); assert.ok(boat.mild && boat.ship > 13 && boat.ship < 14.5, 'фінал – під вечір і не взимку');
+});

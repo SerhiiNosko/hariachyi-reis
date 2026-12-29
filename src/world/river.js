@@ -19,17 +19,17 @@ export function createRivers(map) {
       for (let k = i ? 1 : 0; k <= m; k++) { const t = k / m, f = j => 0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - e[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + e[j]) * t ** 3), X = f(0), Z = f(1); if (x.length) L += Math.hypot(X - x.at(-1), Z - z.at(-1)); x.push(X); z.push(Z); q.push(L); }
     }
     // рівень тримається, а в останній чверті спадає до великої річки; ставок (pond) – стояча вода, береги сходяться на кінцях
-    const s = { ...d, idx, x, z, n: x.length, y: q.map(v => d.pond ? d.level : lerp(d.level, d.mouth ?? WATER, smoothstep(0.72, 0.97, v / L))), half: q.map(v => d.w * (0.9 + 0.25 * noise2(v / (d.pond ? 40 : 130), idx * 7.7, 45)) * (d.pond ? Math.sqrt(Math.max(0.01, 1 - (2 * v / L - 1) ** 2)) : 1)) };
+    const s = { ...d, idx, x, z, rim: d.rim ?? 0, n: x.length, y: q.map(v => d.pond ? d.level : lerp(d.level, d.mouth ?? WATER, smoothstep(0.72, 0.97, v / L))), half: q.map(v => d.w * (0.9 + 0.25 * noise2(v / (d.pond ? 40 : 130), idx * 7.7, 45)) * (d.pond ? Math.sqrt(Math.max(0.01, 1 - (2 * v / L - 1) ** 2)) : 1)) };
     for (let i = 0; i + 1 < s.n; i++) for (let a = Math.floor((Math.min(x[i], x[i + 1]) - REACH) / C); a <= (Math.max(x[i], x[i + 1]) + REACH) / C; a++) for (let b = Math.floor((Math.min(z[i], z[i + 1]) - REACH) / C); b <= (Math.max(z[i], z[i + 1]) + REACH) / C; b++) { const k = a * 1000 + b; cells.has(k) ? cells.get(k).push(idx, i) : cells.set(k, [idx, i]); }
     return s;
   });
-  const hit = { d: 1e9, y: 0, id: -1, half: 0 };
+  const hit = { d: 1e9, y: 0, id: -1, half: 0, rim: 0 };
   /** Найближча мала річка: d – відстань від урізу (< 0 – у воді), y – рівень води; повертає спільний об'єкт */
   function streamAt(x, z) {
     hit.d = 1e9; hit.id = -1; const a = cells.get(Math.floor(x / C) * 1000 + Math.floor(z / C)); if (!a) return hit;
     for (let q = 0; q < a.length; q += 2) {
       const s = streams[a[q]], i = a[q + 1], dx = s.x[i + 1] - s.x[i], dz = s.z[i + 1] - s.z[i], t = clamp(((x - s.x[i]) * dx + (z - s.z[i]) * dz) / (dx * dx + dz * dz), 0, 1), half = lerp(s.half[i], s.half[i + 1], t), d = Math.hypot(s.x[i] + dx * t - x, s.z[i] + dz * t - z) - half;
-      if (d < hit.d) { hit.d = d; hit.y = lerp(s.y[i], s.y[i + 1], t); hit.id = s.idx; hit.half = half; }
+      if (d < hit.d) { hit.d = d; hit.y = lerp(s.y[i], s.y[i + 1], t); hit.id = s.idx; hit.half = half; hit.rim = s.rim; }
     }
     return hit;
   }
@@ -43,10 +43,10 @@ export function createRivers(map) {
     if (is > -30) h = d < 0 ? WATER - 4.2 + 4.2 * smoothstep(-26, 0, d) : WATER + 0.3 + (IS.top - 0.3) * smoothstep(0, 22, d) + 0.5 * noise2(x / 20, z / 20, 9);
     else if (d < 6) h = WATER - 4.2 + 4.6 * smoothstep(-46, 6, d);          // дно з пологим урізом
     else if (d < 520) { const south = z > riverZ(x), w = banks[south ? 1 : 0], low = WATER + 0.4 + (south ? 0.05 : 0.012) * d + 0.5 * noise2(x / 60, z / 60, 9) * smoothstep(6, 40, d); h = lerp(Math.max(low, WATER + 0.4), Math.max(h, WATER + 2.5), smoothstep(6, w, d)); }
-    const s = streamAt(x, z); if (s.d > 300 || d < 4) return h;              // біля гирла мала річка вже розчиняється у великій
+    const s = streamAt(x, z); if (s.d > (s.rim || 300) || d < 4) return h;      // біля гирла мала річка вже розчиняється у великій; rim – ставок міняє рельєф лише на стільки метрів від берега
     if (s.d < 2) return Math.min(h, s.y - 1.7 + 1.8 * smoothstep(-9, 2, s.d));
     const low = s.y + 0.5 + 0.9 * smoothstep(2, 26, s.d) + 0.004 * s.d + 0.45 * noise2(x / 34, z / 34, 19) * smoothstep(6, 30, s.d);   // заплава з луками
-    return lerp(low, Math.max(h, s.y + 1.2), smoothstep(16, 270, s.d));
+    return s.rim ? lerp(low, h, smoothstep(6, s.rim, s.d)) : lerp(low, Math.max(h, s.y + 1.2), smoothstep(16, 270, s.d));
   }
   return { level: WATER, deck: WATER + deck, streams, riverZ, riverHalf, mainShore, streamAt, shore, levelAt, carve };
 }

@@ -41,6 +41,14 @@ export function obbHit(a, b, out) {
   return true;
 }
 
+export const GRAZE = 0.15;   // м: вужче перекриття вздовж борту – дотик дзеркалом чи боком, а не удар у лоб
+/** Дотик самим краєм борту box об рівно поставлену машину c: повертає нормаль вбік. to – 1: нормаль від box до c, −1 – від c до box. Повертає глибину або 0, якщо це не той випадок */
+export function graze(box, c, to, out) {
+  const e = c.heading - box.heading, s = Math.abs(Math.sin(e)), k = Math.abs(Math.cos(e)); if (Math.min(s, k) > 0.2) return 0;
+  const cs = Math.cos(box.heading), sn = Math.sin(box.heading), side = (c.x - box.x) * cs - (c.z - box.z) * sn, w = box.hw + c.hw * k + c.hl * s - Math.abs(side); if (w <= 0 || w >= GRAZE) return 0;
+  const g = (side < 0 ? -1 : 1) * to; out.nx = cs * g; out.nz = -sn * g; return out.depth = w;
+}
+
 /** Ділянка дотику на борту box: стовп дає вузьку смужку, стіна навпростець – усю грань, під кутом – ріг.
  *  hit – результат obbHit(box, c). out: x, z – середина у світі; half – піврозмах, м; r, f – та сама точка в системі коробки (праворуч, уперед); nr, nf – нормаль там само. */
 export function contactPatch(box, c, hit, out) {

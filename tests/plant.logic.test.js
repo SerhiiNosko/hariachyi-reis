@@ -4,6 +4,8 @@ import { MATERIALS } from '../src/ported/sim/materials.js';
 import { simulateDieForging, DIE_PARTS } from '../src/plant/sim.js';
 import { normalizeJob, newPiece, billetOfMass, heatStep, coolStep, finishHeat, heatVerdict, strike, forgeAdvice, hammerVerdict, indent, rightDecision, inspectVerdict, createFlow, packState, fits, summary, rejected, redoOp, carried, dieCloses, hardnessEdge, EDGE, HARDNESS, hasPress, hasInductor, robotCarries, heatClock, burnOff, dieStock, heatWindow } from '../src/plant/logic.js';
 import { restY, coilLength } from '../src/plant/heater.js';
+import { readFileSync, readdirSync } from 'node:fs';
+import { UI } from '../src/plant/texts.js';
 
 const piece = (T = 20, material = 'st45') => Object.assign(newPiece(material, { d: 50, h: 100 }), { T, Tpeak: T });
 
@@ -260,4 +262,9 @@ test('час нагріву tune.time: піч показує час моделі
   const ops = ['heat', 'die'], kit = ['inductor'];
   assert.equal(heatClock({ ops }), 1); assert.equal(heatClock({ ops, own: true, kit: ['press40'], tune: { time: 0.1 } }), 1);
   assert.equal(heatClock({ ops, own: true, kit, tune: { clean: true } }), null); assert.equal(heatClock({ ops, own: true, kit }), null); assert.equal(heatClock({ ops, own: true, kit, tune: { time: 0.1 } }), 0.1);
+});
+
+test('назви у вікнах підсумку без двокрапки: її ставить саме вікно', () => {
+  for (const l of ['uk', 'en', 'de']) assert.ok(!/[:{]/.test(UI.spoiled[l]), UI.spoiled[l]);
+  const dir = new URL('../src/plant/', import.meta.url); for (const f of readdirSync(dir, { recursive: true })) if (f.endsWith('.js')) assert.ok(!/fill\([^()]*: '' \}\)/.test(readFileSync(new URL(f, dir), 'utf8')), `${f}: порожня підстановка лишає двокрапку`);
 });

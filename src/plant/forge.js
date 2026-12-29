@@ -102,7 +102,7 @@ export function createForge({ renderer, quality, uiRoot, audioCtx = null, bus })
   function leave() { ui.closeDoc(true); ui.closeReview(); done(); bus?.emit('plant:exit'); }
   function showFinal() {
     const f = finished, bad = rejected(f), b = [btn(L(UI.exitBtn), leave, bad ? '' : 'main')]; if (bad) b.unshift(btn(L(UI.tryAgain), () => redo(redoOp(f.defects)), 'main'));
-    ui.closePanel(); const free = !f.defects.length; ui.review({ title: L(UI.final), res: f, stamp: bad ? 'bad' : free ? 'ok' : 'note', lead: L(bad ? UI.finalBad : UI.finalGood), facts: [...(f.scale ? [[HEAT.loss, pointsText(f.scale)]] : []), ...(spoiled ? [[fill(UI.spoiled, { n: '' }), spoiled]] : [])], buttons: b });
+    ui.closePanel(); const free = !f.defects.length; ui.review({ title: L(UI.final), res: f, stamp: bad ? 'bad' : free ? 'ok' : 'note', lead: L(bad ? UI.finalBad : UI.finalGood), facts: [...(f.scale ? [[HEAT.loss, pointsText(f.scale)]] : []), ...(spoiled ? [[UI.spoiled, spoiled]] : [])], buttons: b });
   }
   function done() { if (sent) return; sent = true; bus?.emit('plant:done', { jobId: job.id, ops: flow.steps.map(({ op, params, res, attempts }) => ({ op, params, res, attempts })), quality: finished.quality, scrap: finished.scrap, defects: finished.defects, scale: finished.scale, attempts: 1 + spoiled }); }
 

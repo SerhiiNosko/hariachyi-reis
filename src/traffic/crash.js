@@ -1,10 +1,10 @@
 // Удари: зачеплена машина сходить зі своєї смуги й рухається як тверде тіло в площині – відлітає за масою, ковзає, зупиняється. Чистий модуль: без THREE і DOM.
 // Машина тут – об'єкт із sim.cars або припаркована: { x, z, heading, k }. На час удару k – габарит уздовж дороги (його бачать інші водії), а справжній – у body.
-import { obbHit } from '../truck/collide.js';
+import { graze, obbHit } from '../truck/collide.js';
 import { createManoeuvre } from './manoeuvre.js';
 import { dent } from './dents.js';
 export const MASS = { car: 1450, van: 2600, bus: 14000, truck: 22000, tractor: 9000, combine: 11000, old: 1050, police: 1600 };   // кг, із людьми й вантажем
-export const SKIN = 0.06, TOUCH = 1.2, HARD = 7;      // м – запас дотику; м/с – слабший дотик машину зі смуги не збиває: вона відступає й їде далі (пошкоджень від нього теж немає); м/с – після сильнішого удару машина далі не їде, а стає на узбіччя
+export const SKIN = 0.06, TOUCH = 1.2, HARD = 3;      // м – запас дотику; м/с – слабший дотик машину зі смуги не збиває: вона відступає й їде далі (пошкоджень від нього теж немає); м/с – після сильнішого удару машина далі не їде, а стає на узбіччя
 const G = 9.81, FRICTION = 0.35, TAU = Math.PI * 2, clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 /** Пружність: дотик відбиває, сильний удар мне метал */
 export const bounce = v => clamp(0.22 - 0.018 * v, 0.05, 0.2);
@@ -14,7 +14,7 @@ export function toRoad(net, x, z, s0, out, P = Q0) {
   let s = s0; for (let i = 0; i < 6; i++) { net.at(s, P); const dx = x - P.x, dz = z - P.z, d = -Math.sin(P.heading) * dx - Math.cos(P.heading) * dz; out.lat = dx * Math.cos(P.heading) - dz * Math.sin(P.heading); if (Math.abs(d) < 0.01) break; s += d; }
   out.s = ((s % net.length) + net.length) % net.length; out.h = P.heading; out.y = P.y; return out;
 }
-const Q0 = {}, R0 = {}, H = {}, F = {}, P0 = {}, P1 = {};
+const Q0 = {}, R0 = {}, H = {}, F = {}, G0 = {}, P0 = {}, P1 = {};
 const wrap = (net, d) => { const L = net.length; d = ((d % L) + L) % L; return d > L / 2 ? d - L : d; };
 
 /** Слід прямокутника на дорозі: чотири кути { s, lat } відносно його s. null – далеко від дороги */
@@ -101,10 +101,10 @@ export function createCrash(net, { cars, rest = [], ground = null, solids = null
     const m = MASS[c.kind] ?? MASS.car; c.body = c.k; c.k = { ...c.k }; c.m = m; c.I = m * (c.body.hl ** 2 + c.body.hw ** 2) / 3; const v = c.v ?? 0; c.vx = -Math.sin(c.heading) * v; c.vz = -Math.cos(c.heading) * v; c.w = 0;
     c.free = 'slide'; c.mode = 'wreck'; c.over = null; c.rude = false; c.tap = 0; c.stunned = 0; c.stuck = 0; c.dv = 0; c.idle = 0; c.lost = 0; c.steps = 0; c.shove = false; c.path = c.search = null; c.wide = 0; c.shy = 0; c.blink = 2; c.brake = true; c.flash = 0; c.acc = 0; c.roll = 0; loose.push(c);
   }
-  /** Сильний удар зі зміною швидкості dv у точці h: запам'ятати місце для вм'ятини – у координатах кузова: u праворуч, f уперед */
-  function note(c, h, dv, by) {
+  /** Сильний удар зі зміною швидкості dv у точці h: запам'ятати місце для вм'ятини – у координатах кузова: u праворуч, f уперед. vn, nx, nz, part, mass – для відгуку фури (truck.struck) */
+  function note(c, h, dv, by, vn = 0, part = 0) {
     if (dv < 0.25) return; c.dv = Math.max(c.dv, dv); c.idle = 0; c.free = 'slide'; const s = Math.sin(c.heading), q = Math.cos(c.heading), x = h.px - c.x, z = h.pz - c.z;
-    knocks.push({ id: c.id, car: c, by, dv, x: h.px, z: h.pz, u: x * q - z * s, f: -x * s - z * q, nu: h.nx * q - h.nz * s, nf: -h.nx * s - h.nz * q, half: h.half, slip: h.slip }); dent(c, knocks[knocks.length - 1]);
+    knocks.push({ id: c.id, car: c, by, dv, x: h.px, z: h.pz, u: x * q - z * s, f: -x * s - z * q, nu: h.nx * q - h.nz * s, nf: -h.nx * s - h.nz * q, half: h.half, slip: h.slip, vn, part, nx: h.nx, nz: h.nz, mass: c.m }); dent(c, knocks[knocks.length - 1]);
   }
   const meets = (c, b, m) => { bodyOf(c, A); A.hw += m; A.hl += m; if (!obbHit(A, b, H)) return false; A.hw -= m; A.hl -= m; if (!middle(A, b, m, H)) { H.px = (c.x + b.x) / 2; H.pz = (c.z + b.z) / 2; } H.depth -= m; return true; };
   const around = (c, x, z, r) => { const d = r + (c.body ?? c.k).hl + 1; return (c.x - x) ** 2 + (c.z - z) ** 2 < d * d; };
@@ -121,15 +121,21 @@ export function createCrash(net, { cars, rest = [], ground = null, solids = null
     return true;
   }
 
+  /** Слід легкого дотику: подряпина й звук у фури, машина ціла */
+  function scrape(c, o, part, no, v) {
+    const slip = Math.hypot(part.vx - o.vx, part.vz - o.vz); if (v < 0.5 && slip < 2) return;
+    knocks.push({ id: c.id, car: c, by: 'player', dv: 0, x: H.px, z: H.pz, half: 0.3, slip, vn: Math.max(0.8, v), part: no, nx: H.nx, nz: H.nz, mass: MASS[c.kind] ?? MASS.car, light: true });
+  }
   /** Частина автопоїзда проти всіх машин. part: { x, z, heading, hw, hl, vx, vz, w, m, I } */
-  function ram(part, dt) {
+  function ram(part, dt, no) {
     const pv = Math.hypot(part.vx, part.vz), hit = c => {
       if (!around(c, part.x, part.z, part.hl)) return; const o = c.body ? c : A; if (!c.body) { const sp = c.v ?? 0; A.vx = -Math.sin(c.heading) * sp; A.vz = -Math.cos(c.heading) * sp; A.w = 0; }
       // машина могла від'їхати на крок уперед: дивимося й туди, де вони будуть за півтора кроку. Просто збільшити прямокутник не можна – зачепило б і те, повз що проїжджають
       if (!meets(c, part, SKIN)) { const k = dt * 1.5; S.x = part.x + (part.vx - o.vx) * k; S.z = part.z + (part.vz - o.vz) * k; S.heading = part.heading; S.hw = part.hw; S.hl = part.hl; if (!meets(c, S, 0)) return; facing(A, part, H); middle(A, S, 0, H); H.depth = 0; }
       if (c.free === 'drive' && pv < 0.6) return;   // вивертає впритул до нерухомого автопоїзда – це не удар
-      const v = closing(o, part, H); if (!c.body) { if (v < TOUCH && H.depth < 0.25) { give(c, part); return; } release(c); }
-      const dv = strike(c, part, H); note(c, H, dv, 'player'); if (H.depth > 0) { c.x += H.nx * (H.depth + 0.004); c.z += H.nz * (H.depth + 0.004); }
+      if (!c.body && graze(part, bodyOf(c, G0), 1, H)) H.depth += 0.02;   // зачепив самим краєм: машина в русі потоку відступає вбік, її не відкидає
+      const v = closing(o, part, H); if (!c.body) { if (v < TOUCH && H.depth < 0.25) { scrape(c, o, part, no, v); give(c, part); return; } release(c); }
+      const dv = strike(c, part, H); note(c, H, dv, 'player', v, no); if (H.depth > 0) { c.x += H.nx * (H.depth + 0.004); c.z += H.nz * (H.depth + 0.004); }
     };
     for (const c of cars) if (c.active) hit(c); for (const c of rest) hit(c);
   }
@@ -216,7 +222,7 @@ export function createCrash(net, { cars, rest = [], ground = null, solids = null
     loose, knocks, release, lay, forget(c) { const i = loose.indexOf(c); if (i >= 0) drop(i); if (c.body) { c.k = c.body; c.body = null; c.free = ''; } }, set grip(k) { grip = k; }, get grip() { return grip; },
     /** Кадр: parts – частини автопоїзда зі швидкостями, focusS і look (±1) – де гравець і куди дивиться */
     update(dt, parts, focusS, look) {
-      for (const p of parts) ram(p, dt);
+      for (let i = 0; i < parts.length; i++) ram(parts[i], dt, i);
       for (let i = loose.length - 1; i >= 0; i--) {
         const c = loose[i]; if (!c.body) { drop(i); continue; }
         if (c.free !== 'drive') { const n = Math.min(12, Math.max(1, Math.ceil(Math.hypot(c.vx, c.vz) * dt / 0.22))); let go = false; for (let k = 0; k < n; k++) { if (slide(c, dt / n, grip)) go = true; if (go || k === 0) meet(c); } lay(c); if (go) { c.free = 'slide'; c.idle = 0; c.lost += dt; c.brake = true; } else sit(c, i, dt, parts, focusS, look); }

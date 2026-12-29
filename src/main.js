@@ -2,10 +2,10 @@
 import * as THREE from 'three';
 import './core/ui.css';
 import { createRender } from './core/render.js';
-import { pickQuality, guessQuality, gpuName, frameCost, nextLevel, lowerLevel } from './core/quality.js';
+import { pickQuality, guessQuality, gpuName, gpuInfo, frameCost, nextLevel, lowerLevel } from './core/quality.js';
 import { createInput } from './core/input.js';
 import { createBus } from './core/events.js';
-import { ORDERS, jobOf, settle, rankOf, clock } from './core/orders.js';
+import { ORDERS, jobOf, settle, rankOf, clock, waits } from './core/orders.js';
 import { newTrip, winterTrip, freeRide, advance, targetSite, inDock, remaining, routeFrom, exitPose, inYard } from './core/trip.js';
 import { tourOrder, nextStop } from './core/tour.js';
 import { newHappenings, stepHappenings, closeLeg, raining, SHOW } from './core/happenings.js';
@@ -44,12 +44,12 @@ const mods = import.meta.glob('./{world,truck,plant,campus}/index.js');
 const load = async n => { const f = mods[`./${n}/index.js`]; if (!f) throw new Error(`${n}: модуля ще немає`); return f(); };
 
 const save = loadSave(); setLang(save.lang);
-const auto = guessQuality(gpuName(), navigator.deviceMemory ?? 8);
+const gpuRaw = gpuName(), gpu = gpuInfo(gpuRaw), auto = guessQuality(gpuRaw, navigator.deviceMemory ?? 8);
 const params = new URLSearchParams(location.search);
 const byItself = !params.has('q') && !save.quality;   // рівень обирає гра: спершу за назвою відеокарти, далі за заміром
 const quality = pickQuality(params.get('q') ?? save.quality ?? save.auto?.level ?? auto);
 
-const bus = createBus(), input = createInput(), view = createRender($('#gl'), quality);
+const bus = createBus(), input = createInput(), view = createRender($('#gl'), quality, !!gpu.weak);
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, 0.08, 6000);
 let world, truck, plant, traffic, way = null, armed = null, fineT = 0, coach = -1, coachS = '', audioCtx = null, mode = 'loading', order = null, trip = null, route = null, routeT = 0, hours = save.time, keysT = 0, menuT = 0;
 const demo = params.has('auto'), pilot = createAutopilot(), pullOver = createPullOver(), hands = createHandsFree(), led = () => demo || hands.on;   // ?auto – показ: гра сама ще й вантажить; ?mute – без звуку
@@ -69,7 +69,7 @@ const goal = id => aim(world, maps(), regions.id, id), gate = id => world.exits.
 /** Замовлення там, де його виконуватимуть: уже здане кузня віддає у власний цех, якщо він куплений і двір є у світі */
 const sited = o => { const v = siteFor(save, o); return placed(o, stands(v) ? v : o.via); };
 /** Сліди сюжету у світі й кабіні: лише зі зданих замовлень */
-let cinema = null, story = null, regions = null, fauna = null, holeHit = null; function marks() { const k = story.traces(trip); world.setMill?.(k.mill); world.setBoat?.(k.boat); world.setForgeYard?.({ shelf: k.rack, table: k.table }); truck.setKeepsakes?.({ mug: k.mug, cord: k.cord, drawing: k.drawing, paper: k.paper }); }
+let cinema = null, story = null, regions = null, fauna = null, holeHit = null; function marks() { const k = story.traces(trip); world.setMill?.(k.mill); world.setBoat?.(k.boat); world.setArm?.(k.arm); world.setForgeYard?.({ shelf: k.rack, table: k.table }); truck.setKeepsakes?.({ mug: k.mug, cord: k.cord, drawing: k.drawing, paper: k.paper }); }
 
 // ---------- екрани ----------
 function screen(html) { $('#map').hidden = true; $('#screen').innerHTML = html; $('#map').innerHTML = ''; $('#hud').hidden = !!html || mode === 'plant' || mode === 'campus'; $('#screen button:not(:disabled)')?.focus({ preventScroll: true }); }
@@ -92,7 +92,7 @@ let picked = null;
 const place = id => OBJECTS.find(o => o.id === id), running = () => !!trip && trip.stage !== 'done';
 function card(id, built, courses) {
   const o = place(id), st = site(id), s = truck.state, here = !!st && Math.hypot(st.dock.x - s.x, st.dock.z - s.z) < 60;
-  const jobs = jobsAt(ORDERS.map(sited), id).map(q => ({ id: q.id, title: q.title, pay: money(q.pay), locked: (q.needs ?? 0) > save.done.length || !!missing(q.ops, save) || !!missingKit(q, save) }));
+  const jobs = jobsAt(ORDERS.map(sited), id).map(q => ({ id: q.id, title: q.title, pay: money(q.pay), locked: waits(q, save.done) || !!missing(q.ops, save) || !!missingKit(q, save) }));
   return placeCard({ o, state: stateOf(o, built, courses), here, busy: running() && trip.stage !== 'free', door: o.kind === 'university', way: !!goal(id), bill: o.kind === 'cinema', jobs, course: L(COURSES.find(c => c.id === o.course)?.title) }, L, t);
 }
 function chart(goal, at = null) {
@@ -112,8 +112,9 @@ let wasPlant = false, atLine = false;   // atLine – у цеху йде зан�
 function menu(tab = 'jobs') {
   dusk();
   if (tab !== 'map') picked = null;
-  wasPlant = mode === 'plant' || (mode === 'menu' && wasPlant); mode = 'menu'; $('#plantUi').hidden = true;
-  const jobs = ORDERS.map(o => { const kit = missingKit(o, save), lock = !!kit || (o.needs ?? 0) > save.done.length, done = save.done.includes(o.id), study = !lock && missing(o.ops, save), way = study && goal('khpi_kmit');
+  wasPlant = mode === 'plant' || (mode === 'menu' && wasPlant); mode = 'menu'; world?.setMarker(null); $('#plantUi').hidden = true;   // у меню тягач видно без стовпа-позначки
+ 
+  const jobs = ORDERS.map(o => { const kit = missingKit(o, save), lock = !!kit || waits(o, save.done), done = save.done.includes(o.id), study = !lock && missing(o.ops, save), way = study && goal('khpi_kmit');
     return `<article class="job ${o.tag ?? ''} ${lock ? 'locked' : ''}"><b>${esc(L(o.title))}</b><span class="pay">${money(o.pay)}</span>${way ? `<button data-ride="khpi_kmit" ${running() && trip.stage !== 'free' ? 'disabled' : ''}>${t('toKhpi')}</button>` : `<button class="${lock || done ? '' : 'go'}" data-job="${o.id}" ${lock ? 'disabled' : ''}>${done ? t('again') : t('take')}</button>`}<p>${esc(lock ? t(kit ? 'needKit' : 'locked') : way ? t('needCourse').replace('{c}', L(COURSES.find(c => c.id === study).title)) : L(o.why))}</p></article>`; }).join('');
   const shop = Object.entries(PARTS).map(([id, p]) => { const o = offer(save, id), l = save.upgrades[id];
     return `<article class="part"><b>${esc(L(p.title))}</b><span class="lv" aria-label="${t('level')} ${l}">${[1, 2].map(i => `<i class="${i <= l ? 'on' : ''}"></i>`).join('')}</span><p>${esc(L(p.text(o ? o.level : l)))}</p><button data-buy="${id}" ${o?.can ? '' : 'disabled'}>${o ? money(o.price) : t('maxed')}</button></article>`; }).join('');
@@ -122,6 +123,7 @@ function menu(tab = 'jobs') {
   const tourRow = trip?.tour && on ? '' : `<div class="row tour"><button data-do="tour">${t('tour')}</button><span>${t('tourHint')}</span></div>`;
   const setup = `<div class="row"><span>${t('graphics')}:</span>${['auto', 'low', 'medium', 'high'].map(q => `<button data-q="${q}" aria-pressed="${q === (save.quality ?? 'auto')}">${t(q)}<small>${t(q + 'Hint')}</small></button>`).join('')}
     ${['uk', 'en', 'de'].map(l => `<button data-lang="${l}" aria-pressed="${l === getLang()}">${l.toUpperCase()}</button>`).join('')}</div>
+    ${gpu.name || gpu.weak ? `<p class="gpu">${t('gpu')}: ${gpu.weak === 'soft' ? t('gpuSoft') : esc(gpu.name) + (gpu.weak ? ', ' + t('gpuBuilt') : '')}</p>${gpu.weak === 'built' ? `<details class="gpu"><summary>${t('gpuTwo')}</summary><p>${t('gpuHow')}</p></details>` : ''}` : ''}
     <div class="row"><label for="vol">${t('volume')}:</label><input id="vol" type="range" min="0" max="100" step="5" value="${save.muted ? 0 : Math.round(save.volume * 100)}"><span id="volN">${volText()}</span></div>
     <div class="row"><span>${t('steering')}:</span>${[[0.7, 'steerSoft'], [1, 'steerNorm'], [1.35, 'steerSharp']].map(([k, n]) => `<button data-steer="${k}" aria-pressed="${k === save.steer}">${t(n)}</button>`).join('')}</div>
     <div class="row"><span>${esc(L(RADIO.radio))}:</span>${[1, 0].map(v => `<button data-radio="${v}" aria-pressed="${!!v === save.radio}">${esc(L(v ? RADIO.on : RADIO.off))}</button>`).join('')}<span class="hint">${esc(L(RADIO.radioHint))}</span></div>
@@ -155,7 +157,7 @@ $('#screen').addEventListener('click', e => {
   if (d.tab) { menu(d.tab); $('#screen').querySelector(`[data-tab=${d.tab}]`)?.focus({ preventScroll: true }); }
   else if (d.job) { if (sure(b)) start(ORDERS.find(o => o.id === d.job)); }
   else if (d.do === 'tour') { if (sure(b)) tour(); }
-  else if (d.do === 'resume') { if (wasPlant && (atLine || (trip.stage === 'forge' && !trip.plant))) { mode = 'plant'; screen(''); $('#plantUi').hidden = false; } else { mode = 'drive'; screen(''); } } else if (d.do === 'menu') menu();
+  else if (d.do === 'resume') { if (wasPlant && (atLine || (trip.stage === 'forge' && !trip.plant))) { mode = 'plant'; screen(''); $('#plantUi').hidden = false; } else { mode = 'drive'; screen(''); if (trip && order && !trip.tour) world.setMarker(goal(targetSite(trip, order))); } } else if (d.do === 'menu') menu();
   else if (d.buy) { if (buy(save, d.buy)) { truck.setUpgrades?.(save.upgrades); persist(); menu('garage'); $('#screen').querySelector(`[data-buy=${d.buy}]`)?.focus({ preventScroll: true }); } }
   else if (d.do === 'copy') copyText(b.dataset.text).then(() => { b.textContent = t('copied'); });
   else if (d.q) { save.quality = d.q === 'auto' ? null : d.q; persist(); location.search = ''; if (!location.search) location.reload(); }
@@ -213,7 +215,7 @@ function fix() {
   setTimeout(() => { if (trip === T) T.fixed = (T.fixed ?? 0) + truck.state.damage; truck.repair(); world.standUp?.(); hurt = 0; hours = (hours + 0.4) % 24; say('fixed', 6); fixing = false; persist(); }, 950);
 }
 /** Лічильник чистого шляху: рахує лише те, що проїхав сам; автопілот нічого не додає, а удар обнуляє */
-let hurt = 0, cleanWas = '';
+let hurt = 0, cleanWas = '', slowT = 0;   // slowT – скільки секунд уже висіла порада про графіку: раз показали – досить
 function cleanRoad(dt) {
   const m = Math.abs(truck.state.speed) * dt, d = truck.state.damage, hit = d > hurt + 1e-4; hurt = d; trip.m = (trip.m ?? 0) + m; if (hands.on) trip.auto = (trip.auto ?? 0) + m;
   cleanStep(save.clean, led() ? 0 : m, hit); const now = save.clean.m >= 1000 ? `${t('cleanRoad')}: ${dec(save.clean.m / 1000)} ${t('km')}` : ''; if (now !== cleanWas) { cleanWas = now; $('#cleanKm').hidden = !now; $('#cleanKm').textContent = now; }
@@ -239,7 +241,7 @@ function result(res, grade) {
 /** Перший рейс і кожен, що береш у дворі металобази, починається з дороги: прокат уже в кузові, тягач стоїть у дворі носом у ворота, на осі виїзду */
 function firstStart(o) { truck.reset(exitPose(world, o.from, goal(o.via))); truck.setCargo(advance(trip, o)); happen(); }
 function start(o) {
-  audioCtx?.resume?.(); o = sited(o); order = o; trip = newTrip(o); trip.via = o.via; trip.winter = winterTrip(save.stats.trips); if (save.stats.trips) hours = startHour(save.stats.trips); watch.reset();
+  audioCtx?.resume?.(); o = sited(o); order = o; trip = newTrip(o); trip.via = o.via; trip.winter = !o.mild && winterTrip(save.stats.trips); if (save.stats.trips) hours = startHour(save.stats.trips); watch.reset();
   truck.setCargo(null); truck.setCover?.(false); truck.repair(); world.standUp?.(); happen();
   if (site(o.from) && (save.stats.trips === 0 || inYard(world, o.from, truck.state))) firstStart(o);
   trip.ep = story.episode(o.id); marks();
@@ -259,7 +261,7 @@ function tour(to = nextStop(world, truck.state), again = false) {
 }
 function arrived() {
   const o = place(order.to), fines = Math.min(save.money, (trip.fines ?? []).reduce((a, f) => a + f.sum, 0)); save.money -= fines; advance(trip, order); world.setMarker(null); truck.setDestination?.(null); persist(); mode = 'result'; if (o.kind === 'university') return dept(); if (o.kind === 'cinema') return cinema.open();
-  const jobs = jobsAt(ORDERS.map(sited), o.id).filter(q => (q.needs ?? 0) <= save.done.length && !missing(q.ops, save) && !missingKit(q, save)).map(q => `<button data-job="${q.id}">${esc(L(q.title))} · ${money(q.pay)}</button>`).join('');
+  const jobs = jobsAt(ORDERS.map(sited), o.id).filter(q => !waits(q, save.done) && !missing(q.ops, save) && !missingKit(q, save)).map(q => `<button data-job="${q.id}">${esc(L(q.title))} · ${money(q.pay)}</button>`).join('');
   screen(`<div class="sheet"><h1>${esc(L(o.name))}</h1><p class="sub">${t('arrived')}: ${esc(L(NAMES[o.city]))}. ${esc(L(o.about))}</p>${fines ? `<p class="note">${t('finesPaid')}: ${money(fines)}</p>` : ''}${jobs ? `<h2>${t('placeJobs')}</h2><div class="row">${jobs}</div>` : ''}<div class="row"><button class="go" data-tab="map">${t('openMap')}</button><button data-do="menu">${t('toMenu')}</button></div></div>`);
 }
 /** Кафедра в ХПІ: вибір курсу, саме заняття (src/campus) і повернення до переліку */
@@ -306,20 +308,20 @@ function act() {
   if (trip.tour) { const g = offered(world, maps(), truck.state); return g && void move(g.to); }   // вільна їзда: кнопка є лише на виїзді до іншої карти
   if (trip.stage === 'free') return arrived();
   if (trip.stage === 'toForge') { trip.road = closeLeg(trip.ev, trip.road); trip.ev = null; advance(trip, order); truck.setCargo(null); retarget(); }
-  if (trip.stage === 'forge' && !trip.plant) { if (coach >= 0) { coach = -1; save.coached = true; $('#coach').hidden = true; } return story.stop('before', { trip, order }, () => { atLine = false; mode = 'plant'; $('#hud').hidden = true; $('#plantUi').hidden = false; plant.enter({ job: { ...jobOf(order), ...shopJob(save, order.via) }, notes: save.facts, seen: save.notes, hints: opened(save), resume: trip.plantState ?? null, onStep: st => { if (trip) { trip.plantState = st; persist(); } } }); }); }
+  if (trip.stage === 'forge' && !trip.plant) { if (coach >= 0) { coach = -1; save.coached = true; $('#coach').hidden = true; } return story.stop('before', { trip, order }, () => { atLine = false; mode = 'plant'; $('#hud').hidden = true; $('#plantUi').hidden = false; plant.enter({ job: { ...jobOf(order), run: save.results.filter(q => q.id === order.id).length, ...shopJob(save, order.via) }, notes: save.facts, seen: save.notes, hints: opened(save), resume: trip.plantState ?? null, onStep: st => { if (trip) { trip.plantState = st; persist(); } } }); }); }
   if (trip.stage === 'toCustomer') {
     const run = { ...trip.plant, home: ownBonus(save, order.via), own: ownShare(trip), streak: save.clean.trips, damage: billed(trip, truck.state.damage), cargoStress: truck.state.cargoStress, fines: (trip.fines ?? []).reduce((a, f) => a + f.sum, 0), nFines: trip.fines?.length ?? 0, road: closeLeg(trip.ev, trip.road), t: trip.t, par: trip.par };
     const res = settle(order, run), grade = rankOf(run), best = save.best[order.id]; if (!best || grade.score > best.score) save.best[order.id] = { score: grade.score, rank: grade.rank, t: Math.round(trip.t) };
     advance(trip, order); happen(); truck.setCover?.(false); truck.setCargo(null); world.setMarker(null); truck.setDestination?.(null);
     save.clean.trips = run.damage < 0.01 ? save.clean.trips + (run.own >= 0.5 ? 1 : 0) : 0;
     save.money += res.total; save.stats.trips++; if (res.accepted && !save.done.includes(order.id)) save.done.push(order.id);
-    save.results.push({ id: order.id, q: Math.round(trip.plant.quality), sum: res.total, at: new Date().toISOString() }); save.results = save.results.slice(-50); marks(); story.stop('handover', { trip, order, accepted: res.accepted }, () => result(res, grade)); persist(); return;
+    save.results.push({ id: order.id, q: Math.round(trip.plant.quality), sum: res.total, at: new Date().toISOString() }); save.results = save.results.slice(-50); marks(); filmT = res.accepted && (trip.ep === 6 || trip.ep === 8) ? 0 : -1; story.stop('handover', { trip, order, accepted: res.accepted }, () => { filmT = -1; result(res, grade); }); persist(); return;
   }
-  trip.road = closeLeg(trip.ev, trip.road); trip.ev = null; const cargo = advance(trip, order); truck.setCargo(cargo); truck.setCover?.(false); happen(); marks(); if (trip.stage === 'toCustomer') night(shipHour(save.stats.trips)); retarget(); persist();
+  trip.road = closeLeg(trip.ev, trip.road); trip.ev = null; const cargo = advance(trip, order); truck.setCargo(cargo); truck.setCover?.(false); happen(); marks(); if (trip.stage === 'toCustomer') night(order.ship ?? shipHour(save.stats.trips)); retarget(); persist();
 }
 /** Поки цех робить партію, минає ніч: екран темніє на дві з половиною секунди, далі – ранок. Їхати в цей час не можна й не треба */
-let nightT = 0; const NIGHT = 2.6;
-function night(h) { hours = h; nightT = NIGHT; const box = $('#night'); box.textContent = t(h < 6 ? 'dawnAt' : 'shipAt').replace('{h}', clockOf(h)); box.hidden = false; }
+let nightT = 0, filmT = -1; const NIGHT = 2.6;
+function night(h) { hours = h; nightT = NIGHT; const box = $('#night'); box.textContent = t(h < 6 ? 'dawnAt' : h > 12 ? 'noonAt' : 'shipAt').replace('{h}', clockOf(h)); box.hidden = false; }
 $('#act').addEventListener('click', act);
 bus.on('note:seen', ({ id }) => { if (!save.notes.includes(id)) { save.notes.push(id); persist(); } });
 bus.on('plant:done', r => { trip.plant = r; trip.plantState = null; });
@@ -349,7 +351,7 @@ function hud(dt) {
   if (traffic.sim.cuts !== cuts) { cuts = traffic.sim.cuts; cutT = 4.5; } cutT -= 0.1;
   const hot = brakeTip(s.brakeTemp, s.pitch, s.cruiseKmh > 0, tip); if (hot && hot !== 'brakeCool' && !led() && (!tip || (hot === 'brakeOver' && tip !== hot))) say('brakeHot', 4); tip = hot;   // коротко й один раз на спуск
   showOffers(watch.step(0.1, { kmh, limit: road?.limitKmh ?? 0, cruise: s.cruiseKmh, cut: cutT > 0, offroad: s.offroad && !dock?.inside && !!road && road.dist > 9, lost: !trip.tour && rem?.off > 60, gas, damage: s.damage, auto: led(), turn: !back.on && !evLive && (trip.tour || behind(s, rem)) && !!back.can(world.network, traffic.sim, traffic.player) })); saidT -= 0.1;
-  $('#warn').textContent = saidT > 0 ? t(said) : over && !trip.tour && kmh > road.limitKmh + 12 ? t('over') : dock?.inside && !dock.stopped && !led() ? t('dockHint') : cutT > 0 && !led() ? t('cutIn') : rem?.off > 60 && !trip.tour ? t('offroute') : view.struggling && quality.id !== 'low' ? (byItself && save.auto?.level === quality.id && (save.auto = { level: lowerLevel(quality.id), was: [], fixed: true }), t(byItself ? 'slowAuto' : 'slow')) : '';
+  $('#warn').textContent = saidT > 0 ? t(said) : over && !trip.tour && kmh > road.limitKmh + 12 ? t('over') : dock?.inside && !dock.stopped && !led() ? t('dockHint') : cutT > 0 && !led() ? t('cutIn') : rem?.off > 60 && !trip.tour ? t('offroute') : view.struggling && quality.id !== 'low' && (slowT += 0.1) < 12 ? (byItself && save.auto?.level === quality.id && (save.auto = { level: lowerLevel(quality.id), was: [], fixed: true }), t(byItself ? 'slowAuto' : 'slow').replace('{q}', t(lowerLevel(quality.id)))) : '';
   story.update(0.1, { trip, order, s, road, region: regions.id, leaving: !!st?.arm, left: rem?.left, herd: fauna && { gate: fauna.gate, phase: fauna.herd.phase }, turned: turned && !(turned = false), hole: s.holeHit !== holeHit ? (holeHit = s.holeHit)?.k : undefined, card: !$('#place').hidden || fineT > 0, note: ['#coach', '#place', '#fine', '#event', '#act'].some(q => !$(q).hidden) || !$('#map').hidden || !!$('#warn').textContent || cutT > 0 || !!dock?.inside || evDoneT > 0 });
   const c = mini, k = 0.16; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, 220, 220); c.translate(110, 140); c.rotate(s.heading); c.scale(k, k); c.translate(-s.x, -s.z);
   c.lineJoin = c.lineCap = 'round';
@@ -385,10 +387,10 @@ export function frame(dt) {
   gas = driving && inp.throttle > 0.5; if (driving) byCar(inp);
   truck.update(dt, driving && mode === 'drive' ? inp : IDLE);
   if (!(trip?.winter && hours >= DUSK && hours < 20)) hours = (hours + dt / hourLength(hours)) % 24; world.setTime(hours); world.hours = hours;
-  const s = truck.state, inCab = driving && truck.cameraMode === 'cabin'; $('#mini').hidden = $('#speedo').hidden = inCab; V.set(s.x, s.y ?? 0, s.z); world.update(dt, V, truck.box(), truck.trailerBox()); if (armed !== route) { armed = route; traffic.player.to = exitArm(world.network, route); traffic.player.via = enterArm(world.network, route); }   // куди повертає автопоїзд: машини поступаються на його справжньому шляху
-  traffic.update(dt, truck, { honk: !!inp.pressed?.has('horn'), driving }); fauna?.update(dt, { x: s.x, z: s.z, speed: s.speed, hours, player: traffic.player, cars: traffic.sim.cars }); if (driving && gustN !== traffic.gust.n) { gustN = traffic.gust.n; if (!CALM) truck.push(traffic.gust.side, traffic.gust.k); }
+  const s = truck.state, inCab = driving && truck.cameraMode === 'cabin'; $('#mini').hidden = $('#speedo').hidden = inCab; V.set(s.x, s.y ?? 0, s.z); const film = filmT >= 0 && story.open && !!world.filmPier?.(camera, filmT += dt, V); $('#hud').classList.toggle('film', film); world.update(dt, V, truck.box(), truck.trailerBox()); if (armed !== route) { armed = route; traffic.player.to = exitArm(world.network, route); traffic.player.via = enterArm(world.network, route); }   // куди повертає автопоїзд: машини поступаються на його справжньому шляху
+  traffic.update(dt, truck, { honk: !!inp.pressed?.has('horn'), driving }); truck.struck(traffic.sim.knocks); fauna?.update(dt, { x: s.x, z: s.z, speed: s.speed, hours, player: traffic.player, cars: traffic.sim.cars }); if (driving && gustN !== traffic.gust.n) { gustN = traffic.gust.n; if (!CALM) truck.push(traffic.gust.side, traffic.gust.k); }
   if (fineT > 0 && (fineT -= dt) <= 0) $('#fine').hidden = true;
-  if (driving) { truck.updateCamera(camera, dt); if (!talk) hud(dt); }
+  if (film) { /* розмова на пірсі: кадр уже поставив world.filmPier */ } else if (driving) { truck.updateCamera(camera, dt); if (!talk) hud(dt); }
   else { const a = s.heading + Math.PI + 0.75 + Math.sin(menuT * 0.06) * 0.35, sh = innerWidth > 900 ? 3.6 : 0; camera.position.set(s.x + Math.sin(a) * 12, (s.y ?? 0) + 2.1, s.z + Math.cos(a) * 12); camera.lookAt(s.x - Math.cos(a) * sh, (s.y ?? 0) + 1.7, s.z + Math.sin(a) * sh); }
   view.render(scene, camera, dt);
 }
@@ -405,7 +407,7 @@ function fine(k) { if (!trip || trip.tour) return; const mild = !trip.warned; tr
 /** Переїзд до іншого регіону (core/region.js): рейс, вантаж, година й стан машини ті самі. from – виїзд або регіон, з якого їдемо */
 async function move(id, from = regions.id) {
   if (regions.busy || id === regions.id) return; const was = mode, auto = hands.on, out = world.exits.find(e => e.to === id), into = REGIONS[id]?.exits?.find(e => e.to === regions.id); persist(); mode = 'move';
-  screen(crossingSheet({ title: out ? L(out.label) : t('loading'), from: out?.near, to: into?.near, map: { built: allSites(), courses: [...passed(save), ...growOf(save).have], goal: trip && targetSite(trip, order) } }, L)); $('#hud').hidden = true;
+  screen(crossingSheet({ title: out ? L(out.label) : t('loading'), from: out?.near, to: into?.near, map: { built: allSites(), courses: [...passed(save), ...growOf(save).have], goal: trip && targetSite(trip, order) } }, L)); $('#screen').scrollTop = 0; $('#hud').hidden = true;
   try { await regions.enter(id, { from }); } catch (e) { console.error(e); return screen(`<div class="sheet"><h1>${t('title')}</h1><p class="note">${t('moduleErr')}\n${esc(e.message)}</p></div>`); }
   if (auto && !hands.on) { hands.start(); autoLook(); }   // вільну поїздку повертає ride(), а вона вимикає автопілот
   persist(); if (was === 'drive') { mode = 'drive'; screen(''); } else menu();
@@ -433,9 +435,10 @@ async function boot() {
     if (params.has('debug')) for (const f of Object.values(import.meta.glob('../dev/region/trial.js'))) await f();   // пробна карта: лише там, де лежить чернетка
     const place0 = savedPlace(save, Object.keys(maps())); await regions.enter(place0.region, { at: place0.at });
     if (params.has('debug')) window.__haul = { scene, get world() { return world; }, get traffic() { return traffic; }, get truck() { return truck; }, regions, move, plant, view, perf, save, bus, start, act, ORDERS, frame, get campus() { return campus; }, get mode() { return mode; }, get trip() { return trip; }, setHours: h => { hours = h; } };
-    if (byItself && !save.auto?.fixed) {
-      const was = save.auto?.was ?? [], ms = frameCost(() => view.render(scene, camera, 0.016), view.renderer.getContext()), to = nextLevel(quality.id, ms, was);
-      save.auto = { level: to ?? quality.id, was: [...was, quality.id], fixed: !to, ms: Math.round(ms * 10) / 10 }; persist(); if (to) return location.reload();   // один раз на цьому комп'ютері
+    const old = save.auto?.ms > 0 && !save.auto.v;                             // перший спосіб заміру завищував час: такі комп'ютери міряємо ще раз
+    if (byItself && (old || !save.auto?.fixed)) {
+      const was = old ? [] : save.auto?.was ?? [], ms = frameCost(() => view.render(scene, camera, 0.016), view.renderer.getContext()), to = nextLevel(quality.id, ms, was);
+      save.auto = { level: to ?? quality.id, was: [...was, quality.id], fixed: !to, ms: Math.round(ms * 10) / 10, v: 2 }; persist(); if (to) return location.reload();   // один раз на цьому комп'ютері
     }
     if (save.stats.trips === 0 && !trip) intro(); else menu(); last = performance.now(); requestAnimationFrame(loop);
   } catch (e) { console.error(e); screen(`<div class="sheet"><h1>${t('title')}</h1><p class="note">${t('moduleErr')}\n${esc(e.message)}</p></div>`); }

@@ -2,10 +2,13 @@
 // Велосипедна модель тягача + напівпричіп на шворні, двигун, 12-ступенева автоматична коробка, гальма, зчеплення, удари.
 import { heatBrakes } from './brakes.js';
 import { DIM, TRACTOR_BOX, TRAILER_BOX, MASS, ENGINE, SURFACES, SNOW, DRIVE, UPGRADES, CARGO } from './config.js';
-import { obbHit, contactPatch } from './collide.js';
+import { obbHit, contactPatch, graze } from './collide.js';
 
 export const STEP = 1 / 120;
 const SOFT = { from: 0.84, last: 0.5 };   // м/с, м/с²: звідки й до якого сповільнення відпускати гальма перед зупинкою
+/** Удар об машину потоку. stop – від якої швидкості зближення (м/с) водій сам гальмує до зупинки; take – частка її, яку фура втрачає одразу (ігрове рішення: за масами легковик забрав би 5 %), повна від full м/с;
+ *  brake – натиск педалі; ready – тиск, який гальма мають одразу; wait – скільки секунд автопілот стоїть після зупинки */
+export const BLOW = { stop: 3, take: 0.25, from: 2, full: 6, brake: 0.92, ready: 0.45, wait: 2.5 };
 const G = 9.81, RPM = 60 / (2 * Math.PI), L = DIM.wheelbase, LT = DIM.tr.axle, HI = DIM.hitch;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const chase = (v, t, tau, h) => t + (v - t) * Math.exp(-h / tau);
@@ -37,7 +40,7 @@ export function createSim() {
     v: 0, ax: 0, ay: 0, dir: 1, dirT: 0, gear: 1, shiftT: 0, sinceShift: 9, toGear: 0, clutch: 1 /* частка тяги: перед перемиканням спадає, після нього повертається */, rpm: ENGINE.idle, boost: 0, load: 0, pressure: 0, handbrake: 0,
     fuel: 1, damage: 0, stress: 0, cargoKg: 0, dist: 0, tick: 0,
     mu: 0.78, cr: 0.0065, bump: 0.0025, surface: 'asphalt', snow: 0 /* 0 – снігу під колесами немає, 1 – суцільний */, offroad: false, slip: 0, wheelSlip: 0, braking: false, hitT: 0, artT: 0,
-    hold: 0, sag: 0, panic: false, steerK: 1, gLat: 0, brakeT: 20, cruise: 0, cruiseI: 0, up: { engine: 0, brakes: 0, lashing: 0 },
+    hold: 0, sag: 0, panic: false, steerK: 1, gLat: 0, brakeT: 20, cruise: 0, cruiseI: 0, halt: 0 /* після сильного удару: напрям, у якому водій гальмує до зупинки й не їде, доки не відпустять газ */, haltT: 0 /* скільки вже стоїть, с */, took: 0, up: { engine: 0, brakes: 0, lashing: 0 },
     assist: true, prev: {}, events: Array.from({ length: 8 }, () => ({ impulse: 0, kind: '', vn: 0, target: null })), nEvents: 0
   };
   for (const k of POSE) s.prev[k] = s[k];
@@ -53,7 +56,7 @@ export const startGear = s => (totalMass(s) < 20000 ? 4 : totalMass(s) < 32000 ?
 /** Поставити автопоїзд рівно; x, z – центр тягача. Пальне, пошкодження й вантаж не змінюються. */
 export function placeSim(s, x, z, heading, env) {
   s.psi = s.psiT = heading; s.rx = x + Math.sin(heading) * TRACTOR_BOX.c; s.rz = z + Math.cos(heading) * TRACTOR_BOX.c;
-  for (const k of ['v', 'ax', 'ay', 'delta', 'kappa', 'pressure', 'load', 'boost', 'dive', 'lean', 'leanT', 'cabPitch', 'cabRoll', 'heave', 'vDive', 'vLean', 'vLeanT', 'vCabPitch', 'vCabRoll', 'vHeave', 'shiftT', 'dirT', 'slip', 'abs', 'wheelSlip', 'nEvents', 'hitT', 'artT', 'spin', 'spinT', 'hold', 'sag', 'toGear', 'gLat', 'cruise', 'cruiseI']) s[k] = 0; s.clutch = 1; s.panic = false;
+  for (const k of ['v', 'ax', 'ay', 'delta', 'kappa', 'pressure', 'load', 'boost', 'dive', 'lean', 'leanT', 'cabPitch', 'cabRoll', 'heave', 'vDive', 'vLean', 'vLeanT', 'vCabPitch', 'vCabRoll', 'vHeave', 'shiftT', 'dirT', 'slip', 'abs', 'wheelSlip', 'nEvents', 'hitT', 'artT', 'spin', 'spinT', 'hold', 'sag', 'toGear', 'gLat', 'cruise', 'cruiseI', 'halt', 'haltT', 'took']) s[k] = 0; s.clutch = 1; s.panic = false;
   s.dir = 1; s.gear = startGear(s); s.rpm = ENGINE.idle; s.tick = 0;
   ground(s, env, 0);
   for (const k of POSE) s.prev[k] = s[k];
@@ -174,6 +177,26 @@ function steering(s, input, env, h) {
 
 function spring(s, x, vx, target, w, z, h) { s[vx] += (w * w * (target - s[x]) - 2 * z * w * s[vx]) * h; s[x] += s[vx] * h; }
 
+/** Наскільки удар об це м'якший за стіну. Легковик – 0.2: сильний удар на 60 км/год коштує близько 4 тис. ₴, помітно, але гра лишається спокійною */
+const PAD = { car: 0.2, barrier: 0.7 };
+/** Сильний удар: круїз вимкнути, далі водій гальмує сам. Стояв – гальмувати нічого */
+function halt(s, vn) { if (vn > BLOW.stop && Math.abs(s.v) > 0.5) { s.halt = Math.sign(s.v); s.haltT = 0; s.cruise = s.cruiseI = 0; s.pressure = Math.max(s.pressure, BLOW.ready); } }
+/** Ціна удару: пошкодження, напруга у вантажі. a – швидкість зближення, soft – наскільки м'яка перешкода */
+function harm(s, a, soft) { s.damage = Math.min(1, s.damage + 0.0026 * a * a * soft); if (s.cargoKg > 0) s.stress = Math.min(1, s.stress + 0.02 * a * soft * UPGRADES.lashing.stress[s.up.lashing]); s.hitT = 0.3; }
+/**
+ * Відгук фури на удар, який знайшов потік (crash.js відкидає авто раніше, ніж його торкнеться фізика фури, тож contacts такого удару вже не бачить).
+ * k – запис із sim.knocks: { vn – швидкість зближення, nx, nz – від фури до машини, x, z, half, part: 0 тягач | 1 напівпричіп, mass, car }. Подію кладе в s.events
+ */
+export function struck(s, k) {
+  const a = k.vn; if (!(a > 0)) return; const m = totalMass(s), mc = k.mass ?? MASS.car, along = (-Math.sin(s.psi) * k.nx - Math.cos(s.psi) * k.nz) * Math.sign(s.v);
+  const drop = Math.max(1.1 * mc / (m + mc), BLOW.take * clamp((a - BLOW.from) / (BLOW.full - BLOW.from), 0, 1)) * a * Math.max(0, along);
+  halt(s, a); s.v = Math.sign(s.v) * Math.max(0, Math.abs(s.v) - Math.max(0, drop - s.took)); s.took = 0;   // took – те, що цей самий удар уже забрав у contacts
+  if (a <= 0.7 || s.hitT > 0) return; harm(s, a, PAD.car);
+  const T = k.part ? TRAILER_BOX : TRACTOR_BOX, box = k.part ? trailerBox(s, boxB) : tractorBox(s, boxA), sn = Math.sin(box.heading), cs = Math.cos(box.heading), dx = k.x - box.x, dz = k.z - box.z, nr = -(k.nx * cs - k.nz * sn), nf = k.nx * sn + k.nz * cs, nose = Math.abs(nf) >= Math.abs(nr);
+  const r = nose ? clamp(dx * cs - dz * sn, -T.hw, T.hw) : nr < 0 ? T.hw : -T.hw, f = nose ? (nf < 0 ? T.hl : -T.hl) : clamp(-dx * sn - dz * cs, -T.hl, T.hl);
+  emit(s, 'car', MASS.car * a, a, k.car ?? null, k.part ? 1 : 0, box.x + cs * r - sn * f, box.z - sn * r - cs * f, -k.nx, -k.nz, Math.max(0.06, k.half ?? 0.3), r, -(T.c + f), nr, -nf);
+}
+
 const hit = { nx: 0, nz: 0, depth: 0, px: 0, pz: 0 }, boxA = {}, boxB = {}, patch = {};
 function contacts(s, env) {
   const list = env.colliders, n = env.nColliders | 0;
@@ -181,7 +204,7 @@ function contacts(s, env) {
   for (let it = 0; it < 2; it++) for (let i = 0; i < n; i++) for (let part = 0; part < 2; part++) {
     const c = list[i], box = part ? trailerBox(s, boxB) : tractorBox(s, boxA);
     if (!obbHit(box, c, hit)) continue;
-    const { nx, nz } = hit, d = Math.min(hit.depth, 0.3) + 1e-4; contactPatch(box, c, hit, patch);
+    if (c.kind === 'car') graze(box, c, -1, hit); const { nx, nz } = hit, d = Math.min(hit.depth, 0.3) + 1e-4; contactPatch(box, c, hit, patch);
     // важіль: тягач обертається навколо центра, напівпричіп – навколо шворня
     const kx = s.rx - Math.sin(s.psi) * HI, kz = s.rz - Math.cos(s.psi) * HI;
     const ox = part ? kx : box.x, oz = part ? kz : box.z, lx = hit.px - ox, lz = hit.pz - oz;
@@ -211,15 +234,13 @@ function contacts(s, env) {
       // удар лише забирає швидкість, ніколи не додає
       if (c.kind === 'car') {
         // авто легке й рухоме: обмін імпульсом за відносною швидкістю, а далі автопоїзд упирається й вирівнює хід з авто
-        const m = totalMass(s), u = clamp(un, -1, 1); s.v += u * -vn * 1.15 * MASS.car / (m + MASS.car);
-        const to = Math.abs(u) > 0.35 ? clamp(cn / u, -DRIVE.limiter, DRIVE.limiter) : s.v * (1 - u * u); if (Math.abs(to) < Math.abs(s.v)) s.v = toward(s.v, to, 25 * STEP);
+        const was = Math.abs(s.v); halt(s, -vn); const m = totalMass(s), u = clamp(un, -1, 1); s.v += u * -vn * 1.15 * MASS.car / (m + MASS.car);
+        const to = Math.abs(u) > 0.35 ? clamp(cn / u, -DRIVE.limiter, DRIVE.limiter) : s.v * (1 - u * u); if (Math.abs(to) < Math.abs(s.v)) s.v = toward(s.v, to, 25 * STEP); s.took += Math.max(0, was - Math.abs(s.v));
       } else if (un * s.v < 0) s.v *= clamp(1 - Math.min(1, un * un) * 1.06, -0.06, 1);
       const a = -vn;
       if (a > 0.7 && s.hitT <= 0) {
-        const soft = c.kind === 'car' ? 0.4 : c.kind === 'barrier' ? 0.7 : 1;
-        s.damage = Math.min(1, s.damage + 0.0026 * a * a * soft);
-        if (s.cargoKg > 0) s.stress = Math.min(1, s.stress + 0.02 * a * soft * UPGRADES.lashing.stress[s.up.lashing]);
-        emit(s, c.kind, (c.kind === 'car' ? MASS.car : totalMass(s)) * a, a, c, part, patch.x, patch.z, nx, nz, patch.half, patch.r, -((part ? TRAILER_BOX : TRACTOR_BOX).c + patch.f), patch.nr, -patch.nf); s.hitT = 0.3;
+        const soft = PAD[c.kind] ?? 1;
+        harm(s, a, soft); emit(s, c.kind, (c.kind === 'car' ? MASS.car : totalMass(s)) * a, a, c, part, patch.x, patch.z, nx, nz, patch.half, patch.r, -((part ? TRAILER_BOX : TRACTOR_BOX).c + patch.f), patch.nr, -patch.nf);
       }
     }
   }
@@ -227,19 +248,25 @@ function contacts(s, env) {
 
 /**
  * Один крок фізики.
- * @param input { throttle, brake, steer, handbrake } – як у src/core/input.js
+ * @param input { throttle, brake, steer, handbrake, auto? – веде гра } – як у src/core/input.js
  * @param env   { heightAt, surfaceAt, wetness, snow: 0|1, trackAt?(x, z) → 0…1, colliders, nColliders }
  */
 export function stepSim(s, input, env) {
   const h = STEP, p = s.prev;
   for (let i = 0; i < POSE.length; i++) p[POSE[i]] = s[POSE[i]];
   if (s.tick++ % 4 === 0) surfaces(s, env);
-  s.hitT -= h;
+  s.hitT -= h; if (s.hitT <= 0) s.took = 0;
 
   // Газ і гальмо залежать від напряму: «назад» після зупинки вмикає задній хід, «вперед» – знову перший.
   const fwd = clamp(input.throttle || 0, 0, 1), back = clamp(input.brake || 0, 0, 1);
   let accel = s.dir > 0 ? fwd : back, brk = s.dir > 0 ? back : fwd;
   if (Math.abs(s.v) < 0.25 && brk > 0.1 && accel < 0.1) { s.dirT += h; if (s.dirT > 0.45) { s.dir = -s.dir; s.dirT = 0; s.sinceShift = 0; s.shiftT = 0.25; } } else s.dirT = 0;
+  // Після сильного удару: гальмує до зупинки, газ не діє. Далі їхати можна, коли газ відпустили (автопілот – постоявши); здати назад – одразу
+  if (s.halt) {
+    if (s.dir !== s.halt) s.halt = 0;
+    else if (s.haltT === 0 && s.v * s.halt > 0.05) { accel = 0; brk = Math.max(brk, BLOW.brake); }
+    else { s.haltT += h; if (input.auto ? s.haltT > BLOW.wait : accel < 0.05) s.halt = 0; accel = 0; }
+  }
   if (input.handbrake) accel = 0;
   s.handbrake = input.handbrake ? 1 : 0; s.braking = brk > 0.02 || !!input.handbrake;
   // круїз: тримає швидкість газом, на спуску – сповільнювачем; гальмо, ручник і задній хід вимикають

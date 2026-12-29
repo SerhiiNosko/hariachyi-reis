@@ -24,7 +24,7 @@ export const townOf = siteId => (siteId ?? '').split('_')[0];
 /** Сліди сюжету у світі й кабіні: лише з того, що здано, тож вимкнена рація на них не впливає */
 export function traces(save, trip = null) {
   const d = save.done, n = stageOf(d);
-  return { mill: n, mug: d.includes('washer45') || !!save.story?.seen?.includes('1.8'), cord: d.includes('winch40x'), rack: d.includes('gear40x'), drawing: n >= 4, table: n >= 5 || (trip?.ep === 5 && trip.stage === 'toCustomer'), paper: d.includes(SECOND[0]), boat: shoreOf(d, trip) };
+  return { mill: n, mug: d.includes('washer45') || !!save.story?.seen?.includes('1.8'), cord: d.includes('winch40x'), rack: d.includes('gear40x'), drawing: n >= 4, table: n >= 5 || (trip?.ep === 5 && trip.stage === 'toCustomer'), paper: d.includes(SECOND[0]), arm: d.includes(SECOND[1]) ? 1 : 0, boat: shoreOf(d, trip) };   // arm – рука у воротах цеху мехатроніки: 0 – ще немає, 1 – зібрана, стоїть і киває
 }
 const fits = (l, c) => (l.ep === undefined || l.ep === c.ep) && (l.order === undefined || l.order === c.order) && c.ep >= (l.min ?? 1) && c.ep <= (l.max ?? 99) && (l.to === undefined || l.to === c.to);
 /** Чи приймуть партію: те саме правило, що в settle() */
@@ -77,12 +77,12 @@ export const REST = 3000, AGAIN = 5, CLEAR = 1500, SOON = 1000;
 /** Де стоять містечка: крізь які їде траса – з половиною довжини, решта – вказівники на них */
 export const SPOTS = TOWNS.map(line => { const v = east.villages.find(q => q.name.uk === line.town), p = v ?? east.sides.find(q => q.to?.uk === line.town); return p && { line, x: p.near[0], z: p.near[1], half: v?.half ?? 0 }; }).filter(Boolean);
 const newRide = (st, seed) => { if (st.trip !== seed) { st.trip = seed; st.rides++; } }, fresh = (st, id) => !(st.rides - st.road[id] < AGAIN), knowsNina = (st, save) => doneCount(save.done) >= 3 || st.seen.includes('3.2');
-/** Містечко попереду, до в'їзду чи вказівника 250–700 м */
-const townAhead = (st, save, c) => SPOTS.find(t => { const dx = t.x - c.x, dz = t.z - c.z, d = Math.hypot(dx, dz) - t.half; return d > 250 && d < 700 && -(dx * Math.sin(c.heading) + dz * Math.cos(c.heading)) > 0.4 * (d + t.half) && fresh(st, t.line.id) && (t.line.who !== 'nina' || knowsNina(st, save)); })?.line;
+/** Містечко попереду, до в'їзду чи вказівника 250–700 м. Рейс, який закінчиться раніше (left), його не згадує */
+const townAhead = (st, save, c) => SPOTS.find(t => { const dx = t.x - c.x, dz = t.z - c.z, d = Math.hypot(dx, dz) - t.half; return d > 250 && d < Math.min(700, c.left ?? 700) && -(dx * Math.sin(c.heading) + dz * Math.cos(c.heading)) > 0.4 * (d + t.half) && fresh(st, t.line.id) && (t.line.who !== 'nina' || knowsNina(st, save)); })?.line;
 /** Чи ми на ділянці біля міста. ahead(назва) → { d – метрів до середини міста за ходом, half } або null, якщо на цій карті його немає; early – за скільки метрів до ділянки вважати, що вона вже скоро */
 const BY_TOWN = {
   entry: ['Кременчук', (near, far, early) => near < 900 + early && near > 100], avenue: ['Кременчук', (near, far, early) => near < early && far > 0],   // near – до ближнього краю міста, far – до дальнього
-  bridge: ['Кременчук', (near, far, early) => far < early && far > -1500], shore: ['Білецьківка', (near, far, early) => far < early && far > -700]
+  shore: ['Кременчук', (near, far, early) => far < early && far > -1500], pier: ['Білецьківка', (near, far, early) => far < early && far > -700]   // shore – ще й лише там, де воду видно (sea)
 };
 function atTown(slot, ahead, early = 0) { const [town, ok] = BY_TOWN[slot], t = ahead?.(town); return !!t && ok(t.d - t.half, t.d + t.half, early); }
 /** Що довкола на трасі: (world, { x, z, heading }, world.nearestRoad(x, z), herd.gate) → { home, ahead, sea, herd, holes } для рації. Чого світ не знає, того немає */
@@ -92,8 +92,8 @@ export function createAround() {
     const n = w?.network, s = road?.dist < 9 ? road.s : undefined, home = !n?.towns || n.towns.some(t => t.name.uk === 'Валки'); if (!n?.length || !Number.isFinite(s)) return { home };
     if (net !== n) { net = n; groups = holeGroups(n.holes ?? []).filter(g => g.holes.length > 1); }
     const way = Math.cos(at.heading - road.heading) < 0 ? -1 : 1, to = q => { const d = (((q - s) * way) % n.length + n.length) % n.length; return d > n.length / 2 ? d - n.length : d; };   // метрів уперед за ходом
-    const next = groups.filter(g => g.dir === way).map(g => to(way > 0 ? g.s0 : g.s1)).filter(d => d > 0), shore = w.roads?.rivers?.shore ?? (() => Infinity), [right, left] = [1, -1].map(k => shore(at.x + Math.cos(at.heading) * 300 * k, at.z - Math.sin(at.heading) * 300 * k));
-    return { home, holes: next.length ? Math.min(...next) : undefined, herd: gate?.on ? Math.abs(to(gate.s)) : undefined, sea: Math.min(right, left) > 900 ? null : right < left ? 'right' : 'left', ahead: name => { const t = n.towns?.find(q => q.name.uk === name); return t ? { d: to(t.s), half: t.half } : null; } };
+    const next = groups.filter(g => g.dir === way).map(g => to(way > 0 ? g.s0 : g.s1)).filter(d => d > 0), shore = w.roads?.rivers?.shore ?? (() => Infinity), [right, left] = [1, -1].map(k => shore(at.x + Math.cos(at.heading) * 300 * k, at.z - Math.sin(at.heading) * 300 * k)), open = shore(at.x, at.z) < 200 && shore(at.x - Math.sin(at.heading) * 100, at.z - Math.cos(at.heading) * 100) < 60;   // за 160 м до води її видно на пів екрана, а за 500 м із дороги – ні: поле й серпанок
+    return { home, holes: next.length ? Math.min(...next) : undefined, herd: gate?.on ? Math.abs(to(gate.s)) : undefined, sea: open ? (right < left ? 'right' : 'left') : null, ahead: name => { const t = n.towns?.find(q => q.name.uk === name); return t ? { d: to(t.s), half: t.half } : null; } };
   };
 }
 /** Миті на дорозі: череда перейняла шлях, щойно розвернулися, попереду ями, колесо в ямі. Лічильники йдуть завжди, а pick() каже, чи є що сказати просто зараз */
@@ -117,7 +117,7 @@ function createMoments(st, save) {
 /**
  * Рація. step(dt, c) → { line, side } або null; c: { leg, ep, order, to, ok, seed, left, speed, x, z, heading, quiet }.
  * left – до кінця ділянки в цьому регіоні: до місця або до виїзду в інший регіон; region – id регіону: з новим регіоном шлях лічимо спочатку.
- * Необов'язкові: home – false, якщо це не карта з вітряком; ahead(місто) – див. atTown; sea – з якого боку вода; herd – метрів до череди, що переходить; turned – щойно розвернулися; hole – сила щойно пропущеного удару або 0; holes – метрів до групи ям
+ * Необов'язкові: home – false, якщо це не карта з вітряком; ahead(місто) – див. atTown; sea – з якого боку вода, доки її видно просто попереду, або null; herd – метрів до череди, що переходить; turned – щойно розвернулися; hole – сила щойно пропущеного удару або 0; holes – метрів до групи ям
  */
 export function createRadio(save, { hill = HILL, rnd = Math.random } = {}) {
   const st = storyOf(save); let key = '', land, total = 0, since = GAP, past = null, plan = [], daily = false, side = 'left', odo = 0, spoke = -Infinity; const live = createMoments(st, save);

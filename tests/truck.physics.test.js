@@ -123,12 +123,12 @@ test('пальне витрачається, порожній бак лишає 
 });
 
 test('удар об авто враховує його швидкість', () => {
-  const crash = (carHeading, speed) => {
+  const crash = (carHeading, speed, sec = 8) => {
     const car = { x: 0, z: -40, hw: 0.9, hl: 2.2, heading: carHeading, kind: 'car', speed }, env = flat({ colliders: [car], nColliders: 1 }), s = make(env, 20000); s.v = 15; s.gear = 10; let imp = 0, vMin = 99, vMax = 0;
-    run(s, env, IN({ throttle: 0.4 }), 8, () => { car.x -= Math.sin(carHeading) * car.speed * STEP; car.z -= Math.cos(carHeading) * car.speed * STEP; for (let i = 0; i < s.nEvents; i++) if (!imp) imp = s.events[i].impulse; s.nEvents = 0; vMin = Math.min(vMin, s.v); vMax = Math.max(vMax, s.v); }); return { imp, dmg: s.damage, vMin, vMax };
+    run(s, env, IN({ throttle: sec > 8 ? 0.22 : 0.4 }), sec, () => { car.x -= Math.sin(carHeading) * car.speed * STEP; car.z -= Math.cos(carHeading) * car.speed * STEP; for (let i = 0; i < s.nEvents; i++) if (!imp) imp = s.events[i].impulse; s.nEvents = 0; vMin = Math.min(vMin, s.v); vMax = Math.max(vMax, s.v); }); return { imp, dmg: s.damage, vMin, vMax };
   };
-  const still = crash(0, 0), headOn = crash(Math.PI, 14), same = crash(0, 9), faster = crash(0, 20);
-  assert.ok(headOn.imp > still.imp * 1.6, `${headOn.imp} ${still.imp}`); assert.ok(headOn.dmg > still.dmg && still.dmg > same.dmg); assert.ok(same.imp > 0 && same.vMin > 7, `позаду попутного сповільнюється до його ходу, а не до нуля: ${same.vMin}`);
+  const still = crash(0, 0), headOn = crash(Math.PI, 14), same = crash(0, 13, 24), slower = crash(0, 9), faster = crash(0, 20);
+  assert.ok(headOn.imp > still.imp * 1.6, `${headOn.imp} ${still.imp}`); assert.ok(headOn.dmg > still.dmg && still.dmg > same.dmg); assert.ok(same.imp > 0 && same.vMin > 7, `легко торкнувся попутного – сповільнюється до його ходу, а не до нуля: ${same.vMin}`); assert.equal(slower.vMin, 0, 'зближення понад 3 м/с – водій гальмує до зупинки');
   assert.equal(faster.imp, 0); assert.ok(headOn.vMax < 26);
 });
 

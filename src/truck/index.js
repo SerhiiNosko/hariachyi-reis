@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { createBus } from '../core/events.js';
 import { DIM, TRACTOR_BOX, MASS } from './config.js';
-import { createSim, placeSim, stepSim, tractorBox, trailerBox, totalMass, toggleCruise, setUpgrades, STEP, POSE } from './physics.js';
+import { createSim, placeSim, stepSim, struck, tractorBox, trailerBox, totalMass, toggleCruise, setUpgrades, STEP, POSE } from './physics.js';
 import { createCameras } from './cameras.js';
 import { buildTruck } from './model/index.js';
 import { createAudio } from './audio.js';
@@ -101,6 +101,8 @@ export function createTruck({ scene, world, quality, audioCtx = null }) {
     setKeepsakes(o) { model.setKeepsakes(o); },
     setDents(a, k = sim.damage) { sim.damage = state.damage = k; dents.fromArray(a); state.dents = dents.toArray(); model.setDamage(dents, true); },
     setUpgrades(o) { setUpgrades(sim, o); },
+    /** Відгук на удари, які знайшов потік: knocks – traffic.sim.knocks цього кадру. Викликати після traffic.update */
+    struck(knocks) { sim.nEvents = 0; for (const k of knocks) if (k.by === 'player') struck(sim, k); for (let i = 0; i < sim.nEvents; i++) impact(sim.events[i]); sim.nEvents = 0; state.speed = sim.v; state.damage = sim.damage; state.cruiseKmh = Math.round(sim.cruise * 3.6); },
     /** Поштовх повітря від зустрічної фури: side +1 – кузов хитне праворуч, −1 – ліворуч; k 0…1. Лише вигляд, траєкторія не змінюється. */
     push(side, k = 1) { wind.push(side, k); },
     /** Тент над вантажем і послаблений ремінь. Обидва не залежать від порядку виклику setCargo. */

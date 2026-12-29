@@ -1,6 +1,7 @@
 // Карта Кременчука й Світловодська (src/world/regions/kremenchuk.js): двори, пірс, маршрути й виїзди на обох кінцях. У гру її переносить dev/kremenchuk/move.py
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { REGIONS, createLayout } from '../src/world/layout.js'; import { gone, openGates, path } from '../src/core/exits.js';
+import { SPUR } from '../src/world/roads.js'; import { createWater } from '../src/world/water.js'; import { LOW_FENCE } from '../src/world/shops.js'; import { MOOR } from '../src/story/boat.js';
 const skip = !REGIONS.kremenchuk && 'карту ще не перенесено', world = id => { const { roads, terrain } = createLayout(id); return Object.assign(openGates({ roads, sites: roads.sites, route: roads.route }), { terrain }); };
 const K = skip ? null : world('kremenchuk'), E = skip ? null : world('east');
 
@@ -24,4 +25,16 @@ test('шлях до виїзду й від нього йде асфальтом'
     const o = w.roads.at(g.arm.s + d * 260, -d * 1.875, {}), q = w.roads.at(g.arm.s + d * 260, d * 1.875, {});
     for (const r of [w.route({ x: o.x, z: o.z }, g.id, 2), w.route(g.enter, { x: q.x, z: q.z }, 2)]) for (let i = 0; i < r.points.length; i += 2) assert.equal(w.roads.surfaceKind(r.points[i], r.points[i + 1]), 'asphalt', `${g.id} ${d}: ${r.points[i]}, ${r.points[i + 1]}`);
   }
+});
+test('вода доходить до берега по всій карті: полотно річки не вужче за русло, яке йде навскоси', { skip }, () => {
+  for (const w of [K, E]) {
+    let m = null; createWater({ sky: { skyUniforms: {}, SKY_SAMPLE: '' }, roads: w.roads, root: { add: q => { m = q; } }, terrain: w.terrain }); const p = m.geometry.attributes.position, v = w.roads.rivers, H = w.roads.map.half, edge = new Map();
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i); if (p.getY(i) !== v.level || Math.abs(x) > H) continue; const e = edge.get(x) ?? [1e9, -1e9]; e[0] = Math.min(e[0], p.getZ(i)); e[1] = Math.max(e[1], p.getZ(i)); edge.set(x, e); }
+    assert.ok(edge.size > 100); for (const [x, [a, b]] of edge) for (const z of [a, b]) assert.ok(v.mainShore(x, z) > 0, `край полотна у воді: ${x}, ${z.toFixed(0)}`);
+  }
+});
+test('від дока човнової майстерні щоглу видно: її не закриває ні ріг майстерні, ні ліхтар', { skip }, () => {
+  const f = K.roads.sites.find(s => s.id === 'svitlovodsk_boats'), { at, dir } = K.roads.map.pier, uv = (x, z) => { const l = K.roads.local(f, x, z); return [l.u, l.b - SPUR]; }, mast = uv(at[0] - dir[0] * MOOR.z - dir[1] * MOOR.x, at[1] - dir[1] * MOOR.z + dir[0] * MOOR.x);
+  const deg = ([u, v], [a, b]) => Math.atan2(b - v, u - a) * 180 / Math.PI; for (const [n, eye] of [['ззаду', [-3.4, 44]], ['з кабіни', [-25.5, 44.8]]]) { const m = deg(eye, mast), corner = deg(eye, [-64, 54.4]), lamp = deg(eye, [-52, 50]); assert.ok(corner - m > 1, `${n}: щогла ${m.toFixed(1)}°, ріг майстерні ${corner.toFixed(1)}°`); assert.ok(Math.abs(m - lamp) > 0.8, `${n}: щогла ${m.toFixed(1)}°, ліхтар ${lamp.toFixed(1)}°`); }
+  const [a, c] = LOW_FENCE.boats, v = 44.8 + (mast[1] - 44.8) * (66 - 25.5) / (-25.5 - mast[0]); assert.ok(v > a + 2 && v < c - 2, `промінь минає низьку огорожу: ${v.toFixed(1)}`);
 });

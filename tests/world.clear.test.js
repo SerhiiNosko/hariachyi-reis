@@ -48,6 +48,6 @@ test('західний в’їзд: ряд перед кварталами ст�
 });
 
 test('onRoad: довгий будинок поперек бічної вулиці не проходить, поруч із нею – проходить', () => {
-  const { roads } = createLayout('east'), f = roads.branches.find(q => q.id === 'x_kharkiv:ahead'), put = (u, b, turn) => { const p = f.world(u, b); return onRoad(roads, p.x, p.z, f.heading + turn, 62, 14); };
+  const { roads } = createLayout('east'), f = roads.branches.find(q => q.id === 'x_poltava:ahead'), put = (u, b, turn) => { const p = f.world(u, b); return onRoad(roads, p.x, p.z, f.heading + turn, 62, 14); };
   assert.ok(put(0, 90, 0)); assert.ok(put(30, 90, 0), 'торець на асфальті'); assert.ok(put(24, 90, 0.6)); assert.ok(!put(44, 110, 0)); assert.ok(put(12, 100, Math.PI / 2)); assert.ok(!put(20, 110, Math.PI / 2));
 });

@@ -1,4 +1,5 @@
 // Забудова: хати з верандами й штахетами, магазин, церква, водонапірна башта, елеватор; у містах – панельні будинки та промзона.
+import { buildTurns } from './turnarea.js';
 import { mark, since } from './knock.js';
 import { buildCentre } from './centre.js';
 import { buildStreetLife } from './streetlife.js'; import { buildAvenues } from './avenues.js';
@@ -6,6 +7,7 @@ import { T } from './surfaces.js';
 import { FENCE, SPAN } from './fence.js';
 import { hash2, rng } from './noise.js';
 import { YARD } from './roads.js';
+import { buildTowns } from './towns.js';
 
 const conc = { tex: T.concrete, rough: 0.95, scale: 3 }, wood = { tex: T.wood, rough: 0.85, scale: 1.2 }, zinc = { rough: 0.45, metal: 0.7 };
 /** Стіна між двома точками плану (зовнішній бік – праворуч від напрямку a→b, якщо дивитися згори), плитка тягнеться на n × m клітин */
@@ -27,7 +29,7 @@ export function onRoad(roads, x, z, h, w, d, gap = 8) {
     const g = f.hub?.city ? gap + 1.6 : gap, l = f.len / 2, U = f.U, V = f.V, dx = f.o.x + V[0] * l - x, dz = f.o.z + V[1] * l - z, au = Math.abs(c * U[0] - s * U[1]), av = Math.abs(c * V[0] - s * V[1]), nu = Math.abs(s * U[0] + c * U[1]), nv = Math.abs(s * V[0] + c * V[1]);
     if (Math.abs(dx * U[0] + dz * U[1]) < g + (au * w + nu * d) / 2 && Math.abs(dx * V[0] + dz * V[1]) < l + (av * w + nv * d) / 2 && Math.abs(dx * c - dz * s) < w / 2 + g * au + l * av && Math.abs(dx * s + dz * c) < d / 2 + g * nu + l * nv) return true;
   }
-  const R = Math.hypot(w, d) / 2, q = roads.nearestRing(x, z, R + 12); if (!q && !roads.hubs.some(t => t.near(x, z, R + 6))) return false; const n = Math.ceil(w / 3), m = Math.ceil(d / 3);
+  const R = Math.hypot(w, d) / 2, q = roads.nearestRing(x, z, R + 12); if (!q && !roads.hubs.some(t => t.near(x, z, R + 6)) && roads.turnGap(x, z) > R + 8) return false; const n = Math.ceil(w / 3), m = Math.ceil(d / 3);
   for (let i = 0; i < 2 * (n + m); i++) {
     const e = i < 2 * n, k = e ? i >> 1 : (i - 2 * n) >> 1, t = i % 2 ? 1 : -1, a = e ? -w / 2 + w * k / n + (t > 0 ? w / n : 0) : t * w / 2, b = e ? t * d / 2 : -d / 2 + d * k / m + (t > 0 ? d / m : 0), X = x + a * c + b * s, Z = z - a * s + b * c, p = roads.nearestRing(X, Z, gap + 2);
     if (p && p.dist < (roads.inStreet(p.s) ? gap + 1.2 : gap)) return true; const y = roads.hubGap(X, Z); if (y < gap - 4.25 + (roads.inStreet(q?.s ?? 0) ? 1.2 : 0)) return true;
@@ -38,10 +40,12 @@ export function buildSettlements(ctx) {
   const { shore, level: WATER } = ctx.roads.rivers, { roads, terrain, props, colliders, lamps, signs, atlas, smoke, land, city, knock, instance } = ctx, fences = ctx.fences = [], garden = [], taken = [], homes = [], houses = [], schools = [], o = {}, F = atlas.face;
   const free = (x, z, r) => { if (land.held(x, z, r + 6) || land.onHill(x, z, 1.18) || land.pine(x, z) > 0.2) return false; for (const t of taken) if ((t.x - x) ** 2 + (t.z - z) ** 2 < (t.r + r) ** 2) return false; const q = roads.nearestRing(x, z, 60); if (q && q.dist < r * 0.72 + 7.5 || roads.hubGap(x, z) < r * 0.72 + 4) return false; for (const f of roads.branches) { const { u, b } = roads.local(f, x, z); if (b > -r && b < f.len + r && Math.abs(u) < r * 0.72 + 7.5) return false; if (f.yard && u > -74 - r && u < 34 + r && b > 82 - r && b < 170 + r) return false; } return shore(x, z) > r + 14; };
   for (const w of roads.wayside) { const p = roads.at(w.s, w.side * w.lat, o); taken.push({ x: p.x, z: p.z, r: w.id === 'stela_region' ? 10 : w.id.startsWith('stop_') ? 5 : 3 }); }
+  buildTurns(ctx, { taken, garden });      // кінці бічних плечей: ворота й посадка
   ctx.centre = roads.map.id === 'east' ? buildCentre(ctx, { taken, garden }) : null;      // центр Харкова – перед рештою міста: панельні будинки поступаються йому місцем
   buildAvenues(ctx, { taken, garden, houses });      // Полтава, Дніпро й інші вулиці з поля карти avenues
   buildStreetLife(ctx, { taken, garden });      // Сумська: столики, вітрини, лавки, тролейбусні дроти
   const base = (x, z, w, d, h) => { let lo = 1e9, hi = -1e9; const c = Math.cos(h), s = Math.sin(h); for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0]]) { const y = terrain.heightAt(x + (a * w * c + b * d * s) / 2, z + (-a * w * s + b * d * c) / 2); lo = Math.min(lo, y); hi = Math.max(hi, y); } return { lo, hi }; };
+  ctx.towns = buildTowns(ctx, { taken, garden, base });      // прикмети містечок – раніше за садиби: ті поступаються місцем
   /** Поставити будівлю: фасад (+z у місцевих координатах) дивиться в бік дороги */
   const place = (x, z, h, w, d, fn, kind = 'building', pad = 0.78) => { const r = Math.hypot(w, d) / 2 * pad; if (!free(x, z, r) || onYard(roads, x, z, h, w, d) || onRoad(roads, x, z, h, w, d)) return false; const { lo, hi } = base(x, z, w, d, h); if (hi - lo > STEEP) return false; taken.push({ x, z, r }); const b = props.at(x, z); b.seed = hash2(x | 0, z | 0, 17); b.push(x, hi, z, h); fn(b, hi - lo + 0.6, hi); b.pop(); b.seed = 0; colliders.add(x, z, w / 2, d / 2, h, kind); return true; };
 
@@ -88,7 +92,7 @@ export function buildSettlements(ctx) {
     const R = rng(z.s | 0), mid = z.s; let done = { shop: 0, church: 0, cafe: 0, school: 0 };
     for (const side of [1, -1]) for (let d = -z.half + 26; d < z.half - 16; d += 24.5) { const p = roads.at(z.s + d + R() * 3, side * (20 + R() * 3), o), h = p.h + (side > 0 ? -1 : 1) * Math.PI / 2, x = p.x, zz = p.z; if (!done.school && Math.abs(d) < 90) { const q = roads.at(z.s + d, side * 27, {}), a = q.h + (side > 0 ? -1 : 1) * Math.PI / 2; if (place(q.x, q.z, a, 26, 10, (b, deep, y) => { school(b, deep, 26, 10, 7.3); schools.push({ x: q.x, z: q.z, a, w: 26, d: 10, y, zone: z }); })) { done.school = 1; continue; } }   // сільська школа: два поверхи, біля неї єдиний прапор села
       if (!done.shop && Math.abs(d) > 45 && place(x, zz, h, 11.4, 9, shop)) { done.shop = 1; const c = Math.cos(h), s = Math.sin(h); signs.add(F.label('ПРОДУКТИ', '#fff6d8', '#8a2f28'), x + s * 3.75, terrain.heightAt(x, zz) + 3.55, zz + c * 3.75, h, 4.6); continue; } if (z.cafe && done.shop && !done.cafe && Math.abs(d) < 150 && place(x, zz, h, 8.4, 6.4, cafe)) { done.cafe = 1; const c = Math.cos(h), s = Math.sin(h); taken.push({ x: x + s * 8, z: zz + c * 8, r: 5 }); signs.add(F.label('КАВА', '#5a3020', '#fff1d6'), x + s * 3.32, terrain.heightAt(x, zz) + 4.05, zz + c * 3.32, h, 2.6); continue; } homestead(x, zz, h, R); }
-    for (const f of roads.branches) if (!f.yard && Math.abs(roads.wrapD(f.s, z.s)) < z.half) for (const e of [1, -1]) for (let b = 46; b < f.len + 60; b += 25) { const w = f.world(e * (21 + R() * 2), b); homestead(w.x, w.z, f.heading + e * Math.PI / 2, R); }
+    for (const f of roads.branches) if (!f.yard && Math.abs(roads.wrapD(f.s, z.s)) < z.half) { const Q = f.end ? rng((f.s | 0) * 2 + (f.side > 0 ? 1 : 0) + (f.key === 'back' ? 3 : 0)) : R; for (const e of [1, -1]) for (let b = 46; b < f.len + (f.end ? 12 : 60); b += 25) { const w = f.world(e * (21 + Q() * 2), b); homestead(w.x, w.z, f.heading + e * Math.PI / 2, Q); } }
     for (const side of [1, -1]) for (let d = -z.half + 40; d < z.half - 40; d += 34) if (R() < 0.6) { const p = roads.at(z.s + d, side * (62 + R() * 40), o); homestead(p.x, p.z, p.h + R() * 6, R); }
     if (z.church) for (let t = 0; t < 30 && !done.church; t++) { const p = roads.at(mid - 60 - t * 9, 58 + (t % 3) * 14, o); done.church = place(p.x, p.z, p.h - Math.PI / 2, 12, 23, church) ? 1 : 0; }
     for (let t = 0; t < 20; t++) { const p = roads.at(mid + 90 + t * 7, -(78 + t * 3), o); if (place(p.x, p.z, 0, 4, 4, waterTower)) break; }
