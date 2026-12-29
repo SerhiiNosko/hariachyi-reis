@@ -27,7 +27,7 @@ test('цехи: id, тип і операція збігаються з карт�
   assert.ok(shops.length >= 1);
   for (const f of shops) { const o = OBJECTS.find(q => q.id === f.id); assert.ok(o, f.id); assert.equal(o.kind, 'plant'); assert.equal(o.op, f.op); assert.equal(typeof SHOPS[f.op], 'function'); assert.deepEqual(o.name, f.name, 'назва'); }
   // траса двору – та, на якій він стоїть: від попереднього міста до наступного
-  assert.deepEqual(Object.fromEntries(R.sites.filter(s => !s.main).map(s => [s.id, s.leg])), { poltava_profile: 'М-03', khpi_kmit: 'М-03', kharkiv_wire: 'М-29', dnipro_rolling: 'М-29' }); for (const s of R.sites) assert.equal(R.legAt(s.s + 1), s.leg, s.id);
+  assert.deepEqual(Object.fromEntries(R.sites.filter(s => !s.main).map(s => [s.id, s.leg])), { poltava_profile: 'М-03', khpi_kmit: 'М-03', kharkiv_wire: 'М-29', own_shop: 'М-03', dnipro_rolling: 'М-29' }); for (const s of R.sites) assert.equal(R.legAt(s.s + 1), s.leg, s.id);
 });
 
 test('жодна споруда околиць не заходить на двір', () => {

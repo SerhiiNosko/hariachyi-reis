@@ -14,7 +14,7 @@ function maps(kit) {
     c[0] = id; c[1] = Math.min(1, (d2 - d1) * 1.6); c[2] = n2[i] * 0.55 + n1[i] * 0.45;
   });
   const N = 128, px = new Uint8Array(N * 4), o = [0, 0, 0]; for (let i = 0; i < N; i++) { glowRGB(T0 + (T1 - T0) * i / (N - 1), o); for (let k = 0; k < 3; k++) px[i * 4 + k] = Math.min(255, Math.round(o[k] * 255)); px[i * 4 + 3] = 255; }
-  const lut = new THREE.DataTexture(px, N, 1); lut.minFilter = lut.magFilter = THREE.LinearFilter; lut.needsUpdate = true; return (shared = { kit, cells, lut });
+  const lut = new THREE.DataTexture(px, N, 1); lut.minFilter = lut.magFilter = THREE.LinearFilter; lut.needsUpdate = true; shared?.lut.dispose(); return (shared = { kit, cells, lut });
 }
 
 export function createBillet(kit, color = 0x4a4644) {

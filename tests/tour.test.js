@@ -8,7 +8,8 @@ const pose = (s, dir) => { net.at(s, P); const h = P.heading, lat = 1.9 * dir; r
 for (const dir of [1, -1]) test(`коло навколо країни, напрям ${dir}: ціль завжди попереду`, () => {
   let to = null, turns = 0;
   for (let m = 0; m < net.length * 1.2; m += 60) {
-    const s = pose(((dir * m) % net.length + net.length) % net.length, dir), next = nextStop(world, s, to); if (next !== to) turns++; to = next;
+    const at = ((dir * m) % net.length + net.length) % net.length; if (roads.hubAt(at)?.round) continue;   // вісь траси йде крізь острівець кола
+    const s = pose(at, dir), next = nextStop(world, s, to); if (next !== to) turns++; to = next;
     const r = routeFrom(world, s, to), p = r.points; assert.ok(r.length > TURN * 0.8, `s ${m}: до цілі лише ${Math.round(r.length)} м`);
     const i = Math.min(p.length - 2, 16), dx = p[i] - s.x, dz = p[i + 1] - s.z, ahead = -(dx * Math.sin(s.heading) + dz * Math.cos(s.heading)); assert.ok(ahead > 0, `s ${m}: маршрут веде назад`);
   }

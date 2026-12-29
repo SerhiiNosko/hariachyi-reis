@@ -160,7 +160,7 @@ export function roadMaterial(slabs = [0, 0], stops = [], full = true, holes = []
       if(gA>.01){wetRoad(c,p,tr*tk);float w=smoothstep(.45,.9,gHole)*smoothstep(.12,.45,uWet);pud=max(pud*(1.-gDry),w);c*=1.-.6*w;}else c*=mix(1.,.6,uWet);
       // сніг: темні мокрі колії, сіра каша між ними й біля крайки, відвали від плуга на узбіччі. gSk – покрив, gSd – бруд, gSh – висота відвалу
       if(uSnow>.001){float n=(g1-.5)*.5+(g0-.5)*.3+(g2-.5)*.25,ends=vK.y>2.5?.0:1.,trk=snowTrack(s,al,ld,n*.55)*ends,mid=smoothstep(1.35,.2,al+n*.8)*ends,edge=smoothstep(3.05,4.1,al+n*.9);
-       float fine=(N(p/.31,0)-.5)*.55+(N(p/1.3,1)-.5)*.5,slush=clamp(.56+n*1.5+.28*mid+.3*edge,0.,1.);gSk=mix(slush,.02+.16*smoothstep(.55,.8,g1),trk);{float k=smoothstep(.12,.78,gSk+fine);gSk=mix(k,gSk,.25);}gSd=clamp(.62-.22*mid-.2*edge+n*.4,0.,1.);if(vK.y>2.5){gSk=clamp(.5+n*1.7,0.,1.);}
+       float fine=(N(p/.31,0)-.5)*.55+(N(p/1.3,1)-.5)*.5,slush=clamp(.56+n*1.5+.28*mid+.3*edge,0.,1.);gSk=mix(slush,.02+.16*smoothstep(.55,.8,g1),trk);{float k=smoothstep(.12,.78,gSk+fine);gSk=mix(k,gSk,.25);}gSd=clamp(.62-.22*mid-.2*edge+n*.4,0.,1.);if(vK.y>2.5){gSk=clamp((vK.y>3.5?.2:.5)+n*1.7,0.,1.);}
        float out_=smoothstep(4.1,4.7,ak+n*.5);gSk=mix(gSk,1.,out_);gSd=mix(gSd,.5*smoothstep(6.6,4.6,ak),out_);
        float lump=.55*S(p,2.1,1)+.3*S(p+.7,.83,1)+.35*g1;gSh=vK.y>.5&&vK.y<1.5?0.:(.16+.5*lump)*mix(smoothstep(4.25,5.05,al)*smoothstep(6.9,5.5,al),.4*smoothstep(5.7,6.2,al),town);
        c*=mix(1.,.62,gA*(1.-.5*gHole));gPaint*=1.-gSk;}

@@ -19,10 +19,12 @@ export function snowTrack(s, lat) {
 /** u, v – координати двору (v від воріт) → 1, де розчищено до бетону */
 export const yardClear = (u, v) => 1 - smoothstep(CLEAR.near, CLEAR.far, Math.hypot(Math.max(Math.abs(u - CLEAR.u) - CLEAR.half, 0), Math.max(Math.abs(v - CLEAR.v) - CLEAR.half, 0)));
 
-/** → trackAt(x, z): 0…1, наскільки під колесом видно тверде покриття, коли лежить сніг. Узбіччя, трава, закруглення й майдани – 0 */
+/** → trackAt(x, z): 0…1, наскільки під колесом видно тверде покриття, коли лежить сніг. Узбіччя, трава, закруглення й майдани – 0, перехрестя й кола траси – 0,8 */
 export function createTracks(roads) {
   const dash = Math.round(roads.L / 12) * 12 / roads.L, A = roads.asphalt;
   return (x, z) => {
+    for (let i = 0; i < roads.hubs.length; i++) if (roads.hubs[i].inside(x, z)) return roads.surfaceKind(x, z) === 'asphalt' ? 0.8 : 0;     // вузли посипано: під колесами мокрий асфальт
+    if (roads.pockets.length) { const q = roads.nearestRing(x, z, 14); if (q && q.dist > A && roads.pocketAt(q.s) && roads.surfaceKind(x, z) === 'asphalt') return 0.8; }
     const r = roads.nearestRing(x, z, 5); if (r && r.dist <= A) return snowTrack(r.s * dash, r.lat);
     for (let i = 0; i < roads.branches.length; i++) {
       const f = roads.branches[i], dx = x - f.o.x, dz = z - f.o.z; if (dx * dx + dz * dz > f.r * f.r) continue;

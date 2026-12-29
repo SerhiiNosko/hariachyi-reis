@@ -13,7 +13,7 @@ export function flagTurn(road, wind = U.uWind.value) {
 /** Розставити щогли. houses і schools – міські будинки й сільські школи з settlement.js. Повертає [{ x, y, z, h, size, kind }], y – верх полотна, size – його висота, м */
 export function placeFlags(ctx, { houses = [], schools = [] } = {}, taken = []) {
   const { roads, terrain, props, colliders, signs, atlas } = ctx, { L } = roads, flags = [], o = {}, F = atlas.face;
-  const clear = (x, z, own) => { const q = roads.nearestRing(x, z, 40); if (q && q.dist < 8.4) return false; for (const f of roads.branches) { const { u, b } = roads.local(f, x, z); if (b > -4 && b < f.len + 2 && Math.abs(u) < 8) return false; } return taken.every(t => (own && t.x === own.x && t.z === own.z) || (t.x - x) ** 2 + (t.z - z) ** 2 > (t.r + 0.6) ** 2); };
+  const clear = (x, z, own) => { const q = roads.nearestRing(x, z, 40); if (q && q.dist < 8.4 || roads.hubGap(x, z) < 4) return false; for (const f of roads.branches) { const { u, b } = roads.local(f, x, z); if (b > -4 && b < f.len + 2 && Math.abs(u) < 8) return false; } return taken.every(t => (own && t.x === own.x && t.z === own.z) || (t.x - x) ** 2 + (t.z - z) ** 2 > (t.r + 0.6) ** 2); };
   /** Точка з пікетом: nearestRing повертає ще й власні x, z – точку осі, тож беремо лише потрібне */
   const ring = (x, z) => { const { s, lat, dist } = roads.nearestRing(x, z, 60) ?? { s: 0, lat: 1e9, dist: 1e9 }; return { x, z, s, lat, dist }; };
   /** Щогла H м із полотном size × 1,5 size; road – курс дороги, з якої дивляться */

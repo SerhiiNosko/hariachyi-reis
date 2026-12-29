@@ -16,7 +16,7 @@ export function createTraffic({ scene, world, quality, seed = Date.now() & 0xfff
   const net = world.network, count = quality.traffic, rest = parkedCars(net, { share: quality.id === 'low' ? 0.22 : 0.45 }), solids = world.collidersNear;   // лише нерухоме: машини до цієї функції додає main.js пізніше
   for (const c of rest) if (c.lot) c.y = world.heightAt(c.x, c.z);
   const sim = createTrafficSim(net, { count, seed, tractors: 1, slow: Object.keys(SLOW_ONES), patrol: true, parked: 2, rest, ground: world.heightAt, solids }), judge = createReferee(net, sim), root = new THREE.Group(); root.name = 'traffic'; scene.add(root);
-  const SHOW = quality.id === 'low' ? 150 : 300, LOT = 80, fleet = createFleet({ quality, count: count + Math.min(rest.length, LOT), root });
+  const SHOW = quality.id === 'low' ? 150 : 300, LOT = 80, fleet = createFleet({ quality, count: sim.cars.length + Math.min(rest.length, LOT), root });
   const people = createPeople({ root, world, net, sim, quality });
   const near = createBoxes(sim, rest);
   const P = {}, player = { on: false }, listeners = new Set();
@@ -44,7 +44,7 @@ export function createTraffic({ scene, world, quality, seed = Date.now() & 0xfff
     update(dt, truck, { honk = false, driving = true } = {}) {
       const b = truck.box(); player.honk = honk; player.mass = truck.state.massKg; sim.snow = (world.snow ?? 0) > 0.5; sim.grip = sim.snow ? SNOW.slide : 1 - 0.36 * (world.wetness ?? 0); focus = readPlayer(net, b, truck.trailerBox(), player) ?? net.project(b.x, b.z, P)?.s ?? focus; now += dt; blinkT = (blinkT + dt) % 0.74; sim.update(dt, focus, player);
       for (const l of sim.lights) if (l.shown !== l.state) { l.shown = l.state; world.setLights(l.id, l.state); }
-      if (driving && (judgeT += dt) >= 0.1) { judgeT = 0; for (const k of judge(player.cross ? null : player, now)) for (const fn of listeners) fn(k); }
+      if (driving && (judgeT += dt) >= 0.1) { judgeT = 0; for (const k of judge(player.cross ? null : player, now, player.parts?.[0])) for (const fn of listeners) fn(k); }
       people.update(dt, b.x, b.z, focus, player); listen(b, dt, truck.cameraMode === 'cabin');
       const night = world.isNight?.() ? 1 : 0.35, blink = blinkT < 0.4 ? 1 : 0; fleet.begin(b.x, b.z, world.wetness ?? 0);
       for (const c of sim.cars) {

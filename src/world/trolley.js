@@ -1,6 +1,6 @@
-// Тролейбусні дроти вздовж міської вулиці: поле карти trolley: [{ from: [x, z], to: [x, z] }] – точки біля осі, далі все за курсом осі.
+// Тролейбусні дроти вздовж міської вулиці: поле карти trolley: [{ from: [x, z], to: [x, z] }] – точки біля осі, далі все за курсом осі. Сюди ж вулиці avenues із wires: true.
 // Нових викликів малювання немає: стовпи лягають у спільні сітки props, дроти – у wires. На Сумській дроти свої (streetlife.js): там стіни будинків і перехрестя центру.
-import { WIRE } from './streetlife.js';
+import { WIRE } from './streetlife.js'; import { wiredAvenues } from './avenues.js';
 const REACH = 28, KERB = 2.5, POLE = 7.4, TOP = 7.4, H = 8.2, GALV = '#8c9295', zinc = { rough: 0.42, metal: 0.75 };
 /** Відстань між опорами: у кривій частіше, щоб дріт не зрізав дугу більш як на 0,4 м */
 export const stride = k => Math.max(11, Math.min(36, Math.sqrt(3.2 / Math.max(1e-4, Math.abs(k)))));
@@ -18,7 +18,8 @@ export function trolleyRows(roads, { from, to }, lamps, free) {
   for (let d = 0, last = -99, last0 = -99; d <= len;) {
     roads.at(s0 + d, 0, o); const k = o.k ?? 0, step = stride(k); let row = null;
     // ряд ставимо там, де на обох боках є за що зачепитися: ліхтар кращий за власну опору, а опора впритул до ліхтаря – найгірше
-    let best = -99; for (let e = -9; e <= 9; e += 1.5) { const q = d + e; if (q < 0 || q > len || q - last0 < 6) continue; const a = end(s0 + q, 1), b = a && end(s0 + q, -1); if (!a || !b) continue; const v = 6 * (a.lamp + b.lamp) - 9 * (crowd(s0 + q, 1, a) + crowd(s0 + q, -1, b)) - 0.5 * Math.abs(e); if (v > best) { best = v; row = { s: s0 + q, ends: [a, b] }; last = q; } }
+    // немає місця в усьому вікні (ворота) – шукаємо ближче до попередньої опори: пропущений ряд дав би прогін 72 м
+    let best = -99; for (const [lo, hi] of [[-9, 9], [-24, -10.5]]) if (!row) for (let e = lo; e <= hi; e += 1.5) { const q = d + e; if (q < 0 || q > len || q - last0 < 6) continue; const a = end(s0 + q, 1), b = a && end(s0 + q, -1); if (!a || !b) continue; const v = 6 * (a.lamp + b.lamp) - 9 * (crowd(s0 + q, 1, a) + crowd(s0 + q, -1, b)) - 0.5 * Math.abs(e); if (v > best) { best = v; row = { s: s0 + q, ends: [a, b] }; last = q; } }
     last0 = last;
     if (row) rows.push(row); d = (row ? last : d) + step;
   }
@@ -26,9 +27,9 @@ export function trolleyRows(roads, { from, to }, lamps, free) {
 }
 
 export function furnishTrolley(ctx, taken) {
-  const { roads, terrain, props, wires, pools, colliders, low } = ctx, out = []; if (!roads.map.trolley || !wires) return out;
+  const { roads, terrain, props, wires, pools, colliders, low } = ctx, out = [], lines = [...(roads.map.trolley ?? []), ...wiredAvenues(roads.map)]; if (!lines.length || !wires) return out;
   const free = (x, z) => { for (const t of taken) if ((t.x - x) ** 2 + (t.z - z) ** 2 < (t.r + 0.4) ** 2) return false; for (const f of roads.branches) { const { u, b } = roads.local(f, x, z); if (Math.abs(u) < 9 && b > 0 && b < 30) return false; } return roads.nearestRing(x, z).dist > POLE - 0.6; };
-  for (const line of roads.map.trolley) {
+  for (const line of lines) {
     const rows = trolleyRows(roads, line, pools.filter(p => p.lat !== undefined), free), o = {}, at = (s, lat, y) => { roads.at(s, lat, o); return [o.x, y, o.z]; }, road = s => { roads.at(s, 0, o); return terrain.heightAt(o.x, o.z); };
     for (const r of rows) {
       const y = road(r.s), E = r.ends.map(e => { const g = terrain.heightAt(e.x, e.z); if (!e.lamp) { props.at(e.x, e.z).lathe(e.x, g - 0.4, e.z, [[0.15, 0], [0.15, 1.2], [0.105, 1.3], [0.075, H + 0.4], [0, H + 0.5]], low ? 5 : 7, GALV, zinc); colliders.add(e.x, e.z, 0.15, 0.15, 0, 'barrier'); taken.push({ x: e.x, z: e.z, r: 0.4 }); } return [e.x, g + TOP, e.z]; });

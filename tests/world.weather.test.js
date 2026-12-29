@@ -20,6 +20,7 @@ test('після снігу все повертається, повторна к
 const { roads: R } = createLayout('east'), trackAt = createTracks(R), at = (s, lat) => { const p = R.at(s, lat, {}); return trackAt(p.x, p.z); };
 test('колія на снігу: по дві в кожній смузі, між ними, на осі й на узбіччі – сніг', () => {
   for (let s = 300; s < R.L; s += 487) for (const side of [1, -1]) {
+    if (R.hubAt(s) || R.pocketAt(s) || R.branches.some(f => Math.abs(R.wrapD(f.s, s)) < R.fc)) continue;            // перехрестя посипано, на з'їздах своя колія
     let inTrack = 0, best = [0, 0]; for (let l = 0; l < 4.2; l += 0.05) { const k = at(s, side * l); assert.ok(k >= 0 && k <= 1); if (k > 0.5) inTrack += 0.05; if (l < 1.875) best[0] = Math.max(best[0], k); else best[1] = Math.max(best[1], k); }
     assert.ok(best[0] > 0.99 && best[1] > 0.99, `s ${s}: ${best}`); assert.ok(inTrack > 1.6 && inTrack < 2.2, `s ${s}: ширина колій ${inTrack.toFixed(2)} м`);
     assert.equal(at(s, side * 5.2), 0); assert.ok(at(s, side * 0.02) < 0.2); assert.ok(at(s, side * 1.875) < 0.35);

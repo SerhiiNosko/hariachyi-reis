@@ -15,11 +15,11 @@ export function createRivers(map) {
   const streams = (map.streams ?? []).map((d, idx) => {
     const P = d.pts, x = [], z = [], q = [], n = P.length; let L = 0;
     for (let i = 0; i + 1 < n; i++) {
-      const a = P[Math.max(0, i - 1)], b = P[i], c = P[i + 1], e = P[Math.min(n - 1, i + 2)], m = Math.ceil(Math.hypot(c[0] - b[0], c[1] - b[1]) / 20);
+      const a = P[Math.max(0, i - 1)], b = P[i], c = P[i + 1], e = P[Math.min(n - 1, i + 2)], m = Math.ceil(Math.hypot(c[0] - b[0], c[1] - b[1]) / (d.pond ? 7 : 20));
       for (let k = i ? 1 : 0; k <= m; k++) { const t = k / m, f = j => 0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - e[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + e[j]) * t ** 3), X = f(0), Z = f(1); if (x.length) L += Math.hypot(X - x.at(-1), Z - z.at(-1)); x.push(X); z.push(Z); q.push(L); }
     }
-    // рівень тримається, а в останній чверті спадає до великої річки
-    const s = { ...d, idx, x, z, n: x.length, y: q.map(v => lerp(d.level, d.mouth ?? WATER, smoothstep(0.72, 0.97, v / L))), half: q.map(v => d.w * (0.9 + 0.25 * noise2(v / 130, idx * 7.7, 45))) };
+    // рівень тримається, а в останній чверті спадає до великої річки; ставок (pond) – стояча вода, береги сходяться на кінцях
+    const s = { ...d, idx, x, z, n: x.length, y: q.map(v => d.pond ? d.level : lerp(d.level, d.mouth ?? WATER, smoothstep(0.72, 0.97, v / L))), half: q.map(v => d.w * (0.9 + 0.25 * noise2(v / (d.pond ? 40 : 130), idx * 7.7, 45)) * (d.pond ? Math.sqrt(Math.max(0.01, 1 - (2 * v / L - 1) ** 2)) : 1)) };
     for (let i = 0; i + 1 < s.n; i++) for (let a = Math.floor((Math.min(x[i], x[i + 1]) - REACH) / C); a <= (Math.max(x[i], x[i + 1]) + REACH) / C; a++) for (let b = Math.floor((Math.min(z[i], z[i + 1]) - REACH) / C); b <= (Math.max(z[i], z[i + 1]) + REACH) / C; b++) { const k = a * 1000 + b; cells.has(k) ? cells.get(k).push(idx, i) : cells.set(k, [idx, i]); }
     return s;
   });

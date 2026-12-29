@@ -24,7 +24,7 @@ const MODEL = Object.fromEntries(Object.values(STOPS).flat().map(m => [m.INFO.id
 export function placeWayside({ roads, terrain, land, colliders, signs, atlas, props, lamps, rails, kms, fences = [], knock }, taken, garden = []) {
   const { shore } = roads.rivers, { field } = roads.fields;
   const at = new Map(), o = {}, F = atlas.face, put = (id, m) => (at.get(id) ?? at.set(id, []).get(id)).push(m), conc = { tex: T.concrete, rough: 0.95, scale: 3 }, zinc = { tex: 0, rough: 0.42, metal: 0.75 };
-  const open = (x, z, r) => { if (shore(x, z) < r + 5 || land.held(x, z, r + 4)) return false; for (const t of taken) if ((t.x - x) ** 2 + (t.z - z) ** 2 < (t.r + r) ** 2) return false; for (const f of roads.branches) { const { u, b } = roads.local(f, x, z); if (b > -5 && b < f.len + (f.yard ? 85 : 5) && Math.abs(u) < (f.yard && b > f.len - 6 ? 75 : 14)) return false; } return true; };
+  const open = (x, z, r) => { if (shore(x, z) < r + 5 || roads.hubGap(x, z) < r + 5 || land.held(x, z, r + 4)) return false; for (const t of taken) if ((t.x - x) ** 2 + (t.z - z) ** 2 < (t.r + r) ** 2) return false; for (const f of roads.branches) { const { u, b } = roads.local(f, x, z); if (b > -5 && b < f.len + (f.yard ? 85 : 5) && Math.abs(u) < (f.yard && b > f.len - 6 ? 75 : 14)) return false; } return true; };
   const low = (x, z, r) => Math.min(terrain.heightAt(x, z), terrain.heightAt(x + r, z), terrain.heightAt(x - r, z), terrain.heightAt(x, z + r), terrain.heightAt(x, z - r));
 
   const turnOf = {}; for (const w of roads.wayside) { let kind = w.id;

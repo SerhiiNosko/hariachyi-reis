@@ -19,6 +19,13 @@ test('ліхтарі через один – опора не стає вприт
   const rows = trolleyRows(roads, { from: point(s0), to: point(s0 + 760) }, lamps, () => true); let near = 0, hung = 0; for (const r of rows) r.ends.forEach((e, k) => { const side = k ? -1 : 1; hung += e.lamp; near += !e.lamp && lamps.some(l => l.lat * side > 0 && Math.abs(l.s - r.s) < 6); });
   assert.ok(hung >= rows.length * 0.7, `на ліхтарях ${hung} з ${rows.length}`); assert.equal(near, 0);
 });
+test('біля воріт, де опор не можна, ряд стає раніше, а не пропускається', () => {
+  const s0 = S0; for (let c = s0 + 100; c < s0 + 172; c += 3) {   // ворота на 32 м – де завгодно відносно кроку опор
+    const gate = (x, z) => Math.abs(roads.nearestRing(x, z).s - c) < 16, rows = trolleyRows(roads, { from: point(s0), to: point(s0 + 400) }, [], (x, z) => !gate(x, z));
+    for (const r of rows) for (const e of r.ends) assert.ok(!gate(e.x, e.z), `опора у воротах, s ${r.s}`);
+    for (let i = 1; i < rows.length; i++) { const d = rows[i].s - rows[i - 1].s; assert.ok(d >= 6 && d <= 55, `ворота на ${c}: прогін ${d}`); }
+  }
+});
 test('на перехрестях і колах опори не стоять на асфальті', () => {
   for (const h of roads.hubs ?? []) { const rows = trolleyRows(roads, { from: point(h.s - 150), to: point(h.s + 150) }, [], () => true); assert.ok(rows.length > 4, h.id); for (const r of rows) for (const e of r.ends) assert.ok(roads.hubGap(e.x, e.z) > 2.5, `${h.id}, s ${r.s}`); }
 });

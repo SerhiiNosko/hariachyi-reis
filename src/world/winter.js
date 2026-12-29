@@ -15,7 +15,7 @@ const SHIELD = [...[-0.95, 0, 0.95].map(x => [x, 0.6, 0, 0.07, 1.9, 0.05, '#7d65
 
 /** Де стоять віхи й щити: лише відкрите поле, осторонь мостів, відбійників, примикань, сіл і дворів → { poles, shields } з { x, y, z, h } */
 export function placeWinter({ roads, terrain, land }, rails = []) {
-  const o = {}, poles = [], shields = [], L = roads.L, off = (s, m) => roads.branches.some(f => Math.abs(roads.wrapD(f.s, s)) < m), at = (s, lat) => { roads.at(s, lat, o); return { x: o.x, y: terrain.heightAt(o.x, o.z), z: o.z, h: o.h }; };
+  const o = {}, poles = [], shields = [], L = roads.L, off = (s, m) => roads.nearBranch(s, m), at = (s, lat) => { roads.at(s, lat, o); return { x: o.x, y: terrain.heightAt(o.x, o.z), z: o.z, h: o.h }; };
   const guarded = p => rails.some(r => Math.hypot(r.ax - p.x, r.az - p.z) < 7);
   for (let s = 12.5; s < L; s += 25) for (const side of [1, -1]) { if (roads.bridgeAt(s) || off(s, 26)) continue; const p = at(s, side * 7); if (land.settled(p.x, p.z) > 0.2 || guarded(p)) continue; poles.push(p); }
   // щити – рядами по 12 уздовж дороги, з одного боку, за 33–38 м від осі

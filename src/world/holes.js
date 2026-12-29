@@ -20,7 +20,7 @@ function shape(R, n, dir, s0) {
   const right = R() < 0.65, out = [];
   for (let i = 0, d = 0; i < n; i++) {
     const main = i !== 1 || n === 1, r = main ? (right ? 0.38 + 0.2 * R() : 0.34 + 0.15 * R()) : 0.25 + 0.06 * R(), a = main ? (right ? 2.68 + r + 0.12 * R() : 1.08 - r - 0.05 * R()) : (right ? 1.4 : 2.35) + 0.16 * (R() - 0.5);
-    out.push({ s: s0 + d, lat: dir * a, r, depth: 0.03 + 0.05 * R() * (0.55 + 0.45 * r / 0.52) }); d += 1.1 + 2.2 * R();
+    out.push({ s: s0 + d, lat: dir * a, r, depth: Math.min(0.08, 0.03 + 0.05 * R() * (0.55 + 0.45 * r / 0.52)) }); d += 1.1 + 2.2 * R();
   }
   return out;
 }

@@ -7,13 +7,13 @@ import { buildPlazaGeometry } from '../src/world/square.js';
 
 const R = createRoads(hills), T = createTerrain(R), M = R.map, { shore } = R.rivers;
 
-test('heightAt збігається з видимою сіткою до 3 см: полотно, укоси, береги тротуарів і зупинок', () => {
+test('heightAt збігається з видимою сіткою до 3 см: полотно, укоси, береги тротуарів і зупинок (за краєм асфальту перехресть – до 8 см)', () => {
   const C = 10, cells = new Map(), P = [];
   for (const g of [...buildRoadGeometries(R), ...R.plazas.map(p => buildPlazaGeometry(R, p))]) { const p = g.attributes.position.array, ix = g.index.array; for (let i = 0; i < ix.length; i += 3) { const t = []; for (let k = 0; k < 3; k++) t.push(p[3 * ix[i + k]], p[3 * ix[i + k] + 1], p[3 * ix[i + k] + 2]); const q = P.push(t) - 1; for (let a = Math.floor(Math.min(t[0], t[3], t[6]) / C); a <= Math.max(t[0], t[3], t[6]) / C; a++) for (let b = Math.floor(Math.min(t[2], t[5], t[8]) / C); b <= Math.max(t[2], t[5], t[8]) / C; b++) { const k = a * 10000 + b; cells.has(k) ? cells.get(k).push(q) : cells.set(k, [q]); } } }
   const top = (x, z) => { let y = T.gridHeight(x, z); for (const q of cells.get(Math.floor(x / C) * 10000 + Math.floor(z / C)) ?? []) { const t = P[q], d = (t[5] - t[8]) * (t[0] - t[6]) + (t[6] - t[3]) * (t[2] - t[8]); if (Math.abs(d) < 1e-9) continue; const u = ((t[5] - t[8]) * (x - t[6]) + (t[6] - t[3]) * (z - t[8])) / d, v = ((t[8] - t[2]) * (x - t[6]) + (t[0] - t[6]) * (z - t[8])) / d; if (u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6) y = Math.max(y, u * t[1] + v * t[4] + (1 - u - v) * t[7]); } return y; };
   const o = {}; let worst = 0, where = '';
   for (let s = 1; s < R.L; s += 3.7) for (const l of [-14, -12.3, -10.4, -8.2, -5.5, -2, 1.9, 5.5, 8.2, 10.4, 12.3, 14]) {
-    if (R.bridgeAt(s) || R.walkAt(s, l)) continue; R.at(s, l, o); const e = Math.abs(top(o.x, o.z) - T.heightAt(o.x, o.z)); if (e > worst) { worst = e; where = `s=${s.toFixed(0)} l=${l}`; }
+    if (R.bridgeAt(s) || R.walkAt(s, l)) continue; R.at(s, l, o); const h = R.hubs.find(h => h.inside(o.x, o.z)), slope = h && h.edge(o.x, o.z) > 0, e = Math.abs(top(o.x, o.z) - T.heightAt(o.x, o.z)) * (slope ? 3 / 8 : 1); if (e > worst) { worst = e; where = `s=${s.toFixed(0)} l=${l}`; }
   }
   assert.ok(worst < 0.03, `${(worst * 100).toFixed(1)} см, ${where}`);
 });

@@ -3,7 +3,7 @@ import test from 'node:test'; import assert from 'node:assert/strict';
 import { createRoads } from '../src/world/roads.js'; import { createTerrain, hills } from '../src/world/terrain.js';
 import { createSim, placeSim, stepSim, tractorBox, trailerBox, STEP } from '../src/truck/physics.js';
 import { createTrafficSim, createReferee } from '../src/traffic/sim.js'; import { createAutopilot, scan, giveWay } from '../src/core/autopilot.js'; import { obbHit } from '../src/truck/collide.js'; import { inDock, routeFrom, exitPose } from '../src/core/trip.js';
-import { createColliders } from '../src/world/colliders.js'; import { SPUR } from '../src/world/roads.js';
+import { readPlayer } from '../src/traffic/player.js'; import { createColliders } from '../src/world/colliders.js'; import { SPUR } from '../src/world/roads.js';
 const roads = createRoads(hills), terrain = createTerrain(roads), net = roads.network;
 import { parkedCars } from '../src/traffic/parked.js'; const parked = parkedCars(net, { share: 0.45 });
 // стовпи воріт усіх дворів – як у src/world/sites.js
@@ -15,8 +15,7 @@ export function drive(from, to, seed, { cargoKg = 15000, first = false } = {}) {
   const tr = createTrafficSim(net, { count: 28, seed, tractors: 1, parked: 2 }), judge = createReferee(net, tr), pilot = createAutopilot(), route = routeFrom(roads, sp, to), b = {}, tb = {}, box = {}, hit = {}, P = {}, A = {}, fines = [], pl = { on: false }; let t = 0, hits = 0, off = 0, focus = 0, judged = 0, minGap = 99, still = 0, inp = null, maxOff = 0;
   for (; t < 1500; t += STEP) {
     if (Math.round(t / STEP) % 4 === 0) {
-      tractorBox(s, b); trailerBox(s, tb); const at = net.project(b.x, b.z, P); pl.on = !!at && Math.abs(at.lat) < 9; pl.gateS = at && Math.abs(at.lat) > 8 && Math.abs(s.v) < 0.6 ? at.s : null;
-      if (pl.on) { net.at(at.s, A); const c = Math.cos(b.heading - A.heading); pl.s = at.s; pl.lat = at.lat; focus = at.s; pl.cross = Math.abs(c) < 0.6; pl.dir = c > 0 ? 1 : -1; pl.v = b.speed; pl.front = b.hl; pl.rear = Math.hypot(tb.x - b.x, tb.z - b.z) + tb.hl; pl.hw = b.hw; const k = tb.hl * 0.9; pl.tail = net.project(tb.x + Math.sin(tb.heading) * k, tb.z + Math.cos(tb.heading) * k, {})?.lat ?? at.lat; if (pl.cross) Object.assign(pl, { dir: 1, v: 0, front: 3, rear: 3, hw: 7 }); }
+      tractorBox(s, b); trailerBox(s, tb); const at = net.project(b.x, b.z, P); focus = readPlayer(net, b, tb, pl) ?? focus;   // та сама функція, що в грі: з кузовами тягача (pl.parts) для перехресть і кіл
       tr.update(STEP * 4, focus, pl); if ((judged += STEP * 4) > 0.1) { judged = 0; fines.push(...judge(pl.cross ? null : pl, t)); }
       let view = null;
       if (pl.on && !pl.cross) {
@@ -41,9 +40,9 @@ test('перший рейс: виїжджає крізь ворота, не чі
 });
 const LEGS = [['dnipro_metal', 'kharkiv_forge'], ['kharkiv_forge', 'poltava_agro'], ['poltava_agro', 'dnipro_metal'], ['kharkiv_forge', 'khpi_kmit'], ['khpi_kmit', 'dnipro_metal'],
   ['dnipro_metal', 'poltava_agro'], ['poltava_agro', 'poltava_profile'], ['poltava_profile', 'kharkiv_forge']];   // ліві повороти у двір і з двору
-test('автопілот проїжджає всі перегони: без зіткнень, штрафів і з’їздів, 3–10 хвилин кожен (сусідні двори – швидше)', () => {
+test('автопілот проїжджає всі перегони: без зіткнень, штрафів і з’їздів, 3–11 хвилин, а через два міста й кола – до 18 (сусідні двори – швидше; ХПІ – Дніпро до 11,5: тягач тепер стає біля справжньої стоп-лінії)', () => {
   for (const [a, b] of LEGS) for (const seed of [1, 2]) {
     const r = drive(a, b, seed), msg = `${a} → ${b}, сід ${seed}: ${JSON.stringify(r)}`; if (process.env.SHOW) console.log(msg);
-    assert.ok(r.done, 'не доїхав: ' + msg); assert.ok(r.docked.inside, 'не в доку: ' + msg); assert.equal(r.hits, 0, msg); assert.deepEqual(r.fines, [], msg); assert.equal(r.off, 0, msg); assert.equal(r.damage, 0, msg); assert.ok(r.t > (r.km < 2 ? 60 : 180) && r.t < (r.km > 9 ? 960 : 600), msg);
+    assert.ok(r.done, 'не доїхав: ' + msg); assert.ok(r.docked.inside, 'не в доку: ' + msg); assert.equal(r.hits, 0, msg); assert.deepEqual(r.fines, [], msg); assert.equal(r.off, 0, msg); assert.equal(r.damage, 0, msg); assert.ok(r.t > (r.km < 2 ? 60 : 180) && r.t < (r.km > 9 ? 1080 : a === 'khpi_kmit' && b === 'dnipro_metal' ? 690 : 660), msg);
   }
 });

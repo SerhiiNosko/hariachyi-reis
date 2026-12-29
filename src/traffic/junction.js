@@ -78,9 +78,9 @@ export function createJunction(j, { lane = LANE } = {}) {
     for (let i = 0; i < p.n; i++) { const k = Math.abs(p.ks[i]); if (k > 1e-3) { const u = Math.sqrt(side / k); for (let q = i; q <= Math.min(p.n - 1, i + L); q++) c[q] = Math.min(c[q], u); } } for (let i = p.n - 2; i >= 0; i--) c[i] = Math.min(c[i], Math.sqrt(c[i + 1] ** 2 + 2 * slow)); capped.set(key, c); return c;
   }
   /** Через скільки секунд ніс учасника буде на кожному метрі шляху, якщо йому ніхто не заважає */
-  function forecast(q, t) {
-    const p = q.path, f = q.fc ??= { at: new Float32Array(400) }; if (f.t === t && f.p === p && f.d === q.d) return f.at; f.t = t; f.p = p; f.d = q.d; if (f.at.length < p.n) f.at = new Float32Array(p.n + 40);
-    const c = caps(p, q.side, q.len), top = Math.max(3, q.top ?? 14), a = q.a ?? 1.2, end = Math.min(p.n - 1, p.out + 45), i0 = Math.max(0, Math.ceil(q.d)); let v = q.v, s = 0, d = q.d; f.at.fill(0, 0, Math.min(i0, p.n));
+  function forecast(q, t, his = false) {   // his – так його бачать інші: гравець може рушити жвавіше, ніж розраховує сам на себе
+    const quick = his && q.firm, p = q.path, f = quick ? q.fq ??= { at: new Float32Array(400) } : q.fc ??= { at: new Float32Array(400) }; if (f.t === t && f.p === p && f.d === q.d) return f.at; f.t = t; f.p = p; f.d = q.d; if (f.at.length < p.n) f.at = new Float32Array(p.n + 40);
+    const c = caps(p, q.side, q.len), top = Math.max(3, q.top ?? 14), a = quick ? 1.2 : q.a ?? 1.2, end = Math.min(p.n - 1, p.out + 45), i0 = Math.max(0, Math.ceil(q.d)); let v = q.v, s = 0, d = q.d; f.at.fill(0, 0, Math.min(i0, p.n));
     for (let i = i0; i <= end; i++) { const l = i - d, u = Math.min(top, c[i]), w = u < v ? Math.max(u, Math.sqrt(Math.max(0, v * v - 5 * l))) : Math.min(u, Math.sqrt(v * v + 2 * a * l)); s += l / Math.max(0.25, (v + w) / 2); v = w; d = i; f.at[i] = s; } f.at.fill(s, end + 1); return f.at;
   }
   /** Скільки метрів вільно на виїзді того плеча, куди веде p, після всіх, хто вже туди їде: Infinity – ніхто там не стоїть */
@@ -104,7 +104,7 @@ export function createJunction(j, { lane = LANE } = {}) {
       if (q === me || q.path.from === p.from) continue;
       const c = clash(p, q.path); if (!c || q.d - q.len > c.b1 + 1) continue; const past = q.d > q.path.stop + 0.3;
       if (!q.go && !past) { if (yielded(q, me)) continue; if (!first(q.path, p) && !yielded(me, q)) continue; } const qs = light(q.path.from, t); if (!q.go && !past && ((qs && qs !== 'green') || (q.wait && !yielded(me, q)) || (q.tail && q.v < 1))) continue;   // стоїть на червоний, сам чекає або стоїть за іншим – не заважає
-      const its = forecast(q, t), end = c.merge ? Math.min(c.b1, c.b0 + 3) : c.b1, gone = past && q.v < 0.8 && q.d < end + q.len ? 1e9 : its[Math.min(q.path.n - 1, Math.round(end + q.len))] * 1.1;
+      const its = forecast(q, t, true), end = c.merge ? Math.min(c.b1, c.b0 + 3) : c.b1, gone = past && q.v < 0.8 && q.d < end + q.len ? 1e9 : its[Math.min(q.path.n - 1, Math.round(end + q.len))] * 1.1;
       const ahead = when(c.merge ? c.a0 + me.len : c.a1 + me.len + 1) + (c.merge ? GAP.merge : GAP.cross) * (1 - 0.45 * calm) < its[c.b0] * 0.95, behind = when(c.a0) > gone + GAP.after;
       if (!ahead && !behind) { me.by = q; return hold; } if (q.go || past) plan.set(q.id, ahead ? 1 : -1);
     }
@@ -116,7 +116,10 @@ export function createJunction(j, { lane = LANE } = {}) {
   const order = (a, b) => a.plan?.get(b.id) ?? -(b.plan?.get(a.id) ?? 0);
   /** На дузі головної автопоїзд, його причіп зрізає: зустрічний чекає за GAP.keep м до дуги. null – не треба або вже запізно спокійно стати */
   function aside(me, all) {
-    const p = me.path; if (!p.along || !p.arc1) return null; const dist = p.arc0 - GAP.keep - me.d; if (dist < -1 || me.v * me.v / 5 > dist + 1 || dist > 90) return null;
+    const p = me.path; if (!p.along || !p.arc1) return null; const dist = p.arc0 - GAP.keep - me.d;
+    // уже стоїть біля лінії: рушає після довгого, що їде назустріч; обидва довгі щойно рушають – першим гравець, далі за номером
+    if (dist <= 0 && me.d < p.stop + 1 && me.v < 2 && !me.firm) for (const q of all) if (q !== me && q.path.along && q.path.from !== p.from && q.len > GAP.long && q.d > q.path.stop - 14 && q.d - q.len < q.path.arc1 + 2 && (q.v > 1 || !q.tail && !q.wait && me.len > GAP.long && (q.firm || q.id < me.id))) return 0;
+    if (dist < -1 || me.v * me.v / 5 > dist + 1 || dist > 90) return null;
     for (const q of all) if (q !== me && q.path.along && q.path.from !== p.from && q.len > GAP.long && q.d > q.path.arc0 - 25 - q.v * 2 && q.d - q.len < q.path.arc1 + 2) return Math.max(0, dist); return null;
   }
   return { id: j.id, j, round, arms, path, place, clash, first, light, caps, forecast, gate, aside, room, leads, order, tang };

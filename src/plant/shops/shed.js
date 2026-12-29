@@ -49,7 +49,7 @@ export function createShed(scene, kit, quality, o) {
   return {
     group, sun,
     update(dt, focus) { const x = Math.round(focus.x * 2) / 2, z = Math.round(focus.z * 2) / 2; sun.target.position.set(x, 0, z); sun.position.set(x + 3.2, 12, z + 4); },
-    dispose() { own.forEach(q => q.dispose?.()); group.traverse(q => { if (q.isMesh && !own.includes(q.geometry)) q.geometry.dispose(); }); scene.remove(group); }
+    dispose() { sun.dispose(); own.forEach(q => q.dispose?.()); group.traverse(q => { if (q.isMesh && !own.includes(q.geometry)) q.geometry.dispose(); }); scene.remove(group); }
   };
 }
 

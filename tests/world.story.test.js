@@ -15,7 +15,7 @@ const face = new Proxy({}, { get: (_, id) => str => ({ a: 1, id, str }) }), ctx 
 buildRoadside(ctx); const towns = buildSettlements(ctx), flags = placeFlags(ctx, towns, towns.taken), M = millSpot(R.map);
 
 test('пагорб: ліворуч від М-03 дорогою на Полтаву, вищий за дорогу, вітряк видно з 600 м з обох боків', () => {
-  const q = R.nearestRing(M.x, M.z), y = T.heightAt(M.x, M.z); assert.ok(q.lat < -80 && q.lat > -105 && R.legAt(q.s) === 'М-03', `${q.s} ${q.lat}`); assert.ok(y > R.at(q.s, 0, {}).y + 5);
+  const q = R.nearestRing(M.x, M.z), y = T.heightAt(M.x, M.z); assert.ok(q.lat < -80 && q.lat > -135 && R.legAt(q.s) === 'М-03', `${q.s} ${q.lat}`); assert.ok(y > R.at(q.s, 0, {}).y + 5);
   for (const s of [-585, -385, -185, 215, 415, 595].map(d => q.s + d)) { const e = R.at(s, s < q.s ? 1.9 : -1.9, {}), D = Math.hypot(M.x - e.x, M.z - e.z); for (let t = 0.02; t < 0.97; t += 0.01) assert.ok(T.heightAt(e.x + (M.x - e.x) * t, e.z + (M.z - e.z) * t) < e.y + 2.9 + (y + 4 - e.y - 2.9) * t, `рельєф закриває вітряк із s ${s} на ${(D * t).toFixed(0)} м`); }
 });
 

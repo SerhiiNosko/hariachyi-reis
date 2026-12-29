@@ -117,7 +117,7 @@ export function planLife({ roads, land, plan, pools = [], garden = [], marks = [
 
 // ───────── геометрія ─────────
 /** Лавка: рейки на чавунних боковинах, сидять обличчям до +z */
-function bench(b, low) {
+export function bench(b, low) {
   for (const x of [-0.72, 0.72]) { for (const z of [-0.17, 0.17]) b.box(x, -0.08, z, 0.05, 0.5, 0.05, IRON, { ...iron, skip: 'tb' }); b.box(x, 0.38, 0, 0.05, 0.05, 0.42, IRON, { ...iron, skip: 't' }).beam([x, 0.4, -0.2], [x, 0.84, -0.28], 0.045, 0.045, IRON, { ...iron, skip: 'ns' }); }
   for (const z of low ? [0] : [-0.14, 0, 0.14]) b.box(0, 0.43, z, 1.8, 0.04, low ? 0.4 : 0.115, '#9a6a3c', { ...wood, skip: '' }); for (const y of low ? [0.66] : [0.58, 0.76]) b.box(0, y, -0.25, 1.8, low ? 0.28 : 0.12, 0.035, '#9a6a3c', { ...wood, skip: '' });
 }
@@ -129,10 +129,39 @@ function bike(b, col) {
   b.box(-0.26, 0.88, 0, 0.26, 0.06, 0.13, '#2a2320', plain).box(0.32, 0.97, 0, 0.05, 0.035, 0.54, '#25272a', { ...thin });
 }
 /** Столик із парасолею (big) або без неї та стільці */
-function table(b, t, low) {
+export function table(b, t, low) {
   const [bg] = BOARD[t.col], shade = ['#f4ead2', '#b5452f', '#3f6b55', '#d9a441'][Math.floor(hash2(t.seed, 3, 78) * 4)], seg = low ? 6 : 8; b.cyl(0, 0, 0, 0.03, 0.72, 5, IRON, { ...iron, open: true }).cyl(0, 0, 0, 0.24, 0.03, seg, IRON, iron).cyl(0, 0.71, 0, 0.38, 0.03, seg + 2, '#d9c3a0', wood);
   if (t.big) { b.cyl(0, 0.74, 0, 0.024, 1.7, 5, '#e8e4da', { ...plain, open: true }); b.lathe(0, 0, 0, [[1.32, 2.12], [1.34, 2.3], [0.04, 2.72], [0, 2.74]], 8, shade, cloth); b.lathe(0, 0, 0, [[0.03, 2.6], [1.3, 2.13]], 8, '#8f8877', cloth); }
   const n = low ? 2 : 3; for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2 + 0.5 + hash2(t.seed, t.k * 5 + i, 77) * 0.7; b.push(Math.sin(a) * 0.74, 0, Math.cos(a) * 0.74, a); b.box(0, 0.42, 0, 0.42, 0.045, 0.4, bg === '#26272a' ? '#7a4a2c' : '#8a5a34', { ...wood, skip: '' }).box(0, 0.47, 0.19, 0.4, 0.4, 0.03, '#8a5a34', { ...wood, skip: 'b' }); for (const x of [-0.17, 0.17]) for (const z of low ? [0] : [-0.15, 0.15]) b.box(x, 0, z, 0.026, 0.42, 0.026, IRON, { ...iron, skip: 'tb' }); b.pop(); }
+}
+
+/** Вивіска над дверима й консоль поруч. g – рядок planLife().signs, y0 – підлога будинку, text – напис в атлас, light – світло вітрин на тротуарі */
+export function shopSign(g, y0, { props, low, text, light }) {
+  const r = g.house, [bg, fg, glow] = BOARD[g.board], D = r.d / 2, p = spot(r, g.u, D), b = props.at(p[0], p[1]), f = spot(r, g.u, D + 0.165);
+  b.push(p[0], y0, p[1], r.h); b.box(0, g.y - g.bh / 2, 0.08, g.wide, g.bh, 0.14, bg, { ...plain, emit: -glow, skip: 'nb' });
+  // консоль – між козирком дверей і маркізою: ±1,47 м від дверей
+  const x = g.e * 1.47; b.box(x, 3.38, 0.55, 0.04, 0.04, 1.1, IRON, { ...iron, skip: 'n' }); let blade = false;
+  if (g.icon === 'cross') for (const [w, h] of [[0.78, 0.26], [0.26, 0.78]]) b.box(x, 2.94 - h / 2, 0.66, 0.1, h, w, '#1f9a55', { ...plain, emit: -1.6, skip: '' });
+  else if (g.icon === 'cup') { b.cyl(x, 2.62, 0.66, 0.17, 0.4, low ? 8 : 12, '#f4efe4', { ...plain, r1: 0.27, emit: -0.45 }).cyl(x, 2.58, 0.66, 0.36, 0.04, low ? 8 : 12, '#f4efe4', { ...plain, emit: -0.45 }).cyl(x, 3.0, 0.66, 0.235, 0.03, 10, '#4a2a18', plain); b.rod([x, 3.02, 0.66], [x, 3.38, 0.66], 0.012, 4, IRON, iron); b.beam([x, 2.72, 0.9], [x, 2.9, 1.04], 0.05, 0.05, '#f4efe4', plain); }
+  else if (g.icon === 'ring') { const n = low ? 8 : 12; for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, c = (i + 1) / n * Math.PI * 2; b.beam([x, 2.95 + Math.cos(a) * 0.27, 0.66 + Math.sin(a) * 0.27], [x, 2.95 + Math.cos(c) * 0.27, 0.66 + Math.sin(c) * 0.27], 0.16, 0.16, i % 3 ? '#c98a45' : '#d79c58', { rough: 0.7, emit: -0.35, skip: 'ns' }); } }
+  else if (g.word) { b.box(x, 2.56, 0.7, 0.09, 0.76, 1.08, bg, { ...plain, emit: -glow, skip: '' }); blade = true; }
+  b.pop(); text(g.text, g.w, g.lh, fg, f[0], y0 + g.y, f[1], r.h, !glow);
+  if (blade) for (const e of [-1, 1]) { const q = spot(r, g.u + x + e * 0.055, D + 0.7), w = Math.min(0.98, 0.32 * (g.word.length * 0.62 + 0.2)); text(g.word, w, w / (g.word.length * 0.62 + 0.2), fg, q[0], y0 + 2.94, q[1], r.h + e * Math.PI / 2, !glow); }
+  const q = spot(r, g.u, D + 1.4); light.push({ x: q[0], z: q[1], h: 2.7, pow: 0.95 });
+}
+/** Решітка навколо стовбура: лежить по землі, тож кожен кут бере свою висоту */
+export function grate(b, t, ground, low) {
+  const c = Math.cos(t.h), s = Math.sin(t.h), y0 = ground(t.x, t.z), G = 0.66, P = (u, v, dy) => [u, ground(t.x + c * u + s * v, t.z - s * u + c * v) - y0 + dy, v], flat = (u0, v0, u1, v1, dy, col, o) => b.quad(P(u0, v1, dy), P(u1, v1, dy), P(u1, v0, dy), P(u0, v0, dy), col, o);
+  flat(-G, -G, G, G, 0.018, '#33291f', { rough: 0.95 }); if (low) return; for (const e of [-1, 1]) { flat(-G - 0.06, e * G - 0.06, G + 0.06, e * G + 0.06, 0.03, '#5a5f62', iron); flat(e * G - 0.06, -G, e * G + 0.06, G, 0.03, '#5a5f62', iron); } for (const u of [-0.48, -0.33, 0.33, 0.48]) flat(u - 0.045, -G, u + 0.045, G, 0.026, '#494e51', iron); for (const v of [-0.48, -0.33, 0.33, 0.48]) flat(-0.28, v - 0.045, 0.28, v + 0.045, 0.026, '#494e51', iron);
+}
+export const bin = (b, low) => b.lathe(0, -0.05, 0, [[0.17, 0], [0.24, 0.74], [0.2, 0.74], [0, 0.5]], low ? 6 : 8, '#3b4144', iron);
+/** Афішна тумба: шестигранник із трьома афішами по колу двічі, дашок і кулька */
+export function column(t, n, { props, low, text, ground, colliders }) {
+  const y = ground(t.x, t.z), b = props.at(t.x, t.z), R = 0.76, a0 = t.h, ap = R * Math.cos(Math.PI / 6); b.push(t.x, y, t.z, a0); const hex = (r0, r1, y0, y1, col, o) => b.lathe(0, 0, 0, [[r0, y0], [r1, y1]], 6, col, o);
+  hex(0.86, 0.86, -0.2, 0.32, '#8f8b82', conc); b.lathe(0, 0, 0, [[0.86, 0.32], [R, 0.4]], 6, '#8f8b82', conc); hex(R, R, 0.4, 2.75, '#2c4a3e', plain); b.lathe(0, 0, 0, [[R, 2.75], [0.95, 2.86], [0.95, 2.98], [0.5, 3.24], [0.12, 3.5], [0.12, 3.6], [0, 3.72]], 6, '#24332d', { rough: 0.5, metal: 0.2 });
+  for (let i = 0; i < 6; i++) { const [bg, fg, head, rows, foot, art] = POSTERS[(n * 2 + i) % POSTERS.length], a = (i + 0.5) * Math.PI / 3 + Math.PI / 2, W = 0.66; b.push(Math.sin(a) * (ap + 0.012), 0, Math.cos(a) * (ap + 0.012), a); b.quad([-W / 2, 0.72, 0], [W / 2, 0.72, 0], [W / 2, 2.42, 0], [-W / 2, 2.42, 0], bg, { rough: 0.6, emit: -0.12 }); b.quad([-W / 2, 1.98, 0.004], [W / 2, 1.98, 0.004], [W / 2, 2.0, 0.004], [-W / 2, 2.0, 0.004], fg, plain); if (!low) for (const [x, v, w, h, col] of art) b.quad([x - w / 2, 1.13 + v - h / 2, 0.006], [x + w / 2, 1.13 + v - h / 2, 0.006], [x + w / 2, 1.13 + v + h / 2, 0.006], [x - w / 2, 1.13 + v + h / 2, 0.006], col, { rough: 0.6 }); b.pop();
+    if (low && i % 2) continue; const A = a0 + a, px = t.x + Math.sin(A) * (ap + 0.03), pz = t.z + Math.cos(A) * (ap + 0.03); for (const [q, h, v] of [[head, 0.125, 2.2], [rows[0], 0.14, 1.83], [rows[1], 0.14, 1.64], [foot, 0.075, 0.82]]) { const w = Math.min(0.58, h * (q.length * 0.62 + 0.15)); text(q, w, w / (q.length * 0.62 + 0.15), fg, px, y + v, pz, A); } }
+  b.pop(); colliders.add(t.x, t.z, 0.8, 0.8, t.h, 'barrier');
 }
 
 /** Смуга дрібних речей однією сіткою. items – { x, z, s, draw(b) }: лягають у сітку по черзі вздовж вулиці, тож речі біля гравця – суцільний проміжок індексів, і малюємо лише його. far – м навколо гравця в кадрі, dark – у карті тіней; on() – чи малювати взагалі */
@@ -149,35 +178,17 @@ export function buildStreetLife(ctx, { taken = [], garden = [] } = {}) {
   const [S0] = rangeOf(roads), L = planLife({ roads, land, plan: centre.plan, pools, garden, marks, plates: centre.plates, low }), ground = (x, z) => terrain.heightAt(x, z), text = (t, w, h, color, x, y, z, a, lit = false) => centre.plates.push({ l: { text: t, x: 0, y: 0, z: 0, w, h, color }, x, y, z, h: a + Math.PI, lit }); centre.light = []; const small = [], summer = [], put = (list, t, a, draw) => { const y = ground(t.x, t.z); if (low && list === small) { const b = props.at(t.x, t.z); b.push(t.x, y, t.z, a); draw(b); b.pop(); } else list.push({ x: t.x, y, z: t.z, s: roads.wrapD(roads.nearestRing(t.x, t.z).s, S0), a, draw }); };      // на low дрібного мало: воно йде у спільні сітки, щоб не було зайвого виклику
 
   for (const g of L.signs) {
-    const r = g.house, y0 = centre.floor.get(r); if (y0 === undefined) continue; const [bg, fg, glow] = BOARD[g.board], D = r.d / 2, p = spot(r, g.u, D), b = props.at(p[0], p[1]), f = spot(r, g.u, D + 0.165);
-    b.push(p[0], y0, p[1], r.h); b.box(0, g.y - g.bh / 2, 0.08, g.wide, g.bh, 0.14, bg, { ...plain, emit: -glow, skip: 'nb' });
-    // консоль – між козирком дверей і маркізою: ±1,47 м від дверей
-    const x = g.e * 1.47; b.box(x, 3.38, 0.55, 0.04, 0.04, 1.1, IRON, { ...iron, skip: 'n' }); let blade = false;
-    if (g.icon === 'cross') for (const [w, h] of [[0.78, 0.26], [0.26, 0.78]]) b.box(x, 2.94 - h / 2, 0.66, 0.1, h, w, '#1f9a55', { ...plain, emit: -1.6, skip: '' });
-    else if (g.icon === 'cup') { b.cyl(x, 2.62, 0.66, 0.17, 0.4, low ? 8 : 12, '#f4efe4', { ...plain, r1: 0.27, emit: -0.45 }).cyl(x, 2.58, 0.66, 0.36, 0.04, low ? 8 : 12, '#f4efe4', { ...plain, emit: -0.45 }).cyl(x, 3.0, 0.66, 0.235, 0.03, 10, '#4a2a18', plain); b.rod([x, 3.02, 0.66], [x, 3.38, 0.66], 0.012, 4, IRON, iron); b.beam([x, 2.72, 0.9], [x, 2.9, 1.04], 0.05, 0.05, '#f4efe4', plain); }
-    else if (g.icon === 'ring') { const n = low ? 8 : 12; for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, c = (i + 1) / n * Math.PI * 2; b.beam([x, 2.95 + Math.cos(a) * 0.27, 0.66 + Math.sin(a) * 0.27], [x, 2.95 + Math.cos(c) * 0.27, 0.66 + Math.sin(c) * 0.27], 0.16, 0.16, i % 3 ? '#c98a45' : '#d79c58', { rough: 0.7, emit: -0.35, skip: 'ns' }); } }
-    else if (g.word) { b.box(x, 2.56, 0.7, 0.09, 0.76, 1.08, bg, { ...plain, emit: -glow, skip: '' }); blade = true; }
-    b.pop(); text(g.text, g.w, g.lh, fg, f[0], y0 + g.y, f[1], r.h, !glow);
-    if (blade) for (const e of [-1, 1]) { const q = spot(r, g.u + x + e * 0.055, D + 0.7), w = Math.min(0.98, 0.32 * (g.word.length * 0.62 + 0.2)); text(g.word, w, w / (g.word.length * 0.62 + 0.2), fg, q[0], y0 + 2.94, q[1], r.h + e * Math.PI / 2, !glow); }
-    const q = spot(r, g.u, D + 1.4); centre.light.push({ x: q[0], z: q[1], h: 2.7, pow: 0.95 });
+    const y0 = centre.floor.get(g.house); if (y0 !== undefined) shopSign(g, y0, { props, low, text, light: centre.light });
   }
 
   for (const t of L.trees) {
-    garden.push([t.x, t.z, t.sp, t.sc, ROAD]); taken.push({ x: t.x, z: t.z, r: 2 }); put(small, t, t.h, b => { const c = Math.cos(t.h), s = Math.sin(t.h), y0 = ground(t.x, t.z), G = 0.66, P = (u, v, dy) => [u, ground(t.x + c * u + s * v, t.z - s * u + c * v) - y0 + dy, v], flat = (u0, v0, u1, v1, dy, col, o) => b.quad(P(u0, v1, dy), P(u1, v1, dy), P(u1, v0, dy), P(u0, v0, dy), col, o);
-    flat(-G, -G, G, G, 0.018, '#33291f', { rough: 0.95 }); if (low) return; for (const e of [-1, 1]) { flat(-G - 0.06, e * G - 0.06, G + 0.06, e * G + 0.06, 0.03, '#5a5f62', iron); flat(e * G - 0.06, -G, e * G + 0.06, G, 0.03, '#5a5f62', iron); } for (const u of [-0.48, -0.33, 0.33, 0.48]) flat(u - 0.045, -G, u + 0.045, G, 0.026, '#494e51', iron); for (const v of [-0.48, -0.33, 0.33, 0.48]) flat(-0.28, v - 0.045, 0.28, v + 0.045, 0.026, '#494e51', iron); });
+    garden.push([t.x, t.z, t.sp, t.sc, ROAD]); taken.push({ x: t.x, z: t.z, r: 2 }); put(small, t, t.h, b => grate(b, t, ground, low));
   }
   for (const t of L.benches) put(small, t, t.h + (t.side * (t.flip ? -1 : 1) > 0 ? 1 : -1) * Math.PI / 2, b => bench(b, low));
-  for (const t of L.bins) put(small, t, 0, b => b.lathe(0, -0.05, 0, [[0.17, 0], [0.24, 0.74], [0.2, 0.74], [0, 0.5]], low ? 6 : 8, '#3b4144', iron));
+  for (const t of L.bins) put(small, t, 0, b => bin(b, low));
   for (const t of L.racks) put(small, t, t.h + Math.PI / 2, b => { for (let i = 0; i <= t.n; i++) { const z = (i - t.n / 2) * 0.72; b.rod([-0.36, -0.1, z], [-0.36, 0.78, z], 0.024, 5, GALV, zinc).rod([0.36, -0.1, z], [0.36, 0.78, z], 0.024, 5, GALV, zinc).rod([-0.38, 0.78, z], [0.38, 0.78, z], 0.024, 5, GALV, zinc); } });
 
-  // тумба: шестигранник із трьома афішами по колу двічі, дашок і кулька
-  L.columns.forEach((t, n) => {
-    const y = ground(t.x, t.z), b = props.at(t.x, t.z), R = 0.76, a0 = t.h, ap = R * Math.cos(Math.PI / 6); b.push(t.x, y, t.z, a0); const hex = (r0, r1, y0, y1, col, o) => b.lathe(0, 0, 0, [[r0, y0], [r1, y1]], 6, col, o);
-    hex(0.86, 0.86, -0.2, 0.32, '#8f8b82', conc); b.lathe(0, 0, 0, [[0.86, 0.32], [R, 0.4]], 6, '#8f8b82', conc); hex(R, R, 0.4, 2.75, '#2c4a3e', plain); b.lathe(0, 0, 0, [[R, 2.75], [0.95, 2.86], [0.95, 2.98], [0.5, 3.24], [0.12, 3.5], [0.12, 3.6], [0, 3.72]], 6, '#24332d', { rough: 0.5, metal: 0.2 });
-    for (let i = 0; i < 6; i++) { const [bg, fg, head, rows, foot, art] = POSTERS[(n * 2 + i) % POSTERS.length], a = (i + 0.5) * Math.PI / 3 + Math.PI / 2, W = 0.66; b.push(Math.sin(a) * (ap + 0.012), 0, Math.cos(a) * (ap + 0.012), a); b.quad([-W / 2, 0.72, 0], [W / 2, 0.72, 0], [W / 2, 2.42, 0], [-W / 2, 2.42, 0], bg, { rough: 0.6, emit: -0.12 }); b.quad([-W / 2, 1.98, 0.004], [W / 2, 1.98, 0.004], [W / 2, 2.0, 0.004], [-W / 2, 2.0, 0.004], fg, plain); if (!low) for (const [x, v, w, h, col] of art) b.quad([x - w / 2, 1.13 + v - h / 2, 0.006], [x + w / 2, 1.13 + v - h / 2, 0.006], [x + w / 2, 1.13 + v + h / 2, 0.006], [x - w / 2, 1.13 + v + h / 2, 0.006], col, { rough: 0.6 }); b.pop();
-      if (low && i % 2) continue; const A = a0 + a, px = t.x + Math.sin(A) * (ap + 0.03), pz = t.z + Math.cos(A) * (ap + 0.03); for (const [q, h, v] of [[head, 0.125, 2.2], [rows[0], 0.14, 1.83], [rows[1], 0.14, 1.64], [foot, 0.075, 0.82]]) { const w = Math.min(0.58, h * (q.length * 0.62 + 0.15)); text(q, w, w / (q.length * 0.62 + 0.15), fg, px, y + v, pz, A); } }
-    b.pop(); colliders.add(t.x, t.z, 0.8, 0.8, t.h, 'barrier');
-  });
+  L.columns.forEach((t, n) => column(t, n, { props, low, text, ground, colliders }));
 
   // ── тролейбусні дроти ──
   for (const t of L.poles) { const y = ground(t.x, t.z); props.at(t.x, t.z).lathe(t.x, y - 0.4, t.z, [[0.15, 0], [0.15, 1.2], [0.105, 1.3], [0.075, t.H + 0.4], [0, t.H + 0.5]], low ? 5 : 7, GALV, zinc); colliders.add(t.x, t.z, 0.15, 0.15, 0, 'barrier'); }

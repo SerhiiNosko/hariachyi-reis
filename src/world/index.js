@@ -13,6 +13,7 @@ import { createWater } from './water.js';
 import { plantCrops, plantTrees } from './plants.js';
 import { createCrops, createGrass } from './grass.js';
 import { createLandmarks, paintedMaterial } from './landmarks.js';
+import { furnishTrolley } from './trolley.js';
 import { createLabels, temperature } from './labels.js';
 import { furnishHalushka } from './halushka.js';
 import { createWayside, placeWayside } from './wayside.js';
@@ -57,9 +58,10 @@ export function createWorld({ scene, renderer, quality, region = 'east' }) {
   for (const p of roads.plazas) { const m = still(new THREE.Mesh(buildPlazaGeometry(roads, p), plazaMaterial(p))); m.receiveShadow = true; m.name = 'plaza'; root.add(m, flagMesh(p)); }
   for (const s of roads.sites) if (s.campus) { const m = still(new THREE.Mesh(buildCampusGeometry(s, roads), campusMaterial(s))); m.receiveShadow = true; m.name = 'campus'; root.add(m); }
   const painted = paintedMaterial(), labels = createLabels(), landmarks = createLandmarks({ places: roads.map.places, terrain, root, colliders, quality, material: painted, facade, labels }), wayside = createWayside({ at: placeWayside(ctx, towns.taken, towns.garden), material: painted, root, quality });
+  furnishTrolley(ctx, towns.taken);
   root.add(flagsMesh(flags, quality.id === 'low')); const story = createStory({ roads, terrain, colliders, material: painted, root, quality });
-  const built = propsMaterial(quality), signMat = ctx.atlas.material(), props = ctx.props.meshes(built, root), lampTex = lampMap(ctx.lamps.concat(ctx.centre?.light ?? []), roads.map.half, quality.id === 'low' ? 1024 : 2048);
-  if (ctx.centre) { for (const p of ctx.centre.plates) labels.add(p.l, p.x, p.y, p.z, p.h, p.lit); if (ctx.centre.iron) root.add(ctx.centre.iron()); for (const f of ctx.centre.meshes ?? []) root.add(f(built)); }
+  const built = propsMaterial(quality), signMat = ctx.atlas.material(), props = ctx.props.meshes(built, root), lampTex = lampMap(ctx.lamps.concat(ctx.centre?.light ?? [], ctx.avenues?.light ?? []), roads.map.half, quality.id === 'low' ? 1024 : 2048);
+  for (const q of [ctx.centre, ctx.avenues]) if (q) { for (const p of q.plates) labels.add(p.l, p.x, p.y, p.z, p.h, p.lit); if (q.iron) root.add(q.iron()); for (const f of q.meshes ?? []) root.add(f(built)); }
   const texts = labels.mesh(); if (texts) root.add(texts);
   root.add(ctx.signs.mesh(signMat), ctx.decals.mesh(), ctx.wires.mesh()); const heads = lightHeads(ctx.heads), glow = glowMesh(ctx.lamps), marker = markerMesh(), rainM = rainMesh(quality); root.add(heads.mesh, heads.glow, glow, smokeMesh(ctx.smoke, quality), marker, rainM);
   const busy = new Map(); for (const t of towns.taken) { const k = (t.x >> 6) * 4096 + (t.z >> 6); for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) { const q = k + a * 4096 + b; busy.has(q) ? busy.get(q).push(t) : busy.set(q, [t]); } }

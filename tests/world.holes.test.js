@@ -32,9 +32,9 @@ test('sides: вісь кожної гілки від кільця до кінц�
   for (const f of R.branches) assert.ok(N.sides.some(q => Math.hypot(q.points[0] - f.o.x, q.points[1] - f.o.z) < 0.01 && Math.abs(Math.hypot(q.points[2] - q.points[0], q.points[3] - q.points[1]) - f.len) < 0.01));
   assert.equal(N.sides.filter(q => q.w === YARD.v1 - YARD.v0).length, R.sites.length);
 });
-test('знак 1.12 «Вибоїна» – по одному за 150 м перед кожною розбитою ділянкою, перед однією ямою – жодного, праворуч від водія й лицем до нього', async () => {
+test('знак 1.12 «Вибоїна» – по одному за 150–300 м перед кожною розбитою ділянкою, перед однією ямою – жодного, праворуч від водія й лицем до нього', async () => {
   const [{ buildRoadside }, { landUse }, { createColliders }, { Props }] = await Promise.all(['roadside', 'land', 'colliders', 'props'].map(f => import(`../src/world/${f}.js`))), { terrain } = createLayout('east'), found = [], nop = new Proxy({}, { get: () => () => nop });
   const face = new Proxy({}, { get: (_, id) => () => ({ a: 1, id }) }), ctx = { roads: R, terrain, land: landUse(R), colliders: createColliders(), props: new Props(), decals: nop, wires: nop, signs: { add: (r, x, y, z, h) => r.id === 'pothole' && found.push({ ...R.nearestRing(x, z), face: h }) }, atlas: { face }, lamps: [], pools: [], heads: [], smoke: [], fires: [] }; buildRoadside(ctx);
   const G = holeGroups(H).filter(g => g.holes.length > 1); assert.equal(found.length, G.length);
-  for (const g of G) { const first = g.dir > 0 ? g.s0 : g.s1, f = found.find(q => Math.abs(R.wrapD(first, q.s) * g.dir - 150) < 1); assert.ok(f, `s ${first}`); assert.equal(Math.sign(f.lat), g.dir); assert.ok(Math.cos(f.face - f.h) * g.dir > 0.95); }
+  for (const g of G) { const first = g.dir > 0 ? g.s0 : g.s1, f = found.find(q => { const d = R.wrapD(first, q.s) * g.dir; return d > 149 && d < 300 && Math.sign(q.lat) === g.dir; }); assert.ok(f, `s ${first}`); assert.equal(Math.sign(f.lat), g.dir); assert.ok(Math.cos(f.face - f.h) * g.dir > 0.95); }
 });

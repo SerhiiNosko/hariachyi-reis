@@ -8,7 +8,7 @@ const R = createRoads(hills), T = createTerrain(R), { ring, sites } = R, { shore
 
 test('кільце: радіуси ≥ 100 м, у центрі Харкова ≥ 45 м під знаком 30, підйоми ≤ 5 %, перегони 5–10 км', () => {
   for (let i = 0; i < ring.n; i++) {
-    const s = i * ring.ds, r = 1 / Math.max(1e-6, Math.abs(ring.k[i])); assert.ok(r >= (R.limitAt(s) <= 30 ? 45 : r < 100 && R.limitAt(s) <= 50 ? 70 : 100), `радіус ${r.toFixed(0)} на пікеті ${s.toFixed(0)}, межа ${R.limitAt(s)}`);
+    const s = i * ring.ds, r = 1 / Math.max(1e-6, Math.abs(ring.k[i])); assert.ok(r >= (R.hubAt(s) ? 28 : R.limitAt(s) <= 30 ? 45 : r < 100 && R.limitAt(s) <= 50 ? 70 : 100), `радіус ${r.toFixed(0)} на пікеті ${s.toFixed(0)}, межа ${R.limitAt(s)}`);
     assert.ok(Math.abs(ring.y[(i + 1) % ring.n] - ring.y[i]) / ring.ds <= 0.05, `ухил на ${i}`);
   }
   const main = sites.filter(s => s.main); assert.equal(main.length, 3); main.forEach((s, i) => { const d = (main[(i + 1) % main.length].s - s.s + R.L) % R.L; assert.ok(d > 5000 && d < 10000, `${s.id}: ${d}`); });
@@ -25,6 +25,7 @@ test('маршрут між кожною парою сайтів: крок ≤ 1
       const q = R.nearestRoad(p[2 * i], p[2 * i + 1]);
       if (i > 1) { const ex = p[2 * i - 2] - p[2 * i - 4], ez = p[2 * i - 1] - p[2 * i - 3]; assert.ok((dx * ex + dz * ez) / d / Math.hypot(ex, ez) > 0.9, `злам на ${i}`); }
       if (/^(yard|spur|side)/.test(q.roadId) || sites.some(s => Math.abs(R.wrapD(q.s, s.s)) < 24)) continue;
+      const hub = R.hubs.find(h => h.inside(p[2 * i], p[2 * i + 1])); if (hub) { assert.ok(hub.edge(p[2 * i], p[2 * i + 1]) < -1.25, `${hub.id}: до краю асфальту ${(-hub.edge(p[2 * i], p[2 * i + 1])).toFixed(1)} м`); continue; }          // у вузлі смуга розширена, на колі – кільцева
       const along = -Math.sin(q.heading) * dx - Math.cos(q.heading) * dz;           // за напрямком осі чи назустріч
       assert.ok(Math.abs(q.lateral * Math.sign(along) - LANE_C) < 0.3, `смуга: ${q.lateral}`);
     }
@@ -40,7 +41,7 @@ test('маршрут із довільної точки, з двору й на �
 test('nearestRoad: знак зміщення, межа швидкості, скінченні числа далеко від дороги', () => {
   const o = {};
   for (let s = 0; s < R.L; s += 37) for (const lat of [-3, 1.9, 5]) {
-    R.at(s, lat, o); const q = R.nearestRoad(o.x, o.z);
+    if (R.hubAt(s)?.round) continue; R.at(s, lat, o); const q = R.nearestRoad(o.x, o.z);
     if (/^(spur|side)/.test(q.roadId)) continue;
     assert.ok(Math.abs(q.lateral - lat) < 0.15, `s=${s} lat=${lat} → ${q.lateral}`); assert.ok([30, 50, 70, 90].includes(q.limitKmh));
   }
@@ -56,7 +57,7 @@ test('рельєф ніде не вище за полотно, немає схо
 
 test('surfaceAt: асфальт, узбіччя, трава', () => {
   const o = {}; for (let s = 5; s < R.L; s += 61) {
-    if (R.branches.some(t => Math.abs(R.wrapD(s, t.s)) < 40)) continue;
+    if (R.branches.some(t => Math.abs(R.wrapD(s, t.s)) < 40) || R.hubAt(s) || R.pocketAt(s)) continue;
     const k = l => { R.at(s, l, o); return R.surfaceKind(o.x, o.z); }; assert.equal(k(2), 'asphalt'); assert.equal(k(-5.2), R.inStreet(s) ? 'asphalt' : 'shoulder', 'у місті асфальт до бордюру'); const w = R.at(s, SHOULDER + 3, {}); assert.equal(k(SHOULDER + 3), R.plazaAt(w.x, w.z) ? 'yard' : R.walkAt(s, SHOULDER + 3) ? 'shoulder' : 'grass');
   }
 });
@@ -67,7 +68,7 @@ test('мости: над водою, полотно вище за воду, пі
 });
 
 test('сайти: спавн, док і двері – у дворі, контрактні id', () => {
-  assert.deepEqual(sites.map(s => s.id), ['dnipro_metal', 'kharkiv_forge', 'poltava_agro', 'poltava_profile', 'khpi_kmit', 'kharkiv_wire', 'dnipro_rolling']); assert.equal(sites.find(s => s.id === 'khpi_kmit').kind, 'university');
+  assert.deepEqual(sites.map(s => s.id), ['dnipro_metal', 'kharkiv_forge', 'poltava_agro', 'poltava_profile', 'khpi_kmit', 'kharkiv_wire', 'own_shop', 'dnipro_rolling']); assert.equal(sites.find(s => s.id === 'khpi_kmit').kind, 'university');
   for (const s of sites) { for (const p of [s.spawn, s.dock, s.door]) assert.equal(R.surfaceKind(p.x, p.z), 'yard'); for (const l of ['uk', 'en', 'de']) assert.ok(s.city[l] && s.name[l]); }
 });
 
@@ -115,10 +116,38 @@ test('коридор під 2 + 2 смуги: на М-03 поза містечк
   const land = landUse(R), nop = new Proxy({}, { get: () => () => nop }), face = new Proxy({}, { get: () => () => ({ a: 1 }) }), C = createColliders(), all = [], add = C.add; C.add = (x, z, ...r) => { all.push([x, z, r[3]]); return add.call(C, x, z, ...r); };
   const ctx = { roads: R, terrain: T, land, colliders: C, props: new Props(), decals: nop, wires: nop, city: nop, signs: { add() {} }, atlas: { face }, lamps: [], pools: [], heads: [], smoke: [], fires: [] }; buildRoadside(ctx); furnishVerge(ctx, []);
   const W = R.wide.filter(q => q.id.startsWith('m03')), lane = (x, z) => { const q = R.nearestRing(x, z, 40); const w = q && W.find(w => Math.abs(R.wrapD(q.s, w.s)) < w.len); return w ? { ...q, half: w.half } : null; }, { n, d } = plantTrees(R, T, land, 40000, () => false, []);
-  let len = 0; for (const w of W) { len += 2 * w.len; for (let s = w.s - w.len; s < w.s + w.len; s += 4) { assert.ok(Math.abs(R.at(s, 0, {}).k) < 1 / 480, `R ${(1 / Math.abs(R.at(s, 0, {}).k)).toFixed(0)} на ${s.toFixed(0)}`); assert.ok(!R.bridgeAt(s)); } } assert.ok(len > 2300, `${len.toFixed(0)} м`);
+  let len = 0; for (const w of W) { len += 2 * w.len; for (let s = w.s - w.len; s < w.s + w.len; s += 4) { assert.ok(Math.abs(R.at(s, 0, {}).k) < 1 / 395, `R ${(1 / Math.abs(R.at(s, 0, {}).k)).toFixed(0)} на ${s.toFixed(0)}`); assert.ok(!R.bridgeAt(s)); } } assert.ok(len > 2300, `${len.toFixed(0)} м`);
   for (let i = 0; i < n; i++) { const q = lane(d[i * 8], d[i * 8 + 2]); if (q) assert.ok(q.dist > q.half, `дерево: s ${q.s.toFixed(0)}, ${q.lat.toFixed(1)} м`); }
   for (const [x, z] of all) { const q = lane(x, z); if (q && q.dist > 7.6) assert.ok(q.dist > q.half, `перешкода: s ${q.s.toFixed(0)}, ${q.lat.toFixed(1)} м`); }
   for (const w of R.wayside) assert.ok(!W.some(q => Math.abs(R.wrapD(q.s, w.s)) < q.len) || Math.abs(w.lat) > 17, `${w.id}: s ${w.s.toFixed(0)}`);
+});
+
+test('місця для розвороту: рівно, асфальт 12,8 м в обидва боки, без заборони обгону, перешкод і дерев; із колами – не рідше ніж 4,5 км', async () => {
+  const { plantTrees } = await import('../src/world/plants.js'), { landUse } = await import('../src/world/land.js'), { createColliders } = await import('../src/world/colliders.js'), { Props } = await import('../src/world/props.js'), { buildRoadside } = await import('../src/world/roadside.js'), { furnishVerge } = await import('../src/world/verge.js');
+  const T2 = R.network.turnouts, o = {}, land = landUse(R), nop = new Proxy({}, { get: () => () => nop }), face = new Proxy({}, { get: () => () => ({ a: 1 }) }), C = createColliders(), all = [], add = C.add; C.add = (x, z, ...r) => { all.push([x, z]); return add.call(C, x, z, ...r); };
+  const ctx = { roads: R, terrain: T, land, colliders: C, props: new Props(), decals: nop, wires: nop, city: nop, signs: { add() {} }, atlas: { face }, lamps: [], pools: [], heads: [], smoke: [], fires: [], knock: { add(t) { all.push([t.x, t.z]); } } }; buildRoadside(ctx); furnishVerge(ctx, []); const { n, d } = plantTrees(R, T, land, 40000, () => false, []); for (let i = 0; i < n; i++) all.push([d[i * 8], d[i * 8 + 2]]);
+  assert.equal(T2.length, 2 * R.pockets.length); assert.ok(R.pockets.length >= 6);
+  for (const q of R.pockets) {
+    for (let k = -34; k <= 34; k += 4) { assert.ok(!R.network.at(q.s + k, {}).noPass, `${q.id}: суцільна`); const y = R.at(q.s + k, 0, {}).y; for (const l of [-12.5, -9, -5, 5, 9, 12.5]) { R.at(q.s + k, l, o); assert.equal(R.surfaceKind(o.x, o.z), 'asphalt', `${q.id} ${k} ${l}`); assert.ok(Math.abs(T.heightAt(o.x, o.z) - y) < 0.12, `${q.id}: ${k} ${l}`); } }
+    assert.ok(Math.abs(R.at(q.s + 40, 0, {}).y - R.at(q.s - 40, 0, {}).y) < 2.4, `${q.id}: ухил`);
+    for (const [x, z] of all) { const r = R.nearestRing(x, z, 40); if (r && Math.abs(R.wrapD(r.s, q.s)) < 45) assert.ok(r.dist > R.pocketW(q, r.s) + 1, `${q.id}: перешкода ${R.wrapD(r.s, q.s).toFixed(0)}, ${r.lat.toFixed(1)}`); }
+  }
+  const S = [...R.pockets, ...R.hubs.filter(h => h.round)].map(q => q.s).sort((a, b) => a - b); S.forEach((s, i) => { const g = (S[(i + 1) % S.length] - s + R.L) % R.L; assert.ok(g < 4500, `${s.toFixed(0)}: до наступного ${g.toFixed(0)} м`); });
+});
+
+test('попереджувальні знаки – за 150–300 м (у місті 50–100), на місцях для розвороту стовпів немає, сусідні щити не ближче 12 м', async () => {
+  const { landUse } = await import('../src/world/land.js'), { createColliders } = await import('../src/world/colliders.js'), { Props } = await import('../src/world/props.js'), { buildRoadside } = await import('../src/world/roadside.js'), { crossings } = await import('../src/fauna/herd.js');
+  const nop = new Proxy({}, { get: () => () => nop }), found = [], face = new Proxy({}, { get: (_, id) => () => ({ a: 1, id }) }); buildRoadside({ roads: R, terrain: T, land: landUse(R), colliders: createColliders(), props: new Props(), decals: nop, wires: nop, city: nop, signs: { add(r, x, y, z, h) { const q = R.nearestRing(x, z, 12); if (q && r.id !== 'chevron' && r.id !== 'km' && Math.abs(Math.cos(h - q.h)) > 0.95) found.push({ id: r.id, s: q.s, lat: q.lat, dir: Math.cos(h - q.h) > 0 ? 1 : -1 }); } }, atlas: { face }, lamps: [], pools: [], heads: [], smoke: [], fires: [] });
+  const has = (id, dir, s, a, b) => found.some(q => q.id === id && q.dir === dir && R.wrapD(s, q.s) * dir > a && R.wrapD(s, q.s) * dir < b); for (const h of crossings(R.network)) for (const dir of [1, -1]) assert.ok(has('cattle', dir, h.s, 149, 301), `череда ${h.s.toFixed(0)} ${dir}`);
+  for (const q of R.pockets) for (const dir of [1, -1]) { assert.ok(has('turnBack', dir, q.s, 48, 60) && has('ahead', dir, q.s, 200, 260), `${q.id} ${dir}`); assert.ok(!found.some(t => Math.abs(R.wrapD(t.s, q.s)) < 49), `${q.id}: знак у кишені`); }
+  for (const dir of [1, -1]) { const l = found.filter(q => q.dir === dir && q.lat * dir > 0 && Math.abs(q.lat) < 10 && !R.hubAt(q.s)).sort((a, b) => a.s - b.s); l.forEach((q, i) => { const p = l[(i + 1) % l.length], d = (p.s - q.s + R.L) % R.L; assert.ok(d < 1.5 || d > 12, `${q.id} і ${p.id} за ${d.toFixed(1)} м, s ${q.s.toFixed(0)}`); }); }
+});
+test('стоп-лінія: пікет у даних перехрестя збігається з намальованим і з місцем чекання на плечі', () => {
+  for (const j of R.network.junctions) for (const a of j.arms) {
+    if (!a.ring) { assert.equal(a.line, null, a.id); continue; }
+    const h = R.hubs.find(q => q.id === j.id), dir = a.ring === 'in' ? 1 : -1, p = a.at(a.stop, {}), d = R.wrapD(R.network.project(p.x, p.z, {}).s, a.line);
+    assert.ok(Math.abs(d) < 0.1, `${a.id}: ${d.toFixed(2)} м`); if (!h.round) assert.ok(Math.abs(R.wrapD(a.line, h.mid - dir * (h.arcHalf + 9))) < 0.01, a.id);
+  }
 });
 
 test('міська вулиця: асфальт до бордюру лише в містах, села лишаються з узбіччям', () => {

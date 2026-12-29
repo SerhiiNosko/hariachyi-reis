@@ -5,7 +5,7 @@ import { rng } from '../world/noise.js';
 import { outOf } from './scenes.js';
 
 /** Переїзди поза містом: точка на осі дороги. Обидва – на перегонах, де 2 + 2 смуг не буде. Знак 1.35 ставити за 150–300 м з обох боків */
-export const PLACES = [{ id: 'samar', near: [1941.0, 400.7] }, { id: 'petrykivka', near: [-2090.6, 676.4] }];
+export const PLACES = [{ id: 'samar', near: [1045.6, 695.2] }, { id: 'petrykivka', near: [-2731.4, 684.6] }];
 export const RULE = {
   far: [600, 1000],        // м: на такій відстані череда збирається обабіч – її ще не видно
   start: 370, first: 250,  // м: коли рушає; ближче 250 м перед машиною, що їде, на асфальт не виходить ніхто
@@ -16,10 +16,10 @@ export const RULE = {
 };
 const MIX = [0, 1, 2, 4, 5, 3, 6], EDGE = 4.25, LONG = 1.25, GATE = -6.9, CLEAR = 7.3, DASH = 4.7, clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
-/** Чи годиться місце: поза містом, пряма, далі 200 м від мостів, перехресть, дворів і зупинок */
+/** Чи годиться місце: поза містом, без крутих вигинів (R від 340 м), далі 200 м від мостів, перехресть, дворів і зупинок */
 export function crossingOk(net, s) {
   const L = net.length, off = t => { const d = (((t - s) % L) + L) % L; return Math.min(d, L - d); }, o = {};
-  for (let d = -80; d <= 80; d += 20) { net.at(s + d, o); if (Math.abs(o.k ?? 0) > 1 / 700 || o.village || o.limitKmh < 90) return false; }
+  for (let d = -80; d <= 80; d += 20) { net.at(s + d, o); if (Math.abs(o.k ?? 0) > 1 / 340 || o.village || o.limitKmh < 90) return false; }
   return ![...(net.bridges ?? []), ...net.controls].some(t => off(t.s) - (t.half ?? 0) < 200) && !(net.stops ?? []).some(t => off(t.s) < 200) && !(net.towns ?? []).some(t => off(t.s) < t.half + 40);
 }
 /** Переїзди на цій карті: [{ id, s }] */

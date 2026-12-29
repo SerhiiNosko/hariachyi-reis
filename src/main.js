@@ -130,7 +130,7 @@ function menu(tab = 'jobs') {
   const tabs = `<nav class="row tabs">${['jobs', 'map', 'garage', 'album', 'setup'].map(k => `<button data-tab="${k}" aria-pressed="${k === tab}">${t('tab' + k[0].toUpperCase() + k.slice(1))}</button>`).join('')}</nav>`;
   const body = {
     jobs: () => `${tourRow}<p class="toll">${t('toll')}</p><div class="jobs">${on ? jobs.replaceAll('class="go"', 'class=""') : jobs}</div>`,
-    map: () => `<p class="toll">${t('mapPick')}</p><div class="map">${chart(on ? targetSite(trip, order) : null)}</div><p class="toll">${t('osm')}</p>`,
+    map: () => `<p class="toll">${t('mapPick')}</p><div class="map">${chart(on ? targetSite(trip, order) : null)}</div><p class="toll">${t('osm')}${REGIONS.kremenchuk ? `<br><small>${t('dem')}</small>` : ''}</p>`,
     garage: () => `<div class="parts">${shop}</div>${shopBlock(save, L, money)}`, setup: () => setup,
     album: () => `<h2>${t('album')}</h2><p class="toll">${seenOf(save.seen)} / ${OPEN.length}</p><ul class="album">${album}</ul>${notebook(save.notes, { text: L, esc, lang: getLang(), say: { title: t('notebook'), count: t('notesCount'), empty: t('notesEmpty'), more: t('notesMore') } })}`
   }[tab]();

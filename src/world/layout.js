@@ -1,12 +1,13 @@
 // Розкладка регіону без THREE: вода, рельєф, дороги, сітка висот. Її беруть і світ, і тести.
 import east from './regions/east.js';
+import kremenchuk from './regions/kremenchuk.js';
 import { createRivers } from './river.js';
 import { landUse } from './land.js';
 import { createRoads } from './roads.js';
 import { HALF, createRelief, createTerrain } from './terrain.js';
 
 /** Збудовані регіони: id → дані */
-export const REGIONS = { east };
+export const REGIONS = { east, kremenchuk };
 
 /** Списки, яких у регіоні може не бути */
 const NONE = { places: [], wayside: [], villages: [], walks: [], sides: [], streams: [], hills: [], pines: [], woods: [], zones: [], reserve: [], wide: [] };
