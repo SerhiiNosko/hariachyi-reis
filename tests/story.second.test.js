@@ -71,3 +71,9 @@ test('вільна їзда: мить на дорозі не чекає трьо
   const s = after(0), t = createTour(s), c = m => ({ dt: 1, seed: 5, m, hours: 12, speed: 16, home: false }); const got = []; for (let m = 0; m < 9000; m += 16) { const at = m > 1200 && m < 1264 || m > 2600 && m < 2700, g = t.step({ ...c(m), ...(at ? herd() : {}) }); if (g) got.push([g.line.id, m]); }
   assert.deepEqual(got.map(g => g[0]), ['d14', 'd16', 'd15']); assert.ok(got[1][1] - got[0][1] >= SOON); assert.equal(LIVE.length, 6);
 });
+test('рейс через два регіони: у новому регіоні шлях лічимо спочатку, репліки не кажемо на самому виїзді', () => {
+  const go = regions => { const s = after(0), r = createRadio(s, { rnd: () => 0 }), out = []; let clock = 0; for (const [region, len] of [['east', 12000], ['kremenchuk', 6000]]) for (let left = len; left > 0; left -= 15) { const g = r.step(1, { leg: 'toForge', ep: 6, order: 'pier', to: 'svitlovodsk', seed: 3, left, region: regions ? region : undefined, speed: 15, x: 9e4, z: 9e4, heading: 0, home: region === 'east' }); clock++; if (g) out.push([g.line.id, region, len - left, left]); } return out; };
+  const out = go(true); assert.deepEqual(out.filter(q => /^b6/.test(q[0])).map(q => q[0]), ['b6.2', 'b6.3']); for (const [id, region, m, left] of out) assert.ok(m >= 450 && left >= 450, `${id} ${region}: ${m} м від початку, ${left} м до кінця`);
+  const s = after(0), r = createRadio(s), at = (region, left) => r.step(100, { leg: 'toForge', ep: 6, order: 'pier', to: 'svitlovodsk', seed: 4, left, region, speed: 15, x: 9e4, z: 9e4, heading: 0, home: false }); at('east', 12000); assert.equal(at('east', 460 - 20), null);
+  assert.equal(at('kremenchuk', 6000), null, 'щойно в\'їхали'); assert.equal(at('kremenchuk', 5400)?.line.id, 'b6.2', 'на початку другого регіону ще доречна рання репліка');
+});

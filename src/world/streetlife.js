@@ -95,12 +95,12 @@ export function planLife({ roads, land, plan, pools = [], garden = [], marks = [
 
   // ── ряд уздовж вулиці: дерево – лавка – дерево – урна, стійка чи нічого ──
   const facade = (s, side) => { let best = 99, bd = 24; for (const f of front) if (Math.sign(f.lat) === side) { const d = Math.abs(near(s, f.s)); if (d < bd) { bd = d; best = Math.abs(f.lat); } } return best; };
-  const trees = [], benches = [], bins = [], racks = [], columns = [];
+  const trees = [], benches = [], bins = [], racks = [], columns = [];      // порода одна: рядова посадка, та й кожна зайва порода в кадрі – ще два виклики
   // тумби – на рогах площ: спершу вони, решта поступається
   for (const [s, side] of [[266, -1], [520, 1], [762, 1], [972, -1], [1242, 1], [1472, -1], [1660, -1]]) for (const d of [0, 5, -5, 10, -10, 15]) { const p = clear(S0 + s + d, side, ROW + 0.55, 0.95); if (p) { columns.push(take(p, 0.95)); break; } }
   for (const side of [1, -1]) for (let s = S0 + 4, k = 0; s < S0 + LENGTH; s += 7.5, k++) {
     const j = k % 4, d = (R(k, side + 1, 5) - 0.5) * 1.6;
-    if (j % 2 === 0) { const slim = !!plan.first.length && facade(s, side) < 14.5; if ((low || slim) && j) continue; if (R(k, side + 1, 10) < 0.22) continue; const p = clear(s + d, side, ROW, 0.65, true) ?? clear(s + d + 2.6, side, ROW, 0.65, true) ?? clear(s + d - 2.6, side, ROW, 0.65, true); if (p) trees.push(Object.assign(take(p, 0.65), { sp: R(k, side + 1, 6) < 0.2 ? 1 : 2, sc: (slim ? 0.5 : 0.56) + 0.1 * R(k, side + 1, 7) })); }
+    if (j % 2 === 0) { const slim = !!plan.first.length && facade(s, side) < 14.5; if ((low || slim) && j) continue; if (R(k, side + 1, 10) < 0.22) continue; const p = clear(s + d, side, ROW, 0.65, true) ?? clear(s + d + 2.6, side, ROW, 0.65, true) ?? clear(s + d - 2.6, side, ROW, 0.65, true); if (p) trees.push(Object.assign(take(p, 0.65), { sp: 2, sc: (slim ? 0.5 : 0.56) + 0.1 * R(k, side + 1, 7) })); }
     else if (j === 1) { if (low && k % 8 !== 1) continue; const p = clear(s, side, ROW, 1.05); if (!p) continue; benches.push(Object.assign(take(p, 1.05), { flip: R(k, side + 1, 8) < 0.3 })); const q = clear(s + 1.9, side, ROW, 0.24); if (q) bins.push(take(q, 0.24)); }
     else if (k % 40 === 7 && !low) { const p = clear(s, side, ROW, 1.1); if (p) racks.push(Object.assign(take(p, 1.1), { n: 2 + Math.floor(R(k, side + 1, 9) * 2) })); }
   }

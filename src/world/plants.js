@@ -78,7 +78,7 @@ export function plantTrees(roads, terrain, land, max, blocked = () => false, gar
     }
     if (noise2(s / 41, side * 5, 97) > 0.12) for (let i = 0; i < 2; i++) { const lat = 38 + 95 * R(); roads.at(s, side * lat, o); roads.fields.field(o.x, o.z, f); if (f.edge < 7 || (f.type === CROP.meadow && noise2(o.x / 27, o.z / 27, 98) > 0.22)) add(near, o.x, o.z, R() < 0.74 ? S.shrub : R() < 0.5 ? S.birch : S.acacia, 0.6 + R() * 0.5, 34); }
   }
-  for (const [x, z, sp, sc] of garden) { const r = roads.nearestRoad(x, z); if (r.dist >= (r.s === undefined ? 8 : 11) && Math.abs(x) < roads.map.half - 20) push(near, x, terrain.gridHeight(x, z) - 0.12, z, sp, sc, 0); }
+  for (const [x, z, sp, sc, min] of garden) { const r = roads.nearestRoad(x, z); if (r.dist >= (min ?? (r.s === undefined ? 8 : 11)) && Math.abs(x) < roads.map.half - 20) push(min ? list : near, x, terrain.gridHeight(x, z) - 0.12, z, sp, sc, 0); }
   // 2. верби й тополі на берегах, гаї: край густий, із кущами, усередині рідше – його не видно
   const BN = Math.ceil(W / 13) + 1, rough = new Float32Array(BN * BN).fill(-1), woody = (x, z) => { const i = (x + W) / 26 | 0, j = (z + W) / 26 | 0, k = j * BN + i; return rough[k] < 0 ? rough[k] = land.wood((i + 0.5) * 26 - W, (j + 0.5) * 26 - W, 0) : rough[k]; };      // чи є тут ліс узагалі: по квадратах 26 м
   for (let x = -W; x < W; x += 13) for (let z = -W, axis = roads.rivers.riverZ(x), wet = roads.rivers.riverHalf(x) + 300; z < W; z += 13) {

@@ -110,10 +110,11 @@ function createMoments(st, save) {
 }
 /**
  * Рація. step(dt, c) → { line, side } або null; c: { leg, ep, order, to, ok, seed, left, speed, x, z, heading, quiet }.
+ * left – до кінця ділянки в цьому регіоні: до місця або до виїзду в інший регіон; region – id регіону: з новим регіоном шлях лічимо спочатку.
  * Необов'язкові: home – false, якщо це не карта з вітряком; ahead(місто) – див. atTown; sea – з якого боку вода; herd – метрів до череди, що переходить; turned – щойно розвернулися; hole – сила щойно пропущеного удару або 0; holes – метрів до групи ям
  */
 export function createRadio(save, { hill = HILL, rnd = Math.random } = {}) {
-  const st = storyOf(save); let key = '', total = 0, since = GAP, past = null, plan = [], daily = false, side = 'left', odo = 0, spoke = -Infinity; const live = createMoments(st, save);
+  const st = storyOf(save); let key = '', land, total = 0, since = GAP, past = null, plan = [], daily = false, side = 'left', odo = 0, spoke = -Infinity; const live = createMoments(st, save);
   // Ділянка hill – 340–140 м до вітряка: раніше його закривають хати Валок і дерева
   const inSlot = slot => {
     if (total < 1500 || now.left < 450 || total - now.left < 450) return false; if (BY_TOWN[slot]) return atTown(slot, now.ahead) && (slot !== 'shore' || !!now.sea); const k = 1 - now.left / total;
@@ -133,6 +134,7 @@ export function createRadio(save, { hill = HILL, rnd = Math.random } = {}) {
     step(dt, c) {
       now = c; live.step(dt, c); since += dt; odo += Math.abs(c.speed) * dt; newRide(st, c.seed); const k = `${c.seed}:${c.leg}:${c.order}`;
       if (k !== key) { if (c.leg !== 'toForge') spoke = -Infinity; key = k; total = 0; past = null; plan = planLeg(c.leg, { ...c, seen: st.seen }); daily = st.day !== c.seed && ((!c.ep && c.leg !== 'toMetal') || (c.leg === 'toForge' && !plan.length)); }
+      if (c.region !== land) { land = c.region; total = 0; past = null; }
       if (!Number.isFinite(c.left)) return null; total = Math.max(total, c.left);
       const dx = hill.x - c.x, dz = hill.z - c.z, fx = -Math.sin(c.heading), fz = -Math.cos(c.heading); dist = c.home === false ? Infinity : Math.hypot(dx, dz);
       if (c.home === false) past = null; else if (dx * fx + dz * fz > 0) { past = null; side = dz * fx - dx * fz > 0 ? 'right' : 'left'; } else if (past !== null) past += Math.abs(c.speed) * dt; else if (dist < 300) past = 0;

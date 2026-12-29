@@ -41,13 +41,14 @@ export function createGrass({ quality, roads, terrain, land, root }) {
     for (let i = 0; i < PER; i++) {
       const o = (k * PER + i) * 4, x = (ci + r()) * C, z = (cj + r()) * C, u = r(), v = r(), w = r(); let sx = 0, sy = 0, ty = 0; const kind = roads.surfaceKind(x, z);
       if (kind === 'grass') {
-        const q = closeRoad < 40 ? roads.nearestRing(x, z, 40) : null; if (q && q.dist < 9 && roads.bridgeAt(q.s)) { Q[o] = 0; continue; } const d = q ? q.dist : 60, n = noise2(x / 9, z / 9, 61) * 0.5 + 0.5; field(x, z, f);
+        const q = closeRoad < 40 ? roads.nearestRing(x, z, 40) : null; if (q && (q.dist < 6.5 || q.dist < 9 && roads.bridgeAt(q.s))) { Q[o] = 0; continue; } const d = q ? q.dist : 60, n = noise2(x / 9, z / 9, 61) * 0.5 + 0.5; field(x, z, f);
         const verge = d < 21 || f.edge < 4.6 || f.type === CROP.meadow || sett > 0.5 || grove;
         if (verge) { if (u < 0.55 + 0.7 * n) { ty = v < 0.56 ? 0 : v < 0.93 ? 1 : v < 0.955 + 0.02 * n ? 2 : 3; const tall = (d > 9 && d < 24 ? 1 : 0.7) * (sett > 0.5 ? 0.62 : 1); sy = (ty === 3 ? 0.62 + 0.45 * w : ty === 2 ? 0.44 + 0.3 * w : 0.32 + 0.34 * w) * tall * (0.6 + 0.7 * n); sx = 0.95 + 0.6 * w; } }
         else if (f.type === CROP.stubble) { ty = 1; sy = 0.12 + 0.12 * w; sx = 0.5 + 0.3 * w; }
         else if (f.type === CROP.rape) { ty = 0; sy = 0.16 + 0.12 * w; sx = 0.4 + 0.3 * w; }
         else if (f.type !== CROP.plough && u < 0.3) { ty = 2; sy = 0.2 + 0.2 * w; sx = 0.4; }
-      } else if (kind === 'shoulder' && u < 0.3) { const q = roads.nearestRing(x, z, 12); if (!q || (q.dist > 5.5 && !roads.bridgeAt(q.s) && !roads.walkAt(q.s, q.lat))) { ty = v < 0.5 ? 0 : 1; sy = 0.1 + 0.16 * w; sx = 0.36 + 0.3 * w; } }
+      } else if (kind === 'shoulder' && u < 0.3) { const q = roads.nearestRing(x, z, 12); if (!q || (q.dist > 5.5 && !roads.bridgeAt(q.s) && !roads.walkAt(q.s, Math.sign(q.lat) * Math.max(6.4, q.dist)))) {      // поруч тротуар – отже до бордюру асфальт
+        ty = v < 0.5 ? 0 : 1; sy = 0.1 + 0.16 * w; sx = 0.36 + 0.3 * w; } }
       if (sx) { const y = terrain.heightAt(x, z); if (shore(x, z) < 1.5 || (land.held(x, z, -8) && !spare(x, z))) sx = 0; A[o] = x; A[o + 1] = y - 0.03; A[o + 2] = z; }
       Q[o] = sx; Q[o + 1] = sy; Q[o + 2] = u * 6.283; Q[o + 3] = ty;
     }
