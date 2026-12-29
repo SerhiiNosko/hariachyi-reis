@@ -71,7 +71,8 @@ export function planLife({ roads, land, plan, pools = [], garden = [], marks = [
   });
 
   // ── тролейбус: Сумською від майдану Конституції на північ ──
-  const poles = [], spans = [], lines = [], Y = WIRE.y, pole = (s, side, lat = POLE) => { const p = clear(s, side, lat, 0.3); if (!p) return null; const o = { ...p, H: 8.2 }; poles.push(o); take(o, 0.3); return { x: p.x, y: p.y + 7.4, z: p.z, kind: 'pole' }; };
+  const poles = [], spans = [], lines = [], Y = WIRE.y, pole = (s, side, lat = POLE) => { const p = clear(s, side, lat, 0.3); if (!p || posts.some(t => { const dx = p.x - t[0], dz = p.z - t[1], a = dx * t[2] + dz * t[3]; return a > 0.3 && a < 15 && Math.abs(dx * t[3] - dz * t[2]) < 1; })) return null;   // опора не затуляє знака тому, хто під'їжджає
+    const o = { ...p, H: 8.2 }; poles.push(o); take(o, 0.3); return { x: p.x, y: p.y + 7.4, z: p.z, kind: 'pole' }; };
   const wallAt = (s, side) => { for (const h of plan.first) { if (Math.hypot(h.x - at(s, 0).x, h.z - at(s, 0).z) > 60) continue; let lat = 15; for (let i = 0; i < 3; i++) { const p = at(s, side * lat), q = Math.sin(h.h) * (p.x - h.x) + Math.cos(h.h) * (p.z - h.z); lat += q - h.d / 2; } const p = at(s, side * lat), u = Math.cos(h.h) * (p.x - h.x) - Math.sin(h.h) * (p.z - h.z); if (lat > 11 && lat < 18.5 && Math.abs(u) < h.w / 2 - 0.6) return { x: p.x, z: p.z, house: h, kind: 'wall' }; } return null; };
   const lampAt = (s, side) => { const l = lamps.find(q => q.side === side && Math.abs(near(s, q.s)) < 0.5); if (!l) return null; const p = at(l.s, side * POLE); return { x: p.x, y: p.y + 7.4, z: p.z, kind: 'lamp' }; }, hold = (s, side) => lampAt(s, side) ?? wallAt(s, side) ?? pole(s, side);
   const north = plan.streets.find(t => !t.f && t.side < 0 && t.half === 14 && t.road === 4.5), south = plan.streets.find(t => t.side < 0 && t.half === 12.5), back = plan.streets.find(t => t.side < 0 && t.half === 10.5 && near(south?.s ?? 0, t.s) > 60 && near(south?.s ?? 0, t.s) < 220);

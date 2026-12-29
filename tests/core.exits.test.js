@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LINE, START, STOP, aim, gatesOf, gone, newPart, openGates, part, path, regionOf } from '../src/core/exits.js';
+import { LINE, START, STOP, aim, gatesOf, gone, newPart, offered, openGates, part, path, regionOf } from '../src/core/exits.js';
 import { entryPose } from '../src/core/region.js';
 import { routeFrom, remaining } from '../src/core/trip.js';
 import { createLayout } from '../src/world/layout.js';
 
 /** Схід із виїздом на кожній досить довгій бічній дорозі: на теперішній осі це примикання, на новій – ще й плечі перехресть і кіл */
-const { roads: R } = createLayout('east'), arms = R.sides.filter(f => f.len >= 145), exits = arms.map((f, i) => ({ id: `gate${i}`, at: f.id, side: f.side, to: 'x' }));
+const { roads: R, terrain } = createLayout('east'), arms = R.sides.filter(f => f.len >= 145), exits = arms.map((f, i) => ({ id: `gate${i}`, at: f.id, side: f.side, to: 'x' }));
 const world = () => openGates({ roads: { ...R, map: { ...R.map, exits } }, sites: R.sites, route: R.route }), W = world(), o = {};
 const turns = p => { let min = 1e9; for (let i = 2; i + 3 < p.length; i += 2) { const a = Math.atan2(p[i] - p[i - 2], p[i + 1] - p[i - 1]), b = Math.atan2(p[i + 2] - p[i], p[i + 3] - p[i + 1]), t = Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a))); if (t > 0.01) min = Math.min(min, Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]) / t); } return min; };
 const onRoad = (p, name) => { for (let i = 0; i < p.length; i += 2) assert.ok(['asphalt', 'yard'].includes(R.surfaceKind(p[i], p[i + 1])), `${name}: точка ${i / 2} ${p[i].toFixed(0)}, ${p[i + 1].toFixed(0)} – ${R.surfaceKind(p[i], p[i + 1])}`); };
@@ -20,8 +20,15 @@ test('виїзди: є на кожній названій дорозі, а не�
 test('маршрут до виїзду й від нього лежить на асфальті, без зламів, з обох боків', () => {
   for (const g of W.exits) for (const d of [-1, 1]) for (const back of [false, true]) {
     R.at(g.arm.s + d * 260, d * -1.875 * (back ? -1 : 1), o); const far = { x: o.x, z: o.z }, r = back ? W.route(g.enter, far, 2) : W.route(far, g.id, 2), p = r.points, name = `${g.at} ${d} ${back ? 'звідти' : 'туди'}`;
-    onRoad(p, name); assert.ok(turns(p) > 11, `${name}: R ${turns(p).toFixed(1)}`); assert.ok(r.length > 300 && r.length < 520, `${name}: ${r.length.toFixed(0)} м`);
+    onRoad(p, name); assert.ok(turns(p) > 10, `${name}: R ${turns(p).toFixed(1)}`); assert.ok(r.length > 300 && r.length < 520, `${name}: ${r.length.toFixed(0)} м`);
     const a = back ? g.enter : far, b = back ? far : null; assert.ok(Math.hypot(p[0] - a.x, p[1] - a.z) < 3, name + ': початок'); if (b) assert.ok(Math.hypot(p.at(-2) - b.x, p.at(-1) - b.z) < 3, name + ': кінець');
+  }
+});
+test('автопоїзд проїжджає виїзд і не зачіпає машин, що чекають біля ліній решти плечей', async () => {
+  const drive = (await import('../dev/kremenchuk/gatedrive.mjs')).default(R, terrain), g = W.exits.find(e => e.at === 'x_poltava:ahead'); assert.ok(g);
+  for (const way of ['→ виїзд', 'виїзд →']) for (const d of [-1, 1]) {
+    const out = way === '→ виїзд'; R.at(g.arm.s + d * 260, d * -1.875 * (out ? 1 : -1), o); const far = { x: o.x, z: o.z }, r = drive(W, g, out ? W.route(far, g.id, 2) : W.route(g.enter, far, 2), way, out ? -d : d);
+    assert.ok(r.ok && r.gap < 99, `${way} ${d}: ${r.text}`);
   }
 });
 test('із двору до виїзду й від виїзду до двору', () => {
@@ -37,6 +44,15 @@ test('межа: спрацьовує на дорозі виїзду за LINE; �
     const r = W.route({ x: g.arm.world(1.9, 60).x, z: g.arm.world(1.9, 60).z }, g.id).points; assert.ok(gone(g, { x: r.at(-2), z: r.at(-1), heading: h }), 'маршрут веде за межу');
     assert.ok(remaining(r, r[0], r[1]).left > 30);
   }
+});
+test('вільна їзда: виїзд пропонуємо лише тому, хто їде до нього, і лише на відкриту карту', () => {
+  for (const g of W.exits) {
+    const h = g.arm.heading, at = (b, u = 1.9, turn = 0) => ({ ...g.arm.world(u, b), heading: h + turn }), on = { x: {} };
+    for (const b of [30, LINE, g.arm.len]) assert.equal(offered(W, on, at(b)), g, `${g.at}: ${b} м`);
+    assert.equal(offered(W, {}, at(60)), null, 'карта закрита'); assert.equal(offered(W, on, at(60, -1.9, Math.PI)), null, 'їде до траси'); assert.equal(offered(W, on, g.enter), null, 'щойно приїхав'); assert.equal(offered(W, on, at(60, 30)), null, 'полем');
+  }
+  for (const s of R.sites) assert.equal(offered(W, { x: {} }, s.dock), null, s.id); for (let s = 0; s < R.L; s += 50) for (const d of [0, Math.PI]) { R.at(s, 0, o); assert.equal(offered(W, { x: {} }, { x: o.x, z: o.z, heading: o.heading + d }), null, `траса ${s}`); }
+  assert.equal(offered({}, { x: {} }, { x: 0, z: 0, heading: 0 }), null, 'карта без виїздів');
 });
 test('місце появи бере region.js за регіоном, з якого приїхали', () => { const w = world(); w.exits[2] = { ...w.exits[2], to: 'kyiv' }; assert.equal(entryPose(w, null, 'kyiv'), w.exits[2].enter); });
 

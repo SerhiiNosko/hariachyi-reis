@@ -154,3 +154,26 @@ test('міська вулиця: асфальт до бордюру лише в 
   assert.ok(R.streets.length >= 3); for (const z of R.network.towns) assert.equal(R.inStreet(z.s), !z.village);
   for (const z of R.network.towns) if (z.village) assert.ok(!R.inStreet(z.s + z.half) && !R.inStreet(z.s - z.half));
 });
+
+test('бічні вулиці міських перехресть: тротуар від вузла до кінця плеча без обриву, у селах його немає', async () => {
+  const { REGIONS, createLayout } = await import('../src/world/layout.js'); let n = 0;
+  for (const id of Object.keys(REGIONS)) { const { roads: Q } = createLayout(id); for (const f of Q.branches) {
+    if (!f.hub?.city) { assert.equal(f.pave, undefined, f.id); continue; } n++; assert.ok(f.pave.to - f.pave.from > 80 && f.pave.to < f.len, f.id);
+    for (const u of [-7.5, 7.5]) for (let b = f.pave.from - 6; b < f.pave.to; b += 2) { const p = f.world(u, b), y = Q.ribbonHeight(p.x, p.z) - f.at(b); assert.equal(Q.surfaceKind(p.x, p.z), 'yard', `${id} ${f.id} ${u} ${b}`); assert.ok(Math.abs(y - Q.paveY) < 0.03, `${f.id} ${b}: ${y}`); }
+    const e = f.world(7.5, f.len - 1); assert.equal(Q.surfaceKind(e.x, e.z), 'grass', f.id);
+  } } assert.ok(n >= 10, `${n}`);
+});
+
+test('нові знаки – лише де є причина: 3.26 там, де далі справді можна обганяти; 1.6 і 1.7 за таблицею ДСТУ; 1.33 за 50–100 м від школи; 5.42.1 на стоянках закладів', async () => {
+  const im = p => import(`../src/world/${p}.js`), [{ createLayout, REGIONS }, { buildRoadside, steepRuns }, { buildSettlements }, { placeFlags }, { Props }, { createColliders }, { createCity }] = await Promise.all(['layout', 'roadside', 'settlement', 'flags', 'props', 'colliders', 'city'].map(im)), n = {};
+  for (const id of Object.keys(REGIONS)) {
+    const { roads: Q, terrain, land } = createLayout(id), nop = new Proxy({}, { get: () => () => nop }), found = [], face = new Proxy({}, { get: (_, k) => a => ({ a: 1, id: k, arg: a }) }), ctx = { roads: Q, terrain, land, colliders: createColliders(), props: new Props(), decals: nop, wires: nop, city: createCity(), atlas: { face }, lamps: [], pools: [], heads: [], smoke: [], fires: [],
+      signs: { add(r, x, y, z, h) { const q = Q.nearestRing(x, z, 60); if (q) found.push({ id: r.id, arg: r.arg, s: q.s, lat: q.lat, x, z, dir: Math.cos(h - q.h) > 0 ? 1 : -1 }); } } };
+    Object.assign(ctx, buildRoadside(ctx)); const t = buildSettlements(ctx), before = found.length; placeFlags(ctx, t, t.taken); const of = k => found.filter(q => q.id === k), schools = found.slice(before).filter(q => q.id === 'label' && q.arg === 'ШКОЛА');
+    for (const q of of('noPassEnd')) for (let d = 0; d < 145; d += 5) assert.ok(!Q.network.at(q.s + q.dir * d, {}).noPass, `${id}: 3.26 на ${q.s.toFixed(0)}, а за ${d} м обгін заборонено`);
+    for (const q of of('kids')) { assert.ok(schools.some(c => { const d = Q.wrapD(c.s, q.s) * q.dir; return d > 38 && d < 112; }), `${id}: «Діти» на ${q.s.toFixed(0)}`); assert.ok(q.lat * q.dir > 7); for (const c of ctx.posts) if (c.dir === q.dir && c.side === q.dir) { const d = Math.abs(Q.wrapD(c.s, q.s)); assert.ok(d < 0.6 || d > 24.4, `${id}: «Діти» за ${d.toFixed(0)} м від сусіднього`); } }
+    const runs = steepRuns(Q); assert.equal(of('slope').length, 2 * runs.length); for (const r of runs) assert.ok(r.pct >= 4 && r.len > 600 - (r.pct - 4) * 150, JSON.stringify(r)); for (const q of of('slope')) assert.ok(runs.some(r => { const d = Q.wrapD(q.dir > 0 ? r.a : r.b, q.s) * q.dir; return d > 15 && d < 301 && Math.sign(q.arg) === r.up * q.dir; }));
+    assert.equal(of('park').length, Q.sides.filter(f => f.lot).length); n[id] = [of('noPassEnd').length, of('kids').length, runs.length];
+  }
+  assert.deepEqual(n.east.map(k => k > 0), [true, true, false]); assert.deepEqual(n.kremenchuk.map(k => k > 0), [true, true, true]);
+});

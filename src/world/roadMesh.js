@@ -102,6 +102,10 @@ export function buildRoadGeometries(roads) {
   for (const site of roads.branches) {
     const st = new Strip(), FC = ASPHALT + FILLET, city = roads.inStreet(site.s) ? 0.25 : 0, V = (u, b, lat, slope, kind) => { const w = site.world(u, b), g = Math.sign(u) * slope; return st.v(w.x, site.at(b) - drop(lat), w.z, site.U[0] * g, 1, site.U[1] * g, u, b, site.yard ? 2 : site.len * (site.hub ? 1.6 : 1), kind + city); };        // плече вузла йде далі за край карти, тож асфальт на ньому не обривається
     const hub = site.hub, from = hub ? hub.tan : FC; if (!hub) { const a = V(-ASPHALT, ASPHALT, 0, 0, 2), b = V(ASPHALT, ASPHALT, 0, 0, 2), c = V(ASPHALT, FC, 0, 0, 2), d = V(-ASPHALT, FC, 0, 0, 2); st.tri(a, b, c); st.tri(a, c, d); }
+    if (site.pave) for (const sg of [-1, 1]) {      // берег тротуару вздовж міського плеча: той самий профіль, що й у смуг кільця
+      const F = roads.hubFlat, Q = { flat: F }, lats = [SHOULDER, 6.35, 7.3, 8.3, 9.2, F, TOE, F + 1.7, F + roads.stripEnd], { from: b0, to: b1 } = site.pave, steps = []; let last = null; for (let b = b0; b < b1 - 0.01; b += 6) steps.push(b); for (let i = 0; i <= 10; i++) steps.push(b1 + roads.taper * i / 10);
+      for (const b of steps) { const w = roads.armW(site, b), row = lats.map(a => { const p = site.world(sg * a, b), m = a > F ? 0.4 * sg : 0; return st.v(p.x, site.at(b) + roads.bermAt(Q, w, a), p.z, site.U[0] * m, 1, site.U[1] * m, Math.max(a, 7.5), 0, 2, 0); }); if (last) for (let j = 0; j + 1 < row.length; j++) { st.tri(last[j], last[j + 1], row[j]); st.tri(row[j], last[j + 1], row[j + 1]); } last = row; }
+    }
     let prev = null; const rows = Math.ceil((site.len - from) / 6);
     for (let q = 0; q <= rows; q++) { const v = from + (site.len - from) * q / rows, row = LATS.map((l, j) => V(l, v, l, slopeAt[j], 2)); if (prev) for (let j = 0; j < 6; j++) { st.tri(prev[j], prev[j + 1], row[j]); st.tri(row[j], prev[j + 1], row[j + 1]); } prev = row; }
     if (!hub) for (const sg of [-1, 1]) {
@@ -146,7 +150,7 @@ export { DECK_HALF };
 export function hubBand(roads, h, e0, e1) {
   const G = 2.5, m = Math.ceil((h.r + 2) / G), out = [], node = (x, z) => ({ x, z, e: h.edge(x, z), w: roads.hubWalk(h, x, z) }), mix = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, e: a.e + (b.e - a.e) * t, w: a.w + (b.w - a.w) * t });
   const clip = (P, f) => { const q = []; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length], fa = f(a), fb = f(b); if (fa <= 0) q.push(a); if (fa < 0 !== fb < 0 && fa !== 0 && fb !== 0) q.push(mix(a, b, fa / (fa - fb))); } return q; };
-  const cuts = [...h.caps.map((c, i) => p => (p.x - c.x) * c.d[0] + (p.z - c.z) * c.d[1] + (i > 1 ? roads.taper : 0)), p => e0 - p.e, p => p.e - e1], grid = []; for (let j = -m; j <= m; j++) for (let i = -m; i <= m; i++) grid.push(node(h.x + i * G, h.z + j * G));
+  const cuts = [...h.caps.map((c, i) => p => (p.x - c.x) * c.d[0] + (p.z - c.z) * c.d[1] + (i > 1 && !h.city ? roads.taper : 0)), p => e0 - p.e, p => p.e - e1], grid = []; for (let j = -m; j <= m; j++) for (let i = -m; i <= m; i++) grid.push(node(h.x + i * G, h.z + j * G));
   for (let j = 0; j < 2 * m; j++) for (let i = 0; i < 2 * m; i++) { const k = j * (2 * m + 1) + i, a = grid[k], b = grid[k + 1], c = grid[k + 2 * m + 1], d = grid[k + 2 * m + 2]; if (Math.min(a.e, b.e, c.e, d.e) > e1 || Math.max(a.e, b.e, c.e, d.e) < e0) continue;
     for (const T of [[a, b, d], [a, d, c]]) { let P = T; for (const f of cuts) { P = clip(P, f); if (P.length < 3) break; } if (P.length > 2) out.push(P); } }
   return out;

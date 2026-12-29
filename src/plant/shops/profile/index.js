@@ -5,6 +5,7 @@ import { createShed, shedEnvironment } from '../shed.js';
 import { createWorker } from '../../worker.js';
 import { createAudio } from '../../audio.js';
 import { createUi, btn, el, num, esc } from '../../ui.js';
+import { prepare } from '../../warm.js';
 import { createShell, NONE } from '../../shell.js';
 import { timeline, ease, clamp01 } from '../../stations/base.js';
 import { box, cylC } from '../../build.js';
@@ -166,7 +167,7 @@ export function createProfileShop({ renderer, quality, uiRoot, audioCtx = null, 
   function drawing(first) {
     const s = job.spec, rows = [[UI.material, L(MATERIALS[job.material].name)], [P.radius, `${s.r} ${L(UI.mm)}`], [P.length, `${num(s.length / 1000, 1)} ${L({ uk: 'м', en: 'm', de: 'm' })}`], [P.count, `${s.count} ${L(P.pcs)}`]], reqs = [fill(P.reqAngle, { tol: s.tol }), fill(P.reqFlange, { flange: s.flange }), P.reqEdge];
     ui.doc(`<div class="two"><div>${profileSvg(s)}</div><div style="display:flex;flex-direction:column;gap:14px"><h2>${esc(L(job.title ?? fill(P.size, s)))}</h2><dl class="pl-block">${rows.map(([k, v]) => `<dt>${esc(L(k))}</dt><dd>${esc(v)}</dd>`).join('')}</dl><div><h3>${esc(L(UI.requirements))}</h3><ol class="pl-req">${reqs.map(r => `<li>${esc(L(r))}</li>`).join('')}</ol></div></div></div>`,
-      [btn(L(P.sheet), () => { ui.closeDoc(true); passport(() => drawing(first)); }), btn(L(first ? UI.toWork : UI.close), () => ui.closeDoc(), 'main')], first ? () => shell.go(flow.current) : null);
+      [btn(L(P.sheet), () => { ui.closeDoc(true); passport(() => drawing(first)); }), btn(L(first ? UI.toWork : UI.close), () => ui.closeDoc(), 'main')], first ? () => shell.go(flow.current) : null, 0, !!first);
   }
   function passport(back) {
     const m = MATERIALS[job.material], i = m.info, r = RF[job.material], rows = [[PASS.standard, i.standard], [PASS.analog, Object.values(i.analogues).join(', ')], [P.yield, `${r.ys} ${L({ uk: 'МПа', en: 'MPa', de: 'MPa' })}`], [P.uts, `${i.uts[0]}…${i.uts[1]} ${L({ uk: 'МПа', en: 'MPa', de: 'MPa' })}`], [P.elong, `${i.elong} %`], [P.young, `${num(r.E / 1000, 0)} ${L({ uk: 'ГПа', en: 'GPa', de: 'GPa' })}`], [P.rmin, `${num(r.rmin * job.spec.s, 0)} ${L(UI.mm)}`]];
@@ -188,6 +189,7 @@ export function createProfileShop({ renderer, quality, uiRoot, audioCtx = null, 
     worker.setEars(['thread', 'trial', 'batch'].includes((a ?? shell.near)?.op)); worker.reach(...(a && a.op !== 'trial' ? [[-0.2, -0.24, -0.4], [0.2, -0.24, -0.4]] : [null, null])); worker.update(dt, v); shell.step(v); shell.stationsUpdate(dt, input); notes.tick(dt); ui.tickFact(dt); line.railIn.visible = !(a === TH && TH.head > 3.4); line.update(dt); shell.lod(); shed.update(dt, a ? shell.look : worker.root.position); shell.camera(dt);
     shell.guide(); if (!shell.active) { ui.setGoal(flow.finished ? L(UI.goExit) : ''); }
   }
+  const warm = prepare({ renderer, scene, camera, quality, more: line.later }); ui.hold(warm.done);
   return {
     scene, camera, update,
     enter({ job: j, resume, onStep: cb = null, notes: tell = true, seen = null }) {
@@ -200,6 +202,6 @@ export function createProfileShop({ renderer, quality, uiRoot, audioCtx = null, 
     leave() { tl = null; shell.stop(); ui.closeFact(); keys.clear(); },
     setNotes(v) { notes.on = v; if (!v) ui.closeFact(); },
     debug: { job: () => job, get state() { return { active: shell.active?.op ?? null, target: flow?.current ?? null, sel: { ...sel }, res, tried, trials, spoiled, busy: !!tl, steps: flow?.steps }; }, go: op => shell.go(op), open: op => shell.openStation(shell.find(op)), stations: S, worker, ui, scene, line, shell },
-    dispose() { this.leave(); removeEventListener('keydown', kd, true); removeEventListener('keyup', ku, true); shell.dispose(); worker.dispose(); line.dispose(); shed.dispose(); audio.dispose(); ui.dispose(); env.dispose(); kit.dispose(); }
+    dispose() { this.leave(); warm.stop(); removeEventListener('keydown', kd, true); removeEventListener('keyup', ku, true); shell.dispose(); worker.dispose(); line.dispose(); shed.dispose(); audio.dispose(); ui.dispose(); env.dispose(); kit.dispose(); }
   };
 }

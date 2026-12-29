@@ -35,7 +35,7 @@ export default {
     { id: 'kolo_dnipro', kind: 'round', at: [-560, 1880], arms: { right: 'dnipro_south', left: 'dnipro_port' }, to: { right: N('Кривий Ріг', 'Kryvyi Rih', 'Krywyj Rih'), left: N('Порт', 'Port', 'Hafen') } }
   ],
   // виїзди до інших регіонів (src/core/exits.js): at – плече вузла або бічна дорога, near – двір, біля міста якого виїзд
-  exits: [{ id: 'to_kremenchuk', at: 'x_poltava:ahead', to: 'kremenchuk', near: 'poltava_agro', label: N('Виїзд на Кременчук', 'Road to Kremenchuk', 'Straße nach Krementschuk') }],
+  exits: [{ id: 'to_kremenchuk', at: 'x_poltava:ahead', to: 'kremenchuk', near: 'poltava_agro', label: N('Виїзд на Кременчук', 'Road to Kremenchuk', 'Straße nach Krementschuk'), go: N('Їхати до Кременчука', 'Drive to Kremenchuk', 'Nach Krementschuk fahren') }],
   // містечка, крізь які йде траса: порядок і сусідство справжні, відстані стиснуто
   villages: [
     { near: [1496.9, 442.1], half: 230, name: N('Самар', 'Samar', 'Samar') },
@@ -141,7 +141,8 @@ export default {
     // межа областей і корчма на М-03
     { id: 'poltava_region_stele', at: [-1393.8, -2594.5], face: [-1334.9, -2547.2], r: 11, bare: true, view: 90, viewR: 14 },
     { id: 'korchma', at: [-1127.6, -2445.3], face: [-1161.6, -2419], r: 15, bare: true, lit: true, view: 70, viewR: 18 },
-    { id: 'stop_petrykivka', near: [-2508, 704.9], lat: 9.6, r: 0 }, { id: 'stop_petrykivka', near: [-1458.4, 630.5], lat: -9.6, r: 0 }, { id: 'stop_petrykivka', near: [-828, 1847], lat: 9.6, r: 0 }
+    { id: 'stop_petrykivka', near: [-2508, 704.9], lat: 9.6, r: 0 }, { id: 'stop_petrykivka', near: [-1458.4, 630.5], lat: -9.6, r: 0 }, { id: 'stop_petrykivka', near: [-828, 1847], lat: 9.6, r: 0 },
+    { id: 'stop_mosaic', near: [112.5, -1683.3], lat: -9.6, r: 0, town: true }      // західний в'їзд до Харкова: за стелою, щоб її не затуляти
   ],
   // придорожній реквізит: near – біля якої точки осі, знак lat – бік; точний пікет світ добирає сам, щоб не заважали примикання й відбійники
   wayside: [
@@ -149,6 +150,10 @@ export default {
     { id: 'stork_pole', near: [1207.5, 533.2], lat: 13.5 }, { id: 'stork_pole', near: [2487.1, 72.5], lat: 14 }, { id: 'stork_pole', near: [-637.3, -1910], lat: 18 }, { id: 'stork_pole', near: [-1089.5, -2307.7], lat: 13.5 }, { id: 'stork_pole', near: [-1887.2, -2516.2], lat: 15 }, { id: 'stork_pole', near: [-2630.6, -66.4], lat: -14 }, { id: 'stork_pole', near: [-1319.8, 685.5], lat: 15 }, { id: 'stork_pole', near: [-1033.2, 1491.5], lat: 13.5 },
     { id: 'well_crane', near: [1083.7, 648.9], lat: 19 }, { id: 'well_crane', near: [-1308, -2534], lat: 18 }, { id: 'well_crane', near: [-2335, -1887.9], lat: 21 }, { id: 'well_crane', near: [-2315.1, 604.7], lat: 20 }, { id: 'well_crane', near: [-925.5, 1700], lat: 19 }
   ],
+  // спальні райони за першим рядом: rows – відступи рядів від осі, floors – поверхів у довгих будинках і вежах
+  // front – що стоїть перед ними ближче до дороги: [вид, біля якої точки осі, відступ (знак – бік), довжина]
+  quarters: [{ from: [150.5, -1674.4], to: [-215, -1705], side: 0, rows: [84, 142, 200, 262], floors: [9, 16],
+    front: [['panel', [-186.5, -1718.1], -44, 60], ['panel', [-112.6, -1705.6], -42, 51], ['panel', [-60.8, -1700.8], -42, 42], ['garages', [-17.8, -1699.2], -31, 34], ['workshop', [17.2, -1698.9], -30]] }],      // західний в'їзд до Харкова: місто видно ще з траси
   // міські вулиці з рядами будинків (src/world/avenues.js): side 0 – обабіч, 1 – праворуч, −1 – ліворуч
   avenues: [
     { from: [-2131.8, -1312.6], to: [-2030.2, -703.6], side: 0, floors: [2, 3], look: 'classic', trees: ['maple', 15], shops: 0.8, cafe: true, wires: true },      // Полтава

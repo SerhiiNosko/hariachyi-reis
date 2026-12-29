@@ -286,7 +286,7 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
     return null;
   }
   for (const z of zones) if (z.kind === 'town' && !z.centre) for (const side of [1, -1]) { const s = clearAt(mod(z.s + side * 74, L), side, true); if (s !== null) wayside.push({ id: 'stop_mosaic', s, side, lat: 9.6 }); }
-  for (const p of [...(map.places ?? []), ...(map.wayside ?? [])]) if (p.near) { const side = Math.sign(p.lat), s = clearAt(nearestRing(...p.near).s, side); if (s !== null) wayside.push({ ...p, s, side, lat: Math.abs(p.lat), place: (map.places ?? []).includes(p) }); }
+  for (const p of [...(map.places ?? []), ...(map.wayside ?? [])]) if (p.near) { const side = Math.sign(p.lat), s = clearAt(nearestRing(...p.near).s, side, p.town); if (s !== null) wayside.push({ ...p, s, side, lat: Math.abs(p.lat), place: (map.places ?? []).includes(p) }); }
   network.stops = wayside.filter(w => w.id.startsWith('stop_')).map(w => ({ s: w.s, side: w.side }));   // автобуси стають на узбіччі: центр 4,95 м, бік 6,2 м від осі
   network.towns = zones.filter(z => z.kind === 'town').map(z => ({ s: z.s, half: z.half, village: !!z.village, name: z.name }));   // у містах (village: false) – тротуари й машини на узбіччі
   network.bridges = bridges.map(b => ({ s: b.s, half: b.half }));
@@ -305,6 +305,8 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
   const bermAt = (q, w, a) => { if (q.kind === 'pocket') { const p = ASPHALT + (q.pave - ASPHALT) * w; return a <= p ? Math.min(0.012, (a - ASPHALT) * 0.06) - (a - ASPHALT) * 0.01 : 0.012 - (p - ASPHALT) * 0.01 - Math.min(a - p, 1.2) * 0.04 - Math.max(0, a - p - 1.2) * 0.4; } const y = a <= SHOULDER ? -drop(a) : a <= 6.35 ? lerp(-0.08, BERM, (a - SHOULDER) / 0.1) : a <= q.flat ? BERM : BERM - (a - q.flat) * FALL; return lerp(-drop(a), y, w); };
   /** Міські вулиці: асфальт до бордюру, край 4,15–6,25 м – для стоянки. Смуга руху від цього не ширша. Перехрестя в місті – такі самі, без ґрунтового узбіччя (hub.city) */
   const streets = zones.filter(z => z.kind === 'town' && !z.village).map(z => ({ s: z.s, half: z.half - 6 })), inStreet = s => streets.some(z => Math.abs(wrapD(s, z.s)) < z.half); for (const h of hubs) h.city = inStreet(h.s);
+  /** Тротуар уздовж бічного плеча міського вузла: від вузла (pave.from) до pave.to, далі за TAPER м сходить у траву. armW – частка на глибині b */
+  for (const f of branches) if (f.hub?.city) f.pave = { from: f.hub.tan, to: f.len - TAPER - 4 }; const armW = (f, b) => f.pave && b >= f.pave.from ? clamp((f.pave.to + TAPER - b) / TAPER, 0, 1) : 0;
   function stripHeight(s, lat) {
     const a = Math.abs(lat), side = Math.sign(lat); let y = -Infinity; if (a <= ASPHALT) return y;
     for (let i = 0; i < strips.length; i++) { const q = strips[i]; if (q.side !== side || a > q.flat + END || (a <= SHOULDER && q.kind !== 'pocket') || Math.abs(wrapD(s, q.s)) > q.half + (q.taper ?? TAPER)) continue; const w = stripW(q, s); if (q.kind === 'pocket') { if (w > 0 && a <= ASPHALT + (q.pave - ASPHALT) * w + 4) y = Math.max(y, bermAt(q, w, a)); continue; } if (w > 0) y = Math.max(y, w >= 1 && a >= 6.35 && a <= q.pave ? PAVE : bermAt(q, w, a)); }
@@ -333,8 +335,8 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
 
   // ── видима поверхня дорожніх споруд (точно така, як у сітці полотна) ──
   /** Верх вузла; e – відстань до краю асфальту. На колі – низька смуга для причепа й клумба за бордюром */
-  /** Тротуар довкола міського вузла – той самий профіль, що й уздовж вулиць: частка w спадає за 8 м до кінця бічного плеча, де тротуару вже немає */
-  const HUB_FLAT = 9.6, hubWalk = (h, x, z) => { let w = 1; for (let i = 2; i < h.legs.length; i++) { const d = h.legs[i].d, f = (x - h.x) * d[0] + (z - h.z) * d[1], l = Math.abs(-(x - h.x) * d[1] + (z - h.z) * d[0]); if (l < 14 && f > 0) w = Math.min(w, clamp((h.tan - f) / TAPER, 0, 1)); } return w; }, hubEnd = h => (h.city ? HUB_FLAT + END : TOE) - ASPHALT;
+  /** Тротуар довкола міського вузла – той самий профіль, що й уздовж вулиць. На бічне плече він переходить повним (branches[].pave); де плече без тротуару, частка w спадає за 8 м до кінця вузла */
+  const HUB_FLAT = 9.6, hubWalk = (h, x, z) => { let w = 1; if (h.city) return w; for (let i = 2; i < h.legs.length; i++) { const d = h.legs[i].d, f = (x - h.x) * d[0] + (z - h.z) * d[1], l = Math.abs(-(x - h.x) * d[1] + (z - h.z) * d[0]); if (l < 14 && f > 0) w = Math.min(w, clamp((h.tan - f) / TAPER, 0, 1)); } return w; }, hubEnd = h => (h.city ? HUB_FLAT + END : TOE) - ASPHALT;
   function hubTop(h, x, z, e) { if (e > 0) { const a = ASPHALT + e; if (!h.city || a <= SHOULDER) return h.y - drop(a); const w = hubWalk(h, x, z); return h.y + (w >= 1 && a >= 6.35 && a <= WALK ? PAVE : bermAt({ flat: HUB_FLAT }, w, a)); } if (!h.round) return h.y; const r = Math.hypot(x - h.x, z - h.z); return h.y + (r < ROUND.island ? 0.2 + 0.5 * (1 - (r / ROUND.island) ** 2) : 0.06 * clamp((ROUND.apron - r) / 0.25, 0, 1)); }
   function ribbonHeight(x, z) {
     let y = -Infinity; const r = nearestRing(x, z, 18), br = r && bridgeAt(r.s);
@@ -346,6 +348,7 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
       const f = branches[i], dx = x - f.o.x, dz = z - f.o.z; if (dx * dx + dz * dz > f.r * f.r) continue;
       const { u, b } = local(f, x, z), au = Math.abs(u);
       if (b >= 0 && b <= f.len && au <= TOE) y = Math.max(y, f.at(b) - drop(au));
+      if (f.pave && au > SHOULDER && au <= HUB_FLAT + END) { const w = armW(f, b); if (w > 0) y = Math.max(y, f.at(b) + (w >= 1 && au >= 6.35 && au <= WALK ? PAVE : bermAt({ flat: HUB_FLAT }, w, au))); }
       if (!f.hub && au >= ASPHALT && au <= FC && b >= ASPHALT && b <= FC) { const t = FILLET - Math.hypot(au - FC, b - FC); if (t <= TOE - ASPHALT) y = Math.max(y, f.y - drop(ASPHALT + Math.max(0, t))); }
       if (f.yard) { const du = Math.max(YARD.u0 - u, u - YARD.u1, 0), db = Math.max(YARD.v0 - b, b - YARD.v1, 0), t = Math.max(du, db); if (t <= YARD.skirt) y = Math.max(y, f.y - t * 0.4); }
       if (f.lot) { const e = lotEdge(f, u, b); if (e <= YARD.skirt) y = Math.max(y, f.y - Math.max(0, e) * 0.4); }
@@ -385,7 +388,7 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
       const { u, b } = local(f, x, z), au = Math.abs(u); if (b < 0) continue;
       if (f.yard && inYard(u, b)) return 'yard'; if (f.lot && lotEdge(f, u, b) <= 0) return 'asphalt'; if (f.campus && campusEdge(u, b) < 0) return campusPaved(u, b) ? 'yard' : 'grass';
       if (b <= f.len && au <= ASPHALT) return 'asphalt';
-      if (b <= f.len && b > FC && au <= SHOULDER) return 'shoulder';
+      if (b <= f.len && b > FC && au <= SHOULDER) return 'shoulder'; if (au <= WALK && armW(f, b) >= 1) return 'yard';
       if (!f.hub && au <= FC && b >= ASPHALT && b <= FC) { const t = FILLET - Math.hypot(au - FC, b - FC); if (t <= 0) return 'asphalt'; if (t <= SHOULDER - ASPHALT) return 'shoulder'; }
     }
     if (pockets.length) { const r = nearestRing(x, z, 15), q = r && r.dist > ASPHALT && pocketAt(r.s); if (q) { const e = r.dist - pocketW(q, r.s); if (e <= 0) return 'asphalt'; if (e <= 1.2) return 'shoulder'; } }
@@ -455,5 +458,5 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
   }
   /** Те саме, що surfaceKind, але в місті край дороги – асфальт: на кільці, на перехрестях і бічних вулицях */
   const groundKind = (x, z) => { const k = surfaceKind(x, z); if (k !== 'shoulder') return k; const r = nearestRing(x, z, 14); if (r && inStreet(r.s) && (r.dist <= SHOULDER || !walkAt(r.s, r.lat))) return 'asphalt'; if (hubs.some(h => h.city && h.near(x, z, 8) && h.edge(x, z) <= 2.1)) return 'asphalt'; return branches.some(f => { if (!inStreet(f.s)) return false; const { u, b } = local(f, x, z); return Math.abs(u) <= SHOULDER && b > SHOULDER && b < f.len; }) ? 'asphalt' : k; };
-  return { ring, hubs, hubAt, hubTop, hubGap, hubWalk, hubEnd, pockets, pocketAt, pocketW, nearBranch, sites, sides, lotEdge, branches, crossings, controls, network, noPass, zones, bridges, bridgeAt, plazas, plazaAt, plazaLocal, campusAt, reserve, wide, reserved, widen, plazaSkirt: SKIRT, plazaFall: FALL, walkEdge: WALK, paveY: PAVE, L, at, nearestRing, nearestRoad, route, ribbonHeight, walkAt, strips, stripW, bermAt, stripEnd: END, taper: TAPER, wayside, influence, surfaceKind: groundKind, streets, inStreet, asphalt: ASPHALT, limitAt, legAt, local, inYard, wrapD, yardPath: YARD_PATH, fc: FC, map, base, rivers, fields, exits, onExit };
+  return { ring, hubs, hubAt, hubTop, hubGap, hubWalk, hubEnd, armW, hubFlat: HUB_FLAT, pockets, pocketAt, pocketW, nearBranch, sites, sides, lotEdge, branches, crossings, controls, network, noPass, zones, bridges, bridgeAt, plazas, plazaAt, plazaLocal, campusAt, reserve, wide, reserved, widen, plazaSkirt: SKIRT, plazaFall: FALL, walkEdge: WALK, paveY: PAVE, L, at, nearestRing, nearestRoad, route, ribbonHeight, walkAt, strips, stripW, bermAt, stripEnd: END, taper: TAPER, wayside, influence, surfaceKind: groundKind, streets, inStreet, asphalt: ASPHALT, limitAt, legAt, local, inYard, wrapD, yardPath: YARD_PATH, fc: FC, map, base, rivers, fields, exits, onExit };
 }

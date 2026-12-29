@@ -21,9 +21,9 @@ export const OFFERS = {
 };
 /** Стежить за станом і каже, які кнопки показати. st: { kmh, limit, cruise, cut, offroad, lost, gas, damage, auto, turn } – раз на dt секунд */
 export function createOffers() {
-  let off = 0, stuck = 0, even = 0, was = 0, moved = false; const out = [];
+  let off = 0, stuck = 0, even = 0, was = 0, moved = false, shown = false, passed = 0; const out = [];   // passed – скільки разів гравець не скористався круїзом: двічі – і до кінця рейсу не нагадуємо
   return {
-    reset() { off = stuck = even = 0; moved = false; },
+    reset() { off = stuck = even = passed = 0; moved = shown = false; },
     step(dt, st) {
       out.length = 0; if (st.kmh > 8) moved = true;
       off = st.offroad || st.lost ? off + dt : 0; stuck = st.gas && st.kmh < 1 ? stuck + dt : 0;
@@ -32,7 +32,7 @@ export function createOffers() {
       if (st.damage > 0.05 && st.kmh < 1) out.push('fix');
       if (st.turn) out.push('turn');   // є де розвернутися, і це до речі: вільна їзда або ціль позаду
       if (st.auto) return out;   // веде гра: круїз і сигнал зараз не потрібні
-      if (st.cruise > 0) out.push('cruiseOff'); else if (st.kmh >= 30 && even > 5 && st.kmh >= 50 && st.limit >= 70) out.push('cruise');
+      const offer = !(st.cruise > 0) && passed < 2 && even > 5 && st.kmh >= 50 && st.limit >= 70; if (st.cruise > 0) { passed = 0; out.push('cruiseOff'); } else if (offer) out.push('cruise'); else if (shown) passed++; shown = offer;
       if (st.cut) out.push('horn');
       return out;
     }
@@ -51,7 +51,7 @@ export function turnAhead(points, index, reach = 55, span = 16, angle = 0.5) {
 /** Години за номером рейсу (розрахунок – docs/review/story/hours.md): початок рейсу і виїзд із партією до замовника. Поки цех робить партію, минає ніч, тож їдемо вдень:
  * темряви щонайбільше дві хвилини, захід сонця й світанок – у п'ятому рейсі */
 export const DUSK = 18.8;   // узимку темніє рано й небо хмарне: тут годинник чекає, доки гравець доїде
-export const START_HOURS = [7.2, 9.5, 6.4, 7.5, 9.2], SHIP_HOURS = [8.5, 10, 7, 6.5, 5];
+export const START_HOURS = [7.2, 7, 6.4, 7.5, 7.6], SHIP_HOURS = [8.5, 10, 7, 6.5, 5];
 export const startHour = trips => START_HOURS[trips % START_HOURS.length], shipHour = trips => SHIP_HOURS[trips % SHIP_HOURS.length];
 /** Скільки секунд триває година гри: ранок і вечір із низьким сонцем – найгарніший час, тож вони довші */
 export const hourLength = h => ((h > 6 && h < 8.2) || (h > 17.9 && h < 19.4) ? 170 : 100);

@@ -19,7 +19,7 @@ export const TERMS = {
 };
 
 /** Що вже працює у грі. Решта не продається й не показується: за порожнє місце гроші не беремо. Готово – додай id сюди */
-export const READY = ['model', 'camera', 'scope'];
+export const READY = ['model', 'camera', 'scope', 'hall', 'press40', 'robot'];
 /** Двір власного цеху у світі (world.sites) */
 export const OWN_SITE = 'own_shop';
 
@@ -41,7 +41,7 @@ export const ITEMS = [
     gives: X('Окалини майже немає: перший удар можна бити сильно', 'Hardly any scale, so the first blow can be a strong one', 'Kaum Zunder: Schon der erste Schlag darf kräftig sein') },
   { id: 'press40', group: 'kit', needs: 'hall', opens: 'press40', title: X('Кривошипний прес 40 МН', 'Crank press 40 MN', 'Kurbelpresse 40 MN'),
     gives: X('Штампування у своєму цеху й нове замовлення: фланець із маточиною', 'Die forging in your own shop and a new job: hub flanges', 'Gesenkschmieden in der eigenen Halle und ein neuer Auftrag: Nabenflansche') },
-  { id: 'robot', group: 'kit', needs: 'hall', opens: 'robot', title: X('Робот-перекладач', 'Transfer robot', 'Umsetzroboter'),
+  { id: 'robot', group: 'kit', needs: 'press40', opens: 'robot', title: X('Робот-перекладач', 'Transfer robot', 'Umsetzroboter'),
     gives: X('Заготовка потрапляє в штамп гарячішою', 'The billet reaches the die hotter', 'Das Rohteil kommt heißer ins Gesenk') }
 ];
 /** Написи блоків «Лабораторія» (кафедра) і «Власний цех» (гараж) */

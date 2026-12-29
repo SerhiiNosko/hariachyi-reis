@@ -14,6 +14,7 @@ export const TX = {
   low: X('Низька', 'Low', 'Niedrig'), medium: X('Середня', 'Medium', 'Mittel'), high: X('Висока', 'High', 'Hoch'),
   loading: X('Готую дорогу…', 'Building the road…', 'Die Straße entsteht…'), speed: X('км/год', 'km/h', 'km/h'), money: X('Каса', 'Cash', 'Kasse'),
   toMetal: X('Їдь на металобазу по прокат', 'Drive to the metal depot for bar stock', 'Zum Stahllager fahren und Stabstahl holen'),
+  toMetal_shop: X('Забери прокат на складі волочильної дільниці', 'Collect hot-rolled bar at the wire-drawing shop', 'Stabstahl aus dem Lager der Drahtzieherei holen'),
   toMetal_slab: X('Їдь на металобазу по сляби', 'Drive to the metal depot for slabs', 'Zum Stahllager fahren und Brammen holen'), toForge_slab: X('Вези сляби до прокатного цеху', 'Haul the slabs to the rolling mill', 'Brammen zum Walzwerk bringen'), load_slab: X('Завантажити сляби', 'Load the slabs', 'Brammen laden'),
   toMetal_strip: X('Їдь на металобазу по рулони штаби', 'Drive to the metal depot for strip coils', 'Zum Stahllager fahren und Bandcoils holen'), toForge_strip: X('Вези рулони до цеху профілів', 'Haul the coils to the roll-forming shop', 'Coils zum Profilierwerk bringen'), load_strip: X('Завантажити рулони', 'Load the coils', 'Coils laden'),
   toForge_line: X('Вези прокат до цеху', 'Haul the bars to the shop', 'Stabstahl zum Werk bringen'),

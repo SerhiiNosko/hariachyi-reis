@@ -1,4 +1,4 @@
-#radio { left:20px; top:112px; width:min(440px,60vw); display:grid; gap:3px; padding:12px 44px 13px 16px; background:var(--panel); border-left:4px solid var(--ok); border-radius:4px; text-shadow:none; pointer-events:auto; cursor:pointer; animation:radio-in .25s ease-out; } #radio[hidden] { display:none; }
+#radio { left:20px; top:124px; width:min(440px,60vw); display:grid; gap:3px; padding:12px 44px 13px 16px; background:var(--panel); border-left:4px solid var(--ok); border-radius:4px; text-shadow:none; pointer-events:auto; cursor:pointer; animation:radio-in .25s ease-out; } #radio[hidden] { display:none; }
 #radio b { font-size:14px; font-weight:600; color:var(--ok); } #radio span { font-size:18px; line-height:1.35; }
 #hud #radio button { position:absolute; right:4px; top:4px; min-height:36px; width:36px; padding:0; background:none; border:0; color:var(--dim); font-size:22px; line-height:1; } #hud #radio button:hover { color:var(--ink); }
 #place:not([hidden]) ~ #radio { top:270px; }

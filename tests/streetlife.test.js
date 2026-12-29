@@ -33,6 +33,11 @@ test('речі не заходять у будинки, на бічні вули
   }
   for (let i = 0; i < all.length; i++) for (let j = 0; j < i; j++) assert.ok(Math.hypot(all[i].x - all[j].x, all[i].z - all[j].z) > all[i].r + all[j].r, `${all[i].k} і ${all[j].k}, ${ring(all[i]).s | 0}`);
 });
+test('опора дротів не затуляє знака: відступає вбік, а опор не меншає', () => {
+  const hides = (p, [x, z, nx, nz]) => { const dx = p.x - x, dz = p.z - z, a = dx * nx + dz * nz; return a > 0.3 && a < 15 && Math.abs(dx * nz - dz * nx) < 1; }, own = L.poles.filter(p => p.lat < 9); assert.ok(own.length > 10);
+  const back = own.filter((_, i) => i % 4 === 0).map(p => { const dir = p.side > 0 ? 1 : -1; return sign(p.s + 8 * dir, p.side * p.lat, dir); }), after = planLife({ roads, land, plan, pools, garden, marks: [...marks, ...back] });
+  assert.ok(back.some(m => L.poles.some(p => hides(p, m))), 'проба має закривати знаки'); for (const m of back) for (const p of after.poles) assert.ok(!hides(p, m), `опора перед знаком, ${ring(p).s | 0}`); assert.ok(after.poles.length >= L.poles.length - 2, `${after.poles.length} із ${L.poles.length}`);
+});
 test('дерево не затуляє знака, світлофора й ліхтаря', () => {
   assert.ok(planLife({ roads, land, plan, pools, garden }).trees.length > L.trees.length, 'знаки мають прибирати дерева');
   for (const t of L.trees) {

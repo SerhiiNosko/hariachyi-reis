@@ -6,6 +6,7 @@ import { createWorker } from '../../worker.js';
 import { createAudio } from '../../audio.js';
 import { createFx } from '../../fx.js';
 import { createUi, btn, el, num, esc } from '../../ui.js';
+import { prepare } from '../../warm.js';
 import { createShell, NONE } from '../../shell.js';
 import { timeline, ease } from '../../stations/base.js';
 import { UI } from '../../texts.js';
@@ -154,7 +155,7 @@ export function createRollShop({ renderer, quality, uiRoot, audioCtx = null, bus
   function drawing(first) {
     const s = job.spec, m = MATERIALS[job.material], rows = [[UI.material, L(m.name)], [UI.mass, `${num(stripKg(job), 1)} ${L(UI.kg)}`], [DOC.count, `${s.count} ${L(P.pcs)}`]], reqs = [L(fill(DOC.reqSize, { h: s.h1, b: s.b1, l: s.L1 })), L(fill(DOC.reqHeat, { T: m.forge.Tmax })), L(fill(DOC.reqEnd, { T: m.forge.Tmin })), L(UI.noFold)], close = first ? () => shell.go(flow.current) : null;
     const pass = btn(L(UI.passport), () => { ui.closeDoc(true); ui.passport(job.material, { section: 12 }, () => drawing(first)); });
-    ui.doc(`<div class="two"><div>${barSvg(s)}</div><div style="display:flex;flex-direction:column;gap:14px"><h2>${esc(L(job.title))}</h2><dl class="pl-block">${rows.map(([k, v]) => `<dt>${esc(L(k))}</dt><dd>${esc(v)}</dd>`).join('')}</dl><div><h3>${esc(L(UI.requirements))}</h3><ol class="pl-req">${reqs.map(r => `<li>${esc(r)}</li>`).join('')}</ol></div></div></div>`, [pass, btn(L(first ? UI.toWork : UI.close), () => ui.closeDoc(), 'main')], close);
+    ui.doc(`<div class="two"><div>${barSvg(s)}</div><div style="display:flex;flex-direction:column;gap:14px"><h2>${esc(L(job.title))}</h2><dl class="pl-block">${rows.map(([k, v]) => `<dt>${esc(L(k))}</dt><dd>${esc(v)}</dd>`).join('')}</dl><div><h3>${esc(L(UI.requirements))}</h3><ol class="pl-req">${reqs.map(r => `<li>${esc(r)}</li>`).join('')}</ol></div></div></div>`, [pass, btn(L(first ? UI.toWork : UI.close), () => ui.closeDoc(), 'main')], close, 0, !!first);
   }
   const ui = createUi(uiRoot, { action: () => shell.action(), escape: () => shell.escape(), exit: () => (ui.reviewOpen && flow?.finished ? leave() : shell.exit()), go: op => { if (!shell.paused() && !shell.active?.busy()) { shell.leaveStation(true); shell.go(op); } }, drawing: () => drawing(false), passport: cb => ui.passport(job.material, { section: 12 }, typeof cb === 'function' ? cb : null) }, NAMES);
   const notes = createNotes({ show: n => ui.fact(n), bus });
@@ -166,6 +167,7 @@ export function createRollShop({ renderer, quality, uiRoot, audioCtx = null, bus
     for (const p of pieces) p.T = Math.max(20, p.T - 9 * dt); if (pieces.length) mill.pieces(pieces); mill.update(dt); fx.update(dt, shell.height, shell.fov, shell.viewH);
     notes.tick(dt); worker.setEars(!!a && a.op !== 'slab'); worker.reach(...(a ? [[-0.16, -0.26, -0.42], [0.16, -0.26, -0.42]] : [null, null])); worker.update(dt, v); shell.step(v); shell.stationsUpdate(dt, input); ui.tickFact(dt); shell.lod(); shed.update(dt, a ? shell.look : worker.root.position); shell.camera(dt); shell.guide(); if (!shell.active) ui.setGoal('');
   }
+  const warm = prepare({ renderer, scene, camera, quality, ready: mill.ready }); ui.hold(warm.done);
   return {
     scene, camera, update,
     enter({ job: j, resume, onStep: cb = null, notes: tell = true, seen = null }) {
@@ -175,6 +177,6 @@ export function createRollShop({ renderer, quality, uiRoot, audioCtx = null, bus
     },
     leave() { tl = null; shell.stop(); ui.closeFact(); }, setNotes(v) { notes.on = v; if (!v) ui.closeFact(); },
     debug: { job: () => job, get state() { return { active: shell.active?.op ?? null, target: flow?.current ?? null, sel, res, trials, busy: !!tl, steps: flow?.steps }; }, go: op => shell.go(op), open: op => shell.openStation(shell.find(op)), stations: S, worker, ui, scene, mill, shell, VIEW, camera },
-    dispose() { this.leave(); shell.dispose(); worker.dispose(); mill.dispose(); fx.dispose(); shed.dispose(); audio.dispose(); ui.dispose(); env.dispose(); kit.dispose(); }
+    dispose() { this.leave(); warm.stop(); shell.dispose(); worker.dispose(); mill.dispose(); fx.dispose(); shed.dispose(); audio.dispose(); ui.dispose(); env.dispose(); kit.dispose(); }
   };
 }

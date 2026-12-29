@@ -24,7 +24,7 @@ export default {
   villages: [{ near: [-20, 1060], half: 200, name: N('Крюків', 'Kriukiv', 'Krjukiw') }, { near: [-790, 1220], half: 180, name: N('Білецьківка', 'Biletskivka', 'Bilezkiwka') }],
   sides: [{ id: 'poltava_gate', near: [2230, -1010], arms: [1], len: 420, to: N('Полтава', 'Poltava', 'Poltawa') }, { id: 'odesa_gate', near: [400, 2300], arms: [1], len: 170 }],
   // виїзди (src/core/exits.js): at – бічна дорога зі sides, near – двір, біля міста якого виїзд
-  exits: [{ id: 'to_east', at: 'poltava_gate', to: 'east', near: 'kremenchuk_mecha', label: N('Виїзд на Полтаву', 'Road to Poltava', 'Straße nach Poltawa') }],
+  exits: [{ id: 'to_east', at: 'poltava_gate', to: 'east', near: 'kremenchuk_mecha', label: N('Виїзд на Полтаву', 'Road to Poltava', 'Straße nach Poltawa'), go: N('Їхати до Полтави', 'Drive to Poltava', 'Nach Poltawa fahren') }],
   // вузли, де траса повертає; at – вузли осі з gen.mjs
   junctions: [{ id: 'avenue_round', kind: 'round', at: [360, -900] }, { id: 'kriukiv_turn', kind: 'X', at: [440, 740], light: true }, { id: 'pine_turn', kind: 'T', at: [-2420, 2330], arms: ['ahead'] }, { id: 'gate_turn', kind: 'T', at: [2300, -1660], arms: ['ahead'] }],
   relief,

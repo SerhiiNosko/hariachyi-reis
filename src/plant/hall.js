@@ -136,14 +136,16 @@ export function createHall(scene, kit, quality) {
   p.add(box(3, 0.07, 0.8, 0.01), 'matte', 0x7b5c3a, [-6, 0.9, z0 + 0.6]); for (const dx of [-1.4, 0, 1.4]) p.add(box(0.5, 0.86, 0.7, 0.01), 'enamel', 0x3d5a4e, [-6 + dx, 0.43, z0 + 0.6]);
   for (let i = 0; i < 5; i++) p.add(box(0.58, 1.9, 0.5, 0.01), 'enamel', 0x58707a, [2.2 + i * 0.6, 0.95, z0 + 0.3]);
   for (let i = 0; i < 7; i++) p.add(box(0.03, 0.5 + 0.12 * Math.sin(i * 5), 0.02, 0), 'steel', 0x8a9094, [-7 + i * 0.32, 1.7, z0 + 0.06], [0, 0, 0.05 * Math.sin(i * 9)]);
-  // дальній кінець цеху: чотириколонний гідропрес, контейнери з поковками, навантажувач
-  { const x = -5.9, z = -7.4, C = 0x3f6b62; p.add(box(2.9, 0.9, 2.2, 0.04), 'enamel', C, [x, 0.45, z]); p.add(box(1.9, 0.14, 1.6, 0.01), 'cast', 0x6d7274, [x, 0.97, z]); p.add(box(2.9, 0.95, 2.2, 0.05), 'enamel', C, [x, 4.7, z]); p.add(box(2.5, 0.6, 1.8, 0.04), 'enamel', 0x55807a, [x, 3.0, z]); p.add(cylC(0.42, 0.9, 32), 'steel', 0xa4abb0, [x, 3.75, z]); p.add(cylC(0.6, 0.8, 32), 'enamel', 0x2c3133, [x, 5.5, z]);
-    for (const a of [-1, 1]) for (const c of [-1, 1]) { p.add(cylC(0.13, 3.8, 24), 'steel', 0xb0b6ba, [x + a * 1.12, 2.6, z + c * 0.78]); p.add(cylC(0.21, 0.22, 6), 'steel', 0x8a9094, [x + a * 1.12, 5.28, z + c * 0.78]); } p.add(box(0.12, 1.1, 0.5, 0.02), 'enamel', 0x9aa5a0, [x + 1.9, 1.4, z + 1.2]); p.add(cylC(0.07, 0.9, 16), 'enamel', 0x2c3133, [x + 1.9, 0.45, z + 1.2]); p.add(tube([[x - 0.7, 5.9, z], [x - 1.4, 6.2, z - 0.4], [x - 2.6, 5.6, z - 0.9], [x - 3.0, 1.2, z - 1.0]], 0.07, 24, 10), 'enamel', 0x8a3b2e); }
+  // дальній кінець цеху: контейнери з поковками, навантажувач
   const crate = (x, y, z, c, n) => { for (const a of [-1, 1]) for (const d of [-1, 1]) p.add(box(0.07, 0.9, 0.07, 0), 'enamel', c, [x + a * 0.55, y + 0.45, z + d * 0.4]); p.add(box(1.14, 0.05, 0.84, 0), 'enamel', c, [x, y + 0.14, z]); for (const d of [-1, 1]) { for (const h of [0.3, 0.55, 0.8]) p.add(box(1.1, 0.045, 0.03, 0), 'enamel', c, [x, y + h, z + d * 0.4]); for (const h of [0.3, 0.55, 0.8]) p.add(box(0.03, 0.045, 0.8, 0), 'enamel', c, [x + d * 0.55, y + h, z]); } for (let i = n > 24 ? n - 24 : 0; i < n; i++) det.add(cyl(0.085, 0.06, 10), 'cast', [0x5a5753, 0x6d6a66, 0x4e4b48][i % 3], [x - 0.42 + (i % 6) * 0.17, y + 0.2 + ((i / 24) | 0) * 0.1 + 0.02 * Math.sin(i * 5), z - 0.28 + (((i / 6) | 0) % 4) * 0.18], [0.5 * Math.sin(i * 3.1), 0, 0.5 * Math.sin(i * 1.7)]); };
   for (let i = 0; i < 3; i++) { crate(8.2, 0, -5.2 - i * 1.15, 0x7a4b2a, 48); crate(8.2, 0.95, -5.2 - i * 1.15, 0x375a72, i === 1 ? 24 : 48); } crate(6.7, 0, -9.9, 0x7a4b2a, 48);
   { const x = 5.3, z = -7.6, Y2 = 0xd2920c, D2 = 0x23292b; p.add(box(1.05, 0.62, 1.5, 0.08, 2), 'enamel', Y2, [x, 0.62, z - 0.3]); p.add(box(1.0, 0.75, 0.5, 0.1, 2), 'enamel', D2, [x, 0.75, z - 1.05]); p.add(box(0.5, 0.12, 0.5, 0.04), 'matte', D2, [x, 1.0, z - 0.35]); p.add(box(0.5, 0.5, 0.1, 0.04), 'matte', D2, [x, 1.28, z - 0.6]);
     for (const a of [-1, 1]) { p.add(box(0.06, 1.3, 0.06, 0.01), 'enamel', D2, [x + a * 0.46, 1.5, z + 0.25], [0.12, 0, 0]); p.add(box(0.06, 1.2, 0.06, 0.01), 'enamel', D2, [x + a * 0.46, 1.55, z - 0.9]); p.add(cylC(0.27, 0.2, 24, 0.03), 'matte', 0x17191a, [x + a * 0.5, 0.27, z + 0.42], [0, 0, Math.PI / 2]); p.add(cylC(0.23, 0.18, 24, 0.03), 'matte', 0x17191a, [x + a * 0.48, 0.23, z - 0.85], [0, 0, Math.PI / 2]); p.add(cylC(0.12, 0.22, 16), 'enamel', 0xb9bfc2, [x + a * 0.5, 0.27, z + 0.42], [0, 0, Math.PI / 2]); p.add(box(0.09, 2.2, 0.12, 0), 'cast', 0x3a3f41, [x + a * 0.3, 1.15, z + 0.8]); p.add(box(0.1, 0.04, 1.1, 0), 'cast', 0x4a4f51, [x + a * 0.24, 0.12, z + 1.45]); } p.add(box(1.0, 0.05, 1.3, 0.01), 'enamel', D2, [x, 2.16, z - 0.35]); p.add(box(0.8, 0.4, 0.05, 0), 'cast', 0x3a3f41, [x, 0.4, z + 0.88]); p.add(new THREE.TorusGeometry(0.15, 0.015, 8, 20), 'matte', D2, [x, 1.25, z + 0.05], [-0.9, 0, 0]); }
-  p.build(group); det.build(group, { cast: false });
+  // чотириколонний гідропрес – останнім у пачці: у власному цеху його не домальовуємо (setDrawRange), і зайвих викликів це не додає
+  const before = new Map([...p.map].map(([k, list]) => [k, list.reduce((n, g) => n + g.attributes.position.count, 0)]));
+  { const x = -5.9, z = -7.4, C = 0x3f6b62; p.add(box(2.9, 0.9, 2.2, 0.04), 'enamel', C, [x, 0.45, z]); p.add(box(1.9, 0.14, 1.6, 0.01), 'cast', 0x6d7274, [x, 0.97, z]); p.add(box(2.9, 0.95, 2.2, 0.05), 'enamel', C, [x, 4.7, z]); p.add(box(2.5, 0.6, 1.8, 0.04), 'enamel', 0x55807a, [x, 3.0, z]); p.add(cylC(0.42, 0.9, 32), 'steel', 0xa4abb0, [x, 3.75, z]); p.add(cylC(0.6, 0.8, 32), 'enamel', 0x2c3133, [x, 5.5, z]);
+    for (const a of [-1, 1]) for (const c of [-1, 1]) { p.add(cylC(0.13, 3.8, 24), 'steel', 0xb0b6ba, [x + a * 1.12, 2.6, z + c * 0.78]); p.add(cylC(0.21, 0.22, 6), 'steel', 0x8a9094, [x + a * 1.12, 5.28, z + c * 0.78]); } p.add(box(0.12, 1.1, 0.5, 0.02), 'enamel', 0x9aa5a0, [x + 1.9, 1.4, z + 1.2]); p.add(cylC(0.07, 0.9, 16), 'enamel', 0x2c3133, [x + 1.9, 0.45, z + 1.2]); p.add(tube([[x - 0.7, 5.9, z], [x - 1.4, 6.2, z - 0.4], [x - 2.6, 5.6, z - 0.9], [x - 3.0, 1.2, z - 1.0]], 0.07, 24, 10), 'enamel', 0x8a3b2e); }
+  const mats = [...p.map.keys()], props = p.build(group).map((m, i) => [m.geometry, before.get(mats[i]) ?? 0]); det.build(group, { cast: false });
 
   // плакати безпеки
   const posterTex = keep(canvasTexture(360 * POSTERS.length, 480, x => POSTERS.forEach(([t, col, kind], i) => {      // один аркуш на всі плакати – один виклик
@@ -186,9 +188,33 @@ export function createHall(scene, kit, quality) {
   const Dn = quality.id === 'low' ? 80 : 260, dp = new Float32Array(Dn * 3); for (let i = 0; i < Dn; i++) { dp[i * 3] = (Math.random() - 0.5) * 9; dp[i * 3 + 1] = Math.random() * 6; dp[i * 3 + 2] = (Math.random() - 0.5) * 30; }
   const dg = keep(new THREE.BufferGeometry()); dg.setAttribute('position', new THREE.BufferAttribute(dp, 3)); const motes = new THREE.Points(dg, keep(new THREE.PointsMaterial({ size: 0.014, color: 0xcfd8d6, transparent: true, opacity: 0.4, depthWrite: false }))); group.add(motes);
 
+  // розмітка власного цеху фарбою, трохи стерта; малюємо, лише коли знадобиться
+  const PX = 280, YEL = '#e2ab09';
+  function paint(W, D, draw, x, z, turn, up) {
+    const tex = keep(canvasTexture(W * PX, D * PX, (c, w, h) => {
+      c.strokeStyle = c.fillStyle = YEL; c.lineWidth = 0.1 * PX; draw(c, w, h, 0.05 * PX);
+      c.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 230 * W * D; i++) { c.globalAlpha = Math.abs(Math.sin(i * 12.9)) * 0.55; c.beginPath(); c.arc(Math.abs(Math.sin(i * 78.2)) * w, Math.abs(Math.sin(i * 37.7)) * h, 1 + Math.abs(Math.sin(i * 3.1)) * 5, 0, 7); c.fill(); }
+    }));
+    const m = new THREE.Mesh(keep(new THREE.PlaneGeometry(W, D)), keep(new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2 - up }))); m.rotation.set(-Math.PI / 2, 0, turn); m.position.set(x, 0.004 + 0.001 * up, z); m.receiveShadow = true; group.add(m); return m;
+  }
+  // вільне місце: рамка й напис, як для майбутнього обладнання
+  let plot = null, zoneM = null; const PLOT = T('ПРЕС', 'PRESS', 'PRESSE');
+  function free(on) {
+    if (plot) plot.visible = on; if (plot || !on) return;
+    plot = paint(3.7, 3.1, (x, w, h, e) => {
+      x.setLineDash([0.5 * PX, 0.22 * PX]); x.lineDashOffset = 0.25 * PX; x.strokeRect(e, e, w - 2 * e, h - 2 * e); x.setLineDash([]);
+      for (const [a, b, p, q] of [[e, e, 1, 1], [w - e, e, -1, 1], [e, h - e, 1, -1], [w - e, h - e, -1, -1]]) { x.beginPath(); x.moveTo(a + p * 0.55 * PX, b); x.lineTo(a, b); x.lineTo(a, b + q * 0.55 * PX); x.stroke(); }
+      x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `700 ${0.62 * PX}px "Helvetica Neue",Arial,sans-serif`; x.fillText(L(PLOT), w / 2, h / 2, w * 0.8);
+    }, -5.6, 2.6, Math.PI / 2, 0);
+  }
+  /** Небезпечна зона робота: суцільна рамка на підлозі. b – межа { x, z, hx, hz } або нічого */
+  function zone(b) { if (zoneM) zoneM.visible = !!b; if (!zoneM && b) zoneM = paint(2 * b.hx, 2 * b.hz, (x, w, h, e) => x.strokeRect(e, e, w - 2 * e, h - 2 * e), b.x, b.z, 0, 1); }
+
   let t = 0;
   return {
-    group, sun, spots, lampPos,
+    group, sun, spots, lampPos, free, zone,
+    /** Декоративний гідропрес у глибині: у власному цеху чужого обладнання немає */
+    bare(on) { for (const [g, n] of props) g.setDrawRange(0, on ? n : Infinity); },
     update(dt, focus) {
       t += dt;
       crane.position.z = -3 + 5.5 * Math.sin(t * 0.045); trolley.position.x = 3.2 * Math.sin(t * 0.06 + 1);

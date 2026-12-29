@@ -74,7 +74,7 @@ export function createMill(scene, kit, quality, job) {
 
   // ---------- піч: та сама модель, що в кузні, заслінкою до рольганга ----------
   const fu = new THREE.Group(), door = new THREE.Group(); fu.position.set(AT.door - 1.2, 0, 0); fu.rotation.y = Math.PI / 2; g.add(fu); fu.add(door); const bricks = keep(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, emissive: 0xff5a10 })); let dead = false, set = null, dy = 0;
-  loadSet(FURNACE, kit, quality, { scale: 4, bump: 0.0003, rough: 0.25 }).then(M => { if (dead) return M.dispose(); set = M; bricks.map = bricks.emissiveMap = M.mat.map; bricks.needsUpdate = true; for (const [o, k, mat, cast] of [[fu, 'base', M.mat, true], [fu, 'chamber', bricks, false], [door, 'door', M.mat, false]]) { const q = new THREE.Mesh(M.geo[k], mat); q.castShadow = cast; q.receiveShadow = true; o.add(q); } });
+  const ready = loadSet(FURNACE, kit, quality, { scale: 4, bump: 0.0003, rough: 0.25 }).then(M => { if (dead) return M.dispose(); set = M; bricks.map = bricks.emissiveMap = M.mat.map; bricks.needsUpdate = true; for (const [o, k, mat, cast] of [[fu, 'base', M.mat, true], [fu, 'chamber', bricks, false], [door, 'door', M.mat, false]]) { const q = new THREE.Mesh(M.geo[k], mat); q.castShadow = cast; q.receiveShadow = true; o.add(q); } });
   const doorAt = u => { dy = u; door.position.set(0, 0.92 + 0.31 + 0.05 + u * 0.68, 1.14); }; doorAt(0);
 
   b.build(g); d.build(g, { cast: false });
@@ -87,6 +87,7 @@ export function createMill(scene, kit, quality, job) {
   let sep = ',', unit = 'мм'; function show() { const t = (Math.round(gap * 10000) / 10).toFixed(1).replace(/\.0$/, ''); if (t === shown) return; shown = t; c3.fillStyle = '#0d1412'; c3.fillRect(0, 0, 256, 112); c3.fillStyle = '#ffb648'; c3.font = '700 88px "Helvetica Neue",Arial'; c3.textAlign = 'right'; c3.fillText(t.replace('.', sep), 176, 88); c3.font = '500 38px "Helvetica Neue",Arial'; c3.textAlign = 'left'; c3.fillText(unit, 184, 88); tabT.needsUpdate = true; }
   root.updateMatrixWorld(true); setGap(OPEN); turnRollers(0);
   const api = {
+    ready,
     g, metal, bars, blade, get gap() { return gap; }, get speed() { return w; },
     /** Валок на товщину v, м */
     setGap(v, snap) { wantGap = v; if (snap) setGap(v); }, get settled() { return Math.abs(gap - wantGap) < 2e-5; },

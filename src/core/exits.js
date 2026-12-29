@@ -7,7 +7,7 @@
 /** На бічній дорозі, м від її початку: LINE – тут регіон закінчується, STOP – кінець маршруту (далі за LINE, щоб автопілот не гальмував), START – де з'являється той, хто приїхав */
 export const LINE = 92, STOP = 140, START = 118;
 const LANE = 1.875, WIDTH = 12;                         // вісь смуги від осі дороги; на скільки вбік від осі ще вважаємо, що їдемо цією дорогою
-const RIGHT = 15, LEFT = 21, SWING = [1.5, 2];           // радіус повороту праворуч і ліворуч, м; на скільки праворуч тягач бере ширше. Підібрано проїздом автопоїзда (dev/kremenchuk/gates.mjs)
+const RIGHT = 11, LEFT = 11, SWING = [1.5, 0.7], WIDE = [1, 1];   // радіус повороту праворуч і ліворуч, м; зсув від смуги до й після дуги, м: праворуч – уліво, ліворуч – управо. Підібрано проїздом автопоїзда, щоб причіп не зачепив тих, хто чекає на плечі (dev/kremenchuk/gates.mjs)
 
 const FADE = 25, add = (p, d, k) => [p[0] + d[0] * k, p[1] + d[1] * k], smooth = t => { const c = Math.min(1, Math.max(0, t)); return c * c * (3 - 2 * c); };
 const right = d => [-d[1], d[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1];
@@ -28,6 +28,11 @@ const onArm = (g, p) => { const { u, b } = local(g, p); return Math.abs(u) < WID
  * Туди-сюди гра не стрибатиме: найкоротший шлях регіонами (path) двічі через ту саму межу не йде.
  */
 export const gone = (g, s) => { const { u, b } = local(g, s); return Math.abs(u) < WIDTH && b > LINE; };
+/**
+ * Вільна їзда: виїзд, до якого гравець звернув сам, – або null. Тягач на його дорозі носом геть від траси, і карта за нею відкрита (maps).
+ * Хто щойно приїхав, стоїть носом у регіон: йому нічого не пропонуємо. Напис кнопки – exits[].go
+ */
+export const offered = (world, maps, s) => world.exits?.find(g => maps[g.to] && onArm(g, s) && -Math.sin(s.heading) * g.arm.V[0] - Math.cos(s.heading) * g.arm.V[1] > 0.7) ?? null;
 
 // ── дорога до виїзду й від нього ──
 const lane = (g, out, b) => { const p = g.arm.world(out ? LANE : -LANE, b); return [p.x, p.z]; };      // права смуга за ходом руху
@@ -38,7 +43,7 @@ const lanes = (g, out, b0, b1) => { const m = Math.max(1, Math.round(Math.abs(b1
  */
 function bend(before, after) {
   const P = before.at(-1), Q = after[0], u = unit(before.at(-2), P), v = unit(Q, after[1]), sin = u[0] * v[1] - u[1] * v[0], turn = Math.atan2(sin, dot(u, v)); if (Math.abs(turn) < 0.35) return [...before, ...after];   // майже прямо
-  const s = Math.sign(turn), n = right(u), w = right(v), wide = turn > 0 ? SWING : [0, 0], A = add(P, n, -wide[0]), B = add(Q, w, -wide[1]), k = ((B[0] - A[0]) * v[1] - (B[1] - A[1]) * v[0]) / sin, I = add(A, u, k);
+  const s = Math.sign(turn), n = right(u), w = right(v), wide = turn > 0 ? SWING : [-WIDE[0], -WIDE[1]], A = add(P, n, -wide[0]), B = add(Q, w, -wide[1]), k = ((B[0] - A[0]) * v[1] - (B[1] - A[1]) * v[0]) / sin, I = add(A, u, k);
   const half = Math.tan(Math.abs(turn) / 2), T = Math.min((turn > 0 ? RIGHT : LEFT) * half, Math.max(1, Math.min(k, dot([B[0] - I[0], B[1] - I[1]], v)))), R = T / half, a0 = add(I, u, -T), a1 = add(I, v, T), c = add(a0, n, s * R), arc = [];
   for (let i = 0, m = Math.max(4, Math.ceil(Math.abs(turn) * R / 2)); i <= m; i++) { const a = turn * i / m, x = a0[0] - c[0], z = a0[1] - c[1]; arc.push([c[0] + x * Math.cos(a) - z * Math.sin(a), c[1] + x * Math.sin(a) + z * Math.cos(a)]); }
   // смуги дотягуємо до дуги; на FADE м від неї тягач вертається у свою смугу

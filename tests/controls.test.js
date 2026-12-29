@@ -9,6 +9,11 @@ test('кнопки з’являються лише за потреби', () => 
   assert.deepEqual(run(w, 2, { kmh: 20, offroad: true }), []); assert.deepEqual(run(w, 4, { kmh: 20, offroad: true }), ['recover']); w.reset();
   assert.deepEqual(run(w, 9, { offroad: true }), [], 'на початку рейсу у дворі не пропонуємо'); assert.deepEqual(run(w, 5, { gas: true }), ['recover'], 'застряг: газ є, руху немає');
 });
+test('круїз пропонуємо двічі за рейс; хто не скористався, того більше не турбуємо', () => {
+  const w = createOffers(), fast = { kmh: 72, limit: 90 }, slow = { kmh: 40 }, seen = () => { const r = run(w, 8, fast); run(w, 3, slow); return r.includes('cruise'); };
+  assert.deepEqual([seen(), seen(), seen(), seen()], [true, true, false, false]); w.reset(); assert.ok(seen(), 'новий рейс – знову');
+  run(w, 8, fast); run(w, 2, { ...fast, cruise: 70 }); run(w, 3, slow); assert.ok(seen() && seen(), 'хто користується, тому й далі зручно');
+});
 test('поворотник: крутий поворот видно за 55 м, пологий вигин – ні', () => {
   const line = [], push = (x, z) => line.push(x, z); for (let z = 0; z >= -100; z -= 4) push(0, z); for (let x = 4; x <= 60; x += 4) push(x, -100);
   assert.equal(turnAhead(line, 0), 0); assert.equal(turnAhead(line, 2 * 15), 1); assert.equal(turnAhead(line.map((v, i) => (i % 2 ? v : -v)), 2 * 15), -1); assert.equal(turnAhead(line, line.length - 12), 0);

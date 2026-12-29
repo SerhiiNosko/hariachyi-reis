@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert';
 import { MATERIALS } from '../src/ported/sim/materials.js';
 import { simulateDieForging, DIE_PARTS } from '../src/plant/sim.js';
-import { normalizeJob, newPiece, billetOfMass, heatStep, coolStep, finishHeat, heatVerdict, strike, forgeAdvice, hammerVerdict, indent, rightDecision, inspectVerdict, createFlow, packState, fits, summary, rejected, redoOp, carried, dieCloses, hardnessEdge, EDGE, HARDNESS } from '../src/plant/logic.js';
+import { normalizeJob, newPiece, billetOfMass, heatStep, coolStep, finishHeat, heatVerdict, strike, forgeAdvice, hammerVerdict, indent, rightDecision, inspectVerdict, createFlow, packState, fits, summary, rejected, redoOp, carried, dieCloses, hardnessEdge, EDGE, HARDNESS, hasPress, hasInductor, robotCarries, heatClock, burnOff, dieStock, heatWindow } from '../src/plant/logic.js';
+import { restY, coilLength } from '../src/plant/heater.js';
 
 const piece = (T = 20, material = 'st45') => Object.assign(newPiece(material, { d: 50, h: 100 }), { T, Tpeak: T });
 
@@ -223,4 +224,40 @@ test('every forged order has a clean heat of at least 40 degrees and takes 8 to 
     const p = heated(material, spec, ok[ok.length >> 1]); wait(p, 2.3); while (p.h > spec.h + spec.tol * 0.8 && p.blows < 40) { const left = p.h - spec.h; strike(p, p.skin ? 0.36 : left > 3 ? 1 : 0.65); wait(p, 1, true); }
     assert.ok(p.blows >= 8 && p.blows <= 14, `${id}: ${p.blows} blows`); assert.equal(hammerVerdict(p, spec).defects.filter(d => d.key !== 'heightOff').length, 0, id);
   }
+});
+
+test('прес у залі: у чужій кузні завжди, у власному цеху – лише куплений', () => {
+  const forge = ['heat', 'hammer'], die = ['heat', 'die'];
+  assert.equal(hasPress({ ops: forge }), true); assert.equal(hasPress({ ops: forge, own: true, kit: [] }), false); assert.equal(hasPress({ ops: forge, own: true }), false);
+  assert.equal(hasPress({ ops: forge, own: true, kit: ['inductor', 'robot'] }), false); assert.equal(hasPress({ ops: forge, own: true, kit: ['press40'] }), true);
+  assert.equal(hasPress({ ops: die, own: true, kit: [] }), true, 'замовлення без преса не зробити: зала не має зависнути');
+});
+
+test('індуктор і робот діють лише у власному цеху й лише куплені; заготовку робот несе, коли після нагріву одразу штампують', () => {
+  const die = ['heat', 'die', 'quench'], hammer = ['heat', 'hammer', 'quench'], kit = ['inductor', 'press40', 'robot'];
+  assert.equal(hasInductor({ ops: die, own: true, kit }), true); assert.equal(hasInductor({ ops: die, own: true, kit: [] }), false); assert.equal(hasInductor({ ops: die, kit }), false); assert.equal(hasInductor({ ops: die }), false);
+  assert.equal(robotCarries({ ops: die, own: true, kit }), true); assert.equal(robotCarries({ ops: hammer, own: true, kit }), false); assert.equal(robotCarries({ ops: die, own: true, kit: ['press40'] }), false); assert.equal(robotCarries({ ops: die, kit }), false);
+});
+
+test('множник угару tune.scale: без нього все як було, з ним окалини менше й у вердикті, і в штампі', () => {
+  const at = k => { const p = piece(1150); if (k != null) p.scaleK = k; finishHeat(p); return p; }, a = at(null), one = at(1), low = at(0.3), spec = { die: true, part: 'gear' };
+  assert.equal(one.scaleLoss, a.scaleLoss); assert.ok(Math.abs(low.scaleLoss - 0.3 * a.scaleLoss) < 1e-12);
+  assert.ok(a.scaleLoss > 0.02 && low.scaleLoss < 0.01, `угар ${a.scaleLoss} і ${low.scaleLoss}`);
+  assert.ok(heatVerdict(a, spec).defects.some(d => d.key === 'scale')); assert.ok(!heatVerdict(low, spec).defects.some(d => d.key === 'scale'));
+  assert.ok(heatWindow(low, spec).hi >= heatWindow(a, spec).hi);
+  assert.equal(dieStock(a, 2.5, 1150), 2.5);                                                             // без множника модель отримує ту саму масу
+  const run = p => simulateDieForging({ material: 'st45', part: 'gear', T0: 1150, stockMassKg: dieStock(p, 2.5, 1150), flashT: 1.8, press: 'crank40' });
+  const metal = (p, r) => r.flashKg + DIE_PARTS.gear.V * r.fill * MATERIALS.st45.rho * 1e-9;                 // що залишилося після угару: поковка й облой
+  for (const p of [a, one, low]) assert.ok(Math.abs(metal(p, run(p)) - 2.5 * (1 - burnOff(p, 1150))) < 1e-9);
+});
+
+test('індуктор: заготовка лежить на напрямних і проходить в отвір котушки', () => {
+  for (const d of [32, 40, 45, DIE_PARTS.gear.D * 0.62, DIE_PARTS.flange.D * 0.62]) { const r = d / 2000, y = restY(r); assert.ok(Math.abs(Math.hypot(y + 0.046, 0.024) - (r + 0.009)) < 1e-12); assert.ok(Math.abs(y) + r < 0.066, `⌀${d} не проходить`); }
+  assert.ok(Math.abs(coilLength(2) - 3.05) < 1e-9);
+});
+
+test('час нагріву tune.time: піч показує час моделі, індуктор без числа мовчить, з числом показує свій', () => {
+  const ops = ['heat', 'die'], kit = ['inductor'];
+  assert.equal(heatClock({ ops }), 1); assert.equal(heatClock({ ops, own: true, kit: ['press40'], tune: { time: 0.1 } }), 1);
+  assert.equal(heatClock({ ops, own: true, kit, tune: { clean: true } }), null); assert.equal(heatClock({ ops, own: true, kit }), null); assert.equal(heatClock({ ops, own: true, kit, tune: { time: 0.1 } }), 0.1);
 });

@@ -113,6 +113,8 @@ export function createLine(scene, kit, spec) {
   const screen = (big, small) => { const x = scr.getContext('2d'); x.fillStyle = '#0e2a33'; x.fillRect(0, 0, 512, 384); if (set) { const k = 3.5, cx = 256, cy = 200; [0, ...set.angles].forEach((a, i, all) => { x.beginPath(); outline(set.spec, a).forEach(([p, q], j) => (j ? x.lineTo(cx + p * k, cy - q * k) : x.moveTo(cx + p * k, cy - q * k))); x.closePath(); x.fillStyle = i === all.length - 1 ? '#ffb43a' : 'rgba(110,200,220,.16)'; x.fill(); x.strokeStyle = 'rgba(140,220,235,.6)'; x.lineWidth = 1.5; x.stroke(); }); } x.fillStyle = '#eaf6f5'; x.textAlign = 'center'; x.font = '700 58px "Helvetica Neue",Arial'; x.fillText(big ?? '', 256, 290); x.font = '500 34px "Helvetica Neue",Arial'; x.fillStyle = '#9fd0d4'; x.fillText(small ?? '', 256, 344); st.needsUpdate = true; }; screen('', '');
 
   return {
+    /** Для warm.js: гайки й мітки клітей та стос партії складають уже під час роботи */
+    later: [[nutG, nutM], [strG, strM], [piece.geometry, metal, true]].map(([q, m, cast]) => { const o = new THREE.InstancedMesh(q, m, 1); o.castShadow = !!cast; return o; }),
     group: g, coils, halo, setHook, parkHook, configure, turn, setStrip, setBlade, piece, gauge, setStack, screen, CAP, zOf: i => zOf(i),
     get mounted() { return mounted; }, set mounted(v) { mounted = v; parkCoils(); }, get set() { return set; }, get stack() { return stack; },
     hideStrip() { strip.visible = false; }, get rolls() { return row; },

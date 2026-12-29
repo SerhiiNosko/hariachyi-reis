@@ -56,6 +56,8 @@ export function createDieWork({ kit, quality, g, slide, y, z }) {
     mg.attributes.position.needsUpdate = mg.attributes.uv.needsUpdate = cg.attributes.position.needsUpdate = cg.attributes.uv.needsUpdate = true; mg.computeVertexNormals(); cg.computeVertexNormals();
   }
   return {
+    /** Половини штампа будують аж під деталь: ці сітки – для warm.js */
+    later: [dieM, cutM].map(m => { const q = new THREE.Mesh(new THREE.BufferGeometry(), m); q.castShadow = q.receiveShadow = true; return q; }),
     lower, upper, work, whole, billet, mat, core, dies, setMetal,
     /** Температура металу на вигляд; осердя світиться сильніше */
     setT(T) { mat.userData.setT(T); billet.setT(T); core.userData.setT(Math.min(1250, T + 25)); core.emissiveIntensity *= 1.25; },

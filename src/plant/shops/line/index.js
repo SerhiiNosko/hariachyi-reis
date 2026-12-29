@@ -5,6 +5,7 @@ import { createShed, shedEnvironment } from '../shed.js';
 import { createWorker } from '../../worker.js';
 import { createAudio } from '../../audio.js';
 import { createUi, btn, el, num, esc } from '../../ui.js';
+import { prepare } from '../../warm.js';
 import { createShell, NONE } from '../../shell.js';
 import { timeline, ease } from '../../stations/base.js';
 import { UI } from '../../texts.js';
@@ -222,6 +223,7 @@ export function createLineShop({ renderer, quality, uiRoot, audioCtx = null, bus
     if (!shell.on) return; const v = shell.begin(dt, input); if (!shell.on || v == null) return; const a = shell.active; tl?.(dt);
     inNow += Math.max(-dt * 3.4, Math.min(dt * 3.4, inWant - inNow)); if (!live) R.set({ ...reach(inNow), grip: 1 }); notes.tick(dt); worker.setEars(a?.op === 'stroke' || a?.op === 'start'); worker.reach(...(a && a.op !== 'sense' ? [[-0.16, -0.26, -0.42], [0.16, -0.26, -0.42]] : [null, null])); worker.update(dt, v); shell.step(v); shell.stationsUpdate(dt, input); ui.tickFact(dt); cell.update(dt); shell.lod(); shed.update(dt, a ? shell.look : worker.root.position); shell.camera(dt); shell.guide(); if (!shell.active) ui.setGoal('');
   }
+  const warm = prepare({ renderer, scene, camera, quality, ready: cell.ready }); ui.hold(warm.done);
   return {
     scene, camera, update,
     /** job – замовлення; study: true – заняття з кафедри без рейсу: та сама зала, але без оплати й без події plant:done */
@@ -232,6 +234,6 @@ export function createLineShop({ renderer, quality, uiRoot, audioCtx = null, bus
     },
     leave() { tl = null; shell.stop(); ui.closeFact(); }, setNotes(v) { notes.on = v; if (!v) ui.closeFact(); },
     debug: { job: () => job, get state() { return { active: shell.active?.op ?? null, target: flow?.current ?? null, sel, res, trials, busy: !!tl, steps: flow?.steps }; }, go: op => shell.go(op), open: op => shell.openStation(shell.find(op)), stations: S, worker, ui, scene, cell, shell, pose, VIEW, camera },
-    dispose() { this.leave(); shell.dispose(); worker.dispose(); cell.dispose(); shed.dispose(); audio.dispose(); ui.dispose(); env.dispose(); kit.dispose(); }
+    dispose() { this.leave(); warm.stop(); shell.dispose(); worker.dispose(); cell.dispose(); shed.dispose(); audio.dispose(); ui.dispose(); env.dispose(); kit.dispose(); }
   };
 }

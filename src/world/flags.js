@@ -23,11 +23,11 @@ export function placeFlags(ctx, { houses = [], schools = [] } = {}, taken = []) 
   }
   const beside = (kind, s0, dir, H, size) => { for (let k = 0; k < 24; k++) { const s = s0 + dir * (k >> 2) * 7, lat = dir * (10.6 + (k % 4) * 1.1), p = roads.at(s, lat, o); if (roads.bridgeAt(s) || !clear(p.x, p.z)) continue; pole(kind, p.x, p.z, p.h, H, size); return true; } return false; };
 
-  /** Вивіска школи й, де треба, щогла біля ґанку */
+  /** Вивіска школи й, де треба, щогла біля ґанку; водіям обох напрямків – знак «Діти» (nearSchool у roadside.js) */
   const school = (q, mast) => {
     const c = Math.cos(q.a), s = Math.sin(q.a), P = (u, v) => [q.x + c * u + s * v, q.z - s * u + c * v], [x, z] = P(7.6, q.d / 2 + 3.4), [sv, sy] = q.sign ?? [q.d / 2 + 0.35, 3.55]; if (!clear(x, z, q)) return false;
     if (mast) pole('school', x, z, roads.at(ring(x, z).s, 0, o).h, 8, 1.6);
-    const [a, e] = P(0, sv), y = q.y + sy; signs.add(F.label('ШКОЛА', '#1f4e79', '#ffffff'), a, y, e, q.a, 3.4); props.at(a, e).push(a, y, e, q.a).box(0, -0.6, -0.16, 3.6, 1.2, 0.26, '#dfe3e4', { rough: 0.7 }).pop(); return true;
+    const [a, e] = P(0, sv), y = q.y + sy; signs.add(F.label('ШКОЛА', '#1f4e79', '#ffffff'), a, y, e, q.a, 3.4); props.at(a, e).push(a, y, e, q.a).box(0, -0.6, -0.16, 3.6, 1.2, 0.26, '#dfe3e4', { rough: 0.7 }).pop(); ctx.nearSchool?.(ring(q.x, q.z).s); return true;
   };
   // Прапорів мало: в'їзд у місто, школа в селі, університет, майдан (square.js). З однієї точки дороги видно не більше двох
   for (const z of roads.zones) if (z.kind === 'town' && !z.centre) {

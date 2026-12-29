@@ -36,6 +36,13 @@ export function billetOfMass(massKg, rho, k = 1.6) {
   return { d, h: k * d };
 }
 
+/** Чи стоїть у залі прес: у чужій кузні завжди, у власному цеху – куплений (або якщо без нього замовлення не зробити) */
+export const hasPress = job => !job.own || !!job.kit?.includes('press40') || job.ops.includes('die');
+/** Робот біля преса сам переносить заготовку з нагріву в штамп: технолог іде до преса без неї. Лише коли одразу після нагріву штампують */
+export const robotCarries = job => !!job.own && !!job.kit?.includes('robot') && job.ops[job.ops.indexOf('die') - 1] === 'heat';
+export const hasInductor = job => !!job.own && !!job.kit?.includes('inductor');
+/** Множник до часу нагріву на пульті: час рахує модель печі, а індуктор гріє швидше. Число (tune.time) дає викладач; доки його немає – null, і час індуктора не показуємо */
+export const heatClock = job => (hasInductor(job) ? job.tune?.time ?? null : 1);
 export const newPiece = (material, { d, h }) => ({ material, d0: d, h0: h, d, h, T: 20, Tpeak: 20, heats: 0, scaleLoss: 0, blows: 0, coldBlows: 0, cracked: false });
 
 /** Нагрів у печі: потік від стінок з температурою Tf мінус власне випромінювання – та сама airRate з обох боків */
@@ -58,9 +65,13 @@ export function coolStep(p, dt, onDie = false) {
   return p.T;
 }
 
+/** Угар за нагрів до T. scaleK – множник із tune.scale: у власному цеху з індуктором окалини може бути менше, ніж у печі (число дає викладач, без нього 1) */
+export const burnOff = (p, T) => scaleAt(MATERIALS[p.material], T) * (p.scaleK ?? 1);
+/** Маса заготовки для simulateDieForging: модель сама знімає угар печі, тож різницю через множник повертаємо в масу. Без множника – та сама маса */
+export const dieStock = (p, massKg, T) => (p.scaleK == null ? massKg : massKg * (1 - burnOff(p, T)) / (1 - scaleAt(MATERIALS[p.material], T)));
 /** Заготовку вийнято з печі: рахуємо угар за цей нагрів. Повернули в піч без жодного удару (skin) – це той самий нагрів, а не ще один */
 export function finishHeat(p) {
-  const loss = scaleAt(MATERIALS[p.material], p.Tpeak);
+  const loss = burnOff(p, p.Tpeak);
   if (!p.skin) { p.heats++; p.loss0 = p.scaleLoss; }
   p.skin = true; p.hHeat = p.h; p.scaleLoss = 1 - (1 - (p.loss0 ?? 0)) * (1 - loss);
   return p;
@@ -80,7 +91,7 @@ const coldForDie = (p, spec, T) => !dieCloses(p.material, spec.part, T), coldFor
 export function heatWindow(p, spec) {
   const mat = MATERIALS[p.material], f = mat.forge, cold = T => (spec.die ? coldForDie : coldForHammer)(p, spec, T), step = 5, a0 = Math.ceil(f.Tmin / step), b0 = Math.floor(f.Tmax / step);
   let a = a0 - 1, b = b0; while (b - a > 1) { const m = (a + b) >> 1; if (cold(m * step)) a = m; else b = m; }
-  let hi = b0; while (hi >= b && 1 - (1 - (p.loss0 ?? 0)) * (1 - scaleAt(mat, hi * step)) > SCALE_MAX) hi--;
+  let hi = b0; while (hi >= b && 1 - (1 - (p.loss0 ?? 0)) * (1 - burnOff(p, hi * step)) > SCALE_MAX) hi--;
   return hi >= b ? { lo: b * step, hi: hi * step, clean: true } : { lo: b * step, hi: b0 * step, clean: false };
 }
 
@@ -97,7 +108,7 @@ export function heatVerdict(p, spec = null) {
   if (p.T < f.Tmin) out.push(defect('underheat', LOW_HEAT.cold, { T: Math.round(p.T), Tmin: f.Tmin }));
   else if (spec?.die) { if (w && coldForDie(p, spec, p.T)) out.push(defect('lowHeatDie', LOW_HEAT.low, { T: Math.round(p.T), ...best, F: DIE_PRESSES[STRONG].F / 1e6 })); }
   else if (w && coldForHammer(p, spec, p.T)) out.push(defect('lowHeat', LOW_HEAT.low, { T: Math.round(p.T), Tmin: f.Tmin, ...best }));
-  if (p.scaleLoss > SCALE_MAX) out.push({ ...defect('scale', Math.round(p.scaleLoss * 200), { pct: (p.scaleLoss * 100).toFixed(1), ...best }), say: !w || (p.heats > 1 && !w.clean) ? 'scale' : w.clean ? 'scaleOver' : 'scaleNeed' });   // say – який текст показати, ключ той самий
+  if (p.scaleLoss > SCALE_MAX) out.push({ ...defect('scale', Math.round(p.scaleLoss * 200), { pct: (p.scaleLoss * 100).toFixed(1), ...best }), say: !w || (p.heats > 1 && !w.clean) ? (p.clean ? 'scaleOwn' : 'scale') : w.clean ? 'scaleOver' : 'scaleNeed' });   // say – який текст показати, ключ той самий
   return { ...verdict(out), T: Math.round(p.T), Tpeak: T, scaleLoss: p.scaleLoss, heats: p.heats };
 }
 

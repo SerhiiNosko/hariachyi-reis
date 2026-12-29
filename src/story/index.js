@@ -2,7 +2,7 @@
 import './story.css';
 import { WHO, SIDE, UI, DRAWING } from './script.js';
 import { L } from '../core/i18n.js';
-import { createRadio, createTour, stopLines, drawingParts, episodeOf, stageOf, townOf, traces, storyOf, busy, holdTime, passes, createAround } from './logic.js';
+import { createRadio, createTour, createClass, KHPI, stopLines, drawingParts, episodeOf, stageOf, townOf, traces, storyOf, busy, holdTime, passes, createAround, nearHub } from './logic.js';
 import { drawingSvg } from './drawing.js';
 export { UI } from './script.js';
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]), cap = s => s[0].toUpperCase() + s.slice(1);
@@ -16,7 +16,7 @@ const el = (id, host) => { const e = document.createElement('div'); e.id = id; e
 export function createStory({ save, hud, root = document.body, audio = () => null, hill = () => null, sky = () => null, hold = 0 }) {
   storyOf(save); save.radio ??= true; const around = createAround();
   const line = el('radio', hud), card = el('talk', root); line.setAttribute('role', 'status'); card.setAttribute('role', 'dialog'); card.setAttribute('aria-modal', 'true');
-  let radio = null, tour = null, spot = null, left = 0, full = 0, done = null, timer = 0, said = null, shut = -1e9;
+  let radio = null, tour = null, lesson = null, voice = null, spot = null, left = 0, full = 0, done = null, timer = 0, said = null, shut = -1e9;
   const hush = () => { left = 0; line.hidden = true; said = null; };
   line.addEventListener('mousedown', e => e.preventDefault()); line.addEventListener('click', hush);   // фокус лишається на кермуванні
   // Enter на «Далі» – це ще й 'action' для гри: до вводу гри він не доходить. Клік повз кнопку не забирає в неї фокус
@@ -43,12 +43,13 @@ export function createStory({ save, hud, root = document.body, audio = () => nul
      * Необов'язкові: region – id регіону, якщо рейс іде через кілька (left тоді – до виїзду); herd – { gate, phase } з src/fauna; turned – true один раз, коли розворот закінчено; hole – сила удару колеса в ямі, один раз на удар (зміна truck.state.holeHit)
      */
     update(dt, c) {
-      if (left > 0 && c.card) { if (left > full / 2) (c.trip?.tour ? tour : radio)?.undo(); hush(); } if (left > 0 && (left -= dt) <= 0) hush(); if (!save.radio || !c.trip || (c.trip.stage === 'free' && !c.trip.tour) || c.trip.stage === 'forge') return;
+      if (left > 0 && c.card) { if (left > full / 2) voice?.undo(); hush(); } if (left > 0 && (left -= dt) <= 0) hush(); if (!save.radio || !c.trip || (c.trip.stage === 'free' && !c.trip.tour && c.order?.to !== KHPI) || c.trip.stage === 'forge') return;   // без вантажу рація говорить лише у вільній їзді й дорогою на кафедру
       const lateral = c.road && c.road.dist < 9 ? c.road.lateral * (Math.cos(c.s.heading - c.road.heading) < 0 ? -1 : 1) : 9;
-      const quiet = busy({ ...c, lateral }), more = { ...around(sky(), c.s, c.road, c.herd?.gate), turned: c.turned, hole: c.hole }; let r;
-      if (c.trip.tour) { const w = sky(); r = (tour ??= createTour(save)).step({ seed: c.trip.seed, m: c.trip.m ?? 0, hours: w?.hours, snow: (w?.snow ?? 0) > 0.3, wet: (w?.wetness ?? 0) > 0.3, town: (c.road?.limitKmh ?? 90) <= 50, quiet, x: c.s.x, z: c.s.z, heading: c.s.heading, speed: c.s.speed, dt, ...more }); if (r) speak(r.line); return; }
+      const quiet = busy({ ...c, lateral, hub: nearHub(sky()?.network, c.s) }), more = { ...around(sky(), c.s, c.road, c.herd?.gate), turned: c.turned, hole: c.hole }; let r;
+      if (c.trip.tour) { const w = sky(); r = (tour ??= createTour(save)).step({ seed: c.trip.seed, m: c.trip.m ?? 0, hours: w?.hours, snow: (w?.snow ?? 0) > 0.3, wet: (w?.wetness ?? 0) > 0.3, town: (c.road?.limitKmh ?? 90) <= 50, quiet, x: c.s.x, z: c.s.z, heading: c.s.heading, speed: c.s.speed, dt, ...more }); if (r) { voice = tour; speak(r.line); } return; }
+      if (c.trip.stage === 'free') { r = (lesson ??= createClass(save)).step({ seed: c.trip.seed, left: c.left, quiet }); if (r) { voice = lesson; speak(r.line); } return; }
       const h = hill() ?? null; if (!radio || spot !== h) { spot = h; radio = createRadio(save, h ? { hill: h } : {}); }
-      r = radio.step(dt, { leg: c.trip.stage, ep: c.trip.ep ?? 0, order: c.order.id, to: townOf(c.order.to), ok: passes(c.trip.plant), seed: c.trip.seed, left: c.left, region: c.region, speed: c.s.speed, x: c.s.x, z: c.s.z, heading: c.s.heading, quiet, ...more }); if (r) speak(r.line, r.side);
+      r = radio.step(dt, { leg: c.trip.stage, ep: c.trip.ep ?? 0, order: c.order.id, to: townOf(c.order.to), ok: passes(c.trip.plant), seed: c.trip.seed, left: c.left, region: c.region, speed: c.s.speed, x: c.s.x, z: c.s.z, heading: c.s.heading, quiet, ...more }); if (r) { voice = radio; speak(r.line, r.side); }
     },
     /** Картка на зупинці. at: before | after | handover; c: { trip, order, accepted }. next() викликається рівно раз: одразу, якщо говорити нічого, або після «Далі» */
     stop(at, c, next = () => {}) {

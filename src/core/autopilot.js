@@ -5,28 +5,80 @@ const WHEELBASE = 3.8, STEER_MAX = 0.8, STEER_LAT = 3.9, NOPRESS = new Set();
 const DRY = { a: 1.0, b: 1.1, T: 2.0, lat: 1.1, jerk: 1.2, top: 90 }, SNOW = { a: 0.7, b: 0.8, T: 3.2, lat: 0.8, jerk: 0.8, top: 65 }, UNDER = 1.8;   // UNDER – на стільки км/год тихіше за знак
 /** Дозволена швидкість з урахуванням знаків попереду: гальмувати завчасно. net – world.network */
 export function limitAhead(net, s, dir, cap = 90, out = {}) { let v = cap / 3.6; for (let d = 0; d <= 300; d += 20) { const u = net.at(s + d * dir, out).limitKmh / 3.6; v = Math.min(v, Math.sqrt(u * u + 2 * 0.8 * Math.max(0, d - 20))); } return v * 3.6; }
-/** Де маршрут виходить зі своєї смуги перед двором ліворуч (далі автопоїзд уже заважає зустрічним): { s, dir } або null. Рахується раз на маршрут */
+/** Де маршрут виходить зі своєї смуги, щоб повернути ліворуч у двір чи на плече (тут чекаємо): { s, dir, x – де тягач уже зачіпає зустрічну смугу, go – уже рушив } або null. Рахується раз на маршрут */
 const TURNS = new WeakMap();
 export function leftTurn(net, route) {
-  if (!route) return null; if (TURNS.has(route)) return TURNS.get(route); const p = route.points, n = p.length / 2, at = i => net.project(p[2 * i], p[2 * i + 1], {}); let out = null, side = 0;
-  for (let i = n - 1, prev = null; i >= 0; i--) { const q = at(i); if (!q) continue; if (Math.abs(q.lat) > 6) { if (prev) break; side = Math.sign(q.lat); continue; } if (side && !out && q.lat * side < -1.4) { out = { s: q.s, dir: -side }; break; } prev = side ? null : q; }
+  if (!route) return null; if (TURNS.has(route)) return TURNS.get(route); const p = route.points, n = p.length / 2, at = i => net.project(p[2 * i], p[2 * i + 1], {}); let out = null, side = 0, x = null;
+  for (let i = n - 1, prev = null; i >= 0; i--) { const q = at(i); if (!q) continue; if (Math.abs(q.lat) > 6) { if (prev) break; side = Math.sign(q.lat); continue; } if (side && q.lat * side > -1.1) x = q.s; if (side && !out && q.lat * side < -1.4) { out = { s: q.s, dir: -side, x: x ?? q.s, go: false }; break; } prev = side ? null : q; }
   TURNS.set(route, out); return out;
+}
+/** Де маршрут сходить з осі траси (двір, бічне плече): s або null */
+const EXITS = new WeakMap();
+function exitAt(net, route) {
+  if (!route) return null; if (EXITS.has(route)) return EXITS.get(route); const p = route.points, n = p.length / 2; let s = null; for (let i = n - 1; i >= 0; i--) { const q = net.project(p[2 * i], p[2 * i + 1], {}); if (q && Math.abs(q.lat) <= 6) { s = i === n - 1 ? null : q.s; break; } } EXITS.set(route, s); return s;
+}
+/** Бічне плече перехрестя, на яке веде маршрут: id або null. Потокові (player.to), щоб машини поступалися автопоїздові на його справжньому шляху */
+export function exitArm(net, route) {
+  const s = exitAt(net, route); if (s === null) return null; const p = route.points, n = p.length / 2, x = p[2 * n - 2], z = p[2 * n - 1]; let best = null, near = 12;
+  for (const j of net.junctions ?? []) for (const a of j.arms) if (!a.ring && a.at) { const o = a.at(Math.min(a.len ?? 60, Math.hypot(x - j.x, z - j.z)), {}), d = Math.hypot(o.x - x, o.z - z); if (d < near) { near = d; best = a.id; } } return best;
+}
+/** Маршрут починається на бічному плечі: { from – плече, to – куди далі трасою } або null. Потокові (player.via): тягач на плечі такий самий учасник, як усі */
+const VIA = new WeakMap();
+export function enterArm(net, route) {
+  if (!route) return null; if (VIA.has(route)) return VIA.get(route); const p = route.points, n = p.length / 2; let via = null;
+  for (const j of net.junctions ?? []) for (const a of j.arms) if (!via && !a.ring && a.at) { const d = Math.hypot(p[0] - j.x, p[1] - j.z), o = a.at(d, {}); if (d > (a.len ?? 150) + 25 || Math.hypot(o.x - p[0], o.z - p[1]) > 12) continue; let i = 0; while (i < n - 1 && Math.hypot(p[2 * i] - j.x, p[2 * i + 1] - j.z) > 60) i++; while (i < n - 1 && Math.hypot(p[2 * i] - j.x, p[2 * i + 1] - j.z) < 70) i++;
+    let near = 1e9, to = null; for (const r of j.arms) if (r.ring) { const e = r.at(70, {}), g = Math.hypot(e.x - p[2 * i], e.z - p[2 * i + 1]); if (g < near) { near = g; to = r.id; } } via = { from: a.id, to }; } VIA.set(route, via); return via;
+}
+/** Хто їде попереду поза віссю траси, на бічному плечі: { gap, v } або null. Лише попутні: хто стоїть упоперек, той пропускає нас, і чекати на нього – стояти обом. b – кузов тягача */
+function ahead(sim, b, heading) {
+  let best = null; const sn = Math.sin(heading), cs = Math.cos(heading); for (const c of sim.cars) { if (!c.active || c.x === undefined || c.heading === undefined) continue; const x = c.x - b.x, z = c.z - b.z, f = -x * sn - z * cs, k = c.body ?? c.k, gap = f - b.hl - k.hl; if (f < 0 || gap > 80 || Math.abs(x * cs - z * sn) > b.hw + k.hw + 0.1) continue; const same = Math.cos(c.heading - heading); if (same < 0.7) continue; if (!best || gap < best.gap) best = { gap: Math.max(0.3, gap), v: c.v * same }; } return best;
+}
+/** Стоп-лінія головної дороги перед світлофором l для тих, хто їде в бік dir: s уздовж осі */
+const LINES = new WeakMap();
+function lineOf(net, l, dir) {
+  const arm = net.junctions?.find(q => q.light === l.id)?.arms?.find(a => a.ring === (dir > 0 ? 'in' : 'out')); if (!arm?.at) return l.s - dir * l.half;
+  if (!LINES.has(arm)) { const o = arm.at(arm.stop, {}); LINES.set(arm, net.project(o.x, o.z, {})?.s ?? l.s - dir * l.half); } return LINES.get(arm);
+}
+/** Чи зупинить зустрічну машину c світлофор біля місця s: червоний або жовтий, і до своєї лінії вона ще встигає стати */
+const held = (net, sim, c, s) => sim.lights.some(l => { if (l.state === 'green' || Math.abs(sim.wrap(l.s - s)) > l.half + 25) return false; const d = sim.wrap(lineOf(net, l, c.dir) - c.s) * c.dir - c.k.hl; return d > -1 && c.v * c.v / (l.state === 'red' ? 7 : 5) < d + 1; });
+/** Зустрічні йдуть, а зеленому ще довго: на перехресті не стояти, чекати перед своєю стоп-лінією. Скільки до неї, м; 1e9 – лінії немає, її вже минули, м'яко стати вже ніяк або зелене кінчається: тоді виїхати, і зустрічні зараз зупиняться */
+const SOON = 6;
+function before(net, sim, pl, turn) {
+  for (const l of sim.lights) { if (l.state !== 'green' || l.off === undefined || Math.abs(sim.wrap(l.s - turn.s)) > l.half + 25) continue; const d = sim.wrap(lineOf(net, l, pl.dir) - pl.s) * pl.dir - pl.front; if (d > -0.3 && pl.v ** 2 / 3 < d + 0.5 && lightAt(sim.time + SOON, l.off) === 'green') return Math.max(0.3, d); }
+  return 1e9;
+}
+/** За скільки секунд автопоїзд пройде D метрів, розганяючись на acc до 5,3 м/с: так довго він перекриває зустрічну смугу */
+const clearing = (v, D, acc) => { const t = Math.max(0, 5.3 - v) / acc, s = (v + 5.3) / 2 * t; return v > 5.3 || s < D ? t + (D - s) / 5.3 : (Math.sqrt(v * v + 2 * acc * D) - v) / acc; };
+/** Лівий поворот: чи заважає зустрічна машина c. d – від носа тягача до місця, де чекаємо */
+function blocks(net, sim, pl, turn, c, d) {
+  const a = sim.wrap(turn.s - c.s) * c.dir, x = sim.wrap(turn.x - c.s) * c.dir, way = Math.max(0, sim.wrap(turn.x - pl.s) * pl.dir - pl.front);
+  const t = (Math.sqrt(pl.v * pl.v + 3.4 * way) - pl.v) / 1.7; if (x + c.k.hl + 4 < c.v * t * 0.85) return false;   // мине місце, де шляхи перетинаються, раніше, ніж туди доїде тягач, навіть якщо рушить жваво
+  const l = sim.lights.find(q => Math.abs(sim.wrap(q.s - turn.s)) < q.half + 25), fresh = l?.state === 'green' && l.off !== undefined && lightAt(sim.time - 6, l.off) !== 'green';   // щойно загорілося зелене: черга навпроти зараз рушить
+  const u = c.mode === 'join' || (l && (c.v > 0.3 || fresh)) ? Math.max(c.v, 7) : c.v, firm = (turn.go && pl.v > 0.6) || (pl.v > 3 && pl.v ** 2 / 2.6 > d - 1);   // уже рушив або м'яко стати вже ніяк: чекати лише того, хто справді близько
+  return a < (firm ? 6 + u * clearing(pl.v, Math.max(0, d) + 25, sim.snow > 0.5 ? 0.5 : 0.8) : 30 + u * 10) && !yields(c, a) && !held(net, sim, c, turn.s);
 }
 /** Зелений, але не встигнути: гальмувати здалеку й м'яко, а не коли вже загориться жовтий */
 const late = (sim, l, d, v) => l.off !== undefined && v * v / 3 < d && lightAt(sim.time + d / Math.max(4, v) + 0.4, l.off) !== 'green';
+/** Наскільки сильно треба гальмувати, щоб за 6 м до машини мати її швидкість v */
+const hurry = (pl, v = 1e9, gap = 1e9) => Math.max(0, pl.v - v) ** 2 / Math.max(1, gap - 6);
 /** Що бачить водій попереду: знак, машина у своїй смузі, стоп-лінія; перед лівим поворотом у двір (route) – зустрічні */
 export function scan(net, sim, pl, route = null) {
-  let leader = null, stop = null; const lane = 1.9 * pl.dir, own = Math.abs(pl.lat - lane) < 1 ? pl.lat : lane;   // ще вивертає у свою смугу – дивитися, хто в ній, а не хто стоїть і пропускає в сусідній
-  for (const c of sim.cars) if (c.active && Math.abs(c.lat - own) < 2.4) { const g = sim.wrap(c.s - pl.s) * pl.dir - pl.front - c.k.hl; if (g > -2 && g < 260 && (!leader || g < leader.gap)) leader = { gap: Math.max(0.3, g), v: c.v * c.dir * pl.dir }; }
-  for (const l of sim.lights) { const d = sim.wrap(l.s - pl.s) * pl.dir - l.half - pl.front; if (d > -1 && d < 260 && (l.state === 'red' || (l.state === 'yellow' && pl.v ** 2 / 4 < d) || (l.state === 'green' && late(sim, l, d, pl.v)))) stop = Math.min(stop ?? 1e9, Math.max(0.3, d)); }
+  let leader = null, stop = null, quits = null; const lane = 1.9 * pl.dir, own = Math.abs(pl.lat - lane) < 1 ? pl.lat : lane;   // ще вивертає у свою смугу – дивитися, хто в ній, а не хто стоїть і пропускає в сусідній. back – обігнав і вертається в нашу смугу, abort – передумав обганяти: далеко попереду (quits) теж вернеться перед нами, а поруч чекає, доки ми проїдемо, тож перед ним не гальмувати, join – рушає з узбіччя з поворотником: місце їм дати одразу
+  for (const c of sim.cars) if (c.active && !(c.mode === 'cross' && c.dir !== pl.dir) && (Math.abs(c.lat - own) < 2.4 || ((c.mode === 'back' || c.mode === 'join' || c.mode === 'abort') && c.dir === pl.dir))) { const g = sim.wrap(c.s - pl.s) * pl.dir - pl.front - c.k.hl; if (c.mode === 'abort' && Math.abs(c.lat - own) >= 2.4) { if (g > 10 && g < 80 && c.v > 1 && hurry(pl, c.v, g) > hurry(pl, quits?.v, quits?.gap)) quits = { gap: g, v: c.v }; continue; } if (g > -2 && g < 260 && (!leader || g < leader.gap)) leader = { gap: Math.max(0.3, g), v: c.v * c.dir * pl.dir }; }
+  if (quits && hurry(pl, quits.v, quits.gap) > hurry(pl, leader?.v, leader?.gap)) leader = quits;
+  for (const l of sim.lights) { const near = sim.wrap(l.s - pl.s) * pl.dir - l.half - pl.front, d = near > -1 || near < -20 ? near : sim.wrap(lineOf(net, l, pl.dir) - pl.s) * pl.dir - pl.front;   // half може бути більший, ніж до намальованої лінії: поки її не минули, світлофор ще наш
+    if (d > -1 && d < 260 && (l.state === 'red' || (l.state === 'yellow' && pl.v ** 2 / 4 < d) || (l.state === 'green' && late(sim, l, d, pl.v)))) stop = Math.min(stop ?? 1e9, Math.max(0.3, d)); }
   for (const w of sim.walks) if (w.busy && sim.inWay(w, pl.dir)) { const d = sim.wrap(w.s - pl.s) * pl.dir - w.half - pl.front; if (d > -0.5 && d < 120) stop = Math.min(stop ?? 1e9, Math.max(0.3, d - 0.8)); }
   if (sim.herd?.on) { const h = sim.herd, d = sim.wrap(h.s - pl.s) * pl.dir - h.half - h.stop - pl.front; if (d > -h.stop && d < 300) stop = Math.min(stop ?? 1e9, Math.max(0.3, d + 2)); }   // череда переходить дорогу
   const turn = leftTurn(net, route); if (turn && turn.dir === pl.dir && !sim.lets) {   // lets – зустрічний уже став і пропускає
     const d = sim.wrap(turn.s - pl.s) * pl.dir - pl.front;
-    if (d > -1 && d < 70) for (const c of sim.cars) if (c.active && c.dir !== pl.dir) { const a = sim.wrap(turn.s - c.s) * c.dir; if (a > -(c.k.hl + 12) && a < 30 + c.v * 10 && !yields(c, a)) { stop = Math.min(stop ?? 1e9, Math.max(0.3, d - 1)); break; } }
+    if (d > -1 && d < 70) { let first = 1e9; for (const c of sim.cars) if (c.active && c.dir !== pl.dir && after(c)) first = Math.min(first, sim.wrap(turn.s - c.s) * c.dir);   // хто їде за тим, що вже поступається, стане за ним
+      const wait = sim.cars.some(c => c.active && c.dir !== pl.dir && sim.wrap(turn.s - c.s) * c.dir <= first && blocks(net, sim, pl, turn, c, d)); if (wait) stop = Math.min(stop ?? 1e9, Math.max(0.3, d - 1), before(net, sim, pl, turn)); turn.go = !wait && d < 6; } else turn.go = false;
   }
   const node = sim.gate?.(); if (node) {   // перехрестя чи коло: де чекати й хто попереду на справжньому шляху (рахує потік, src/traffic/crossflow.js)
-    if (node.stop != null) stop = Math.min(stop ?? 1e9, Math.max(0.3, node.stop));
+    // звертаємо тут із траси: пропускати довгих на її дузі, якою ми не їдемо, не треба – таке місце чекання лежить ближче, ніж стоп-лінія
+    const out = exitAt(net, route), l = out !== null && Math.abs(sim.wrap(out - pl.s)) < 120 ? sim.lights.find(q => q.id === node.id) : null, early = l && node.stop != null && node.stop < sim.wrap(lineOf(net, l, pl.dir) - pl.s) * pl.dir - pl.front - 2;
+    if (node.stop != null && !early) stop = Math.min(stop ?? 1e9, Math.max(0.3, node.stop));
     if (node.inside || node.round) leader = node.leader ?? (node.inside ? null : leader); else if (node.leader && (!leader || node.leader.gap < leader.gap)) leader = node.leader;
   }
   return { limitKmh: limitAhead(net, pl.s, pl.dir), leader, stop, side: swingOut(net, pl), drop: nextDrop(net, pl) };
@@ -62,8 +114,8 @@ export function turnSignal(net, sim, pl, points, index, reach = 80, o = {}) {
   if (road && !node && !ring) { net.at(pl.s, o); const a = o.heading; net.at(pl.s + pl.dir * Math.max(20, way), o); if (Math.abs(bendOf(o.heading - a)) > 0.35) return 0; }   // так гне сама дорога
   return turn > 0 ? -1 : 1;
 }
-/** Водій уже стоїть і пропускає: чекати на нього не треба, інакше обидва стоятимуть вічно */
-const yields = (c, d) => c.v < 0.8 && d > c.k.hl;
+/** Водій уже стоїть і пропускає, або на перехресті вирішив їхати після нас (by, plan – src/traffic/junction.js): чекати на нього не треба, інакше обидва стоятимуть вічно */
+const yields = (c, d) => (c.v < 0.8 && d > c.k.hl) || after(c), after = c => c.mode === 'cross' && (c.go ? c.plan?.get('player') === -1 : c.by?.id === 'player');
 /** Місце відносно дороги біля воріт, поки до неї далі, ніж бачить net.project (12 м): { s, lat } або null */
 const GATES = new WeakMap(); const EDGE = 9.2;   // 2,5 м – стільки автопілот лишає до лінії, тож центр тягача стає рівно за EDGE від осьової
 function nearGate(net, x, z) {
@@ -113,9 +165,11 @@ function lower(b, a, road) {
 }
 /** Поза головною дорогою (двір, виїзд, плече перехрестя): що бачить водій. road(x, z) – world.nearestRoad: звідси ліміт тут і далі на плечі. Те саме, що scan() для дороги */
 export function scanOff(net, sim, b, heading, road) {
-  const limitKmh = road(b.x, b.z)?.limitKmh ?? 20, arm = armStop(net, sim, b, heading, road); if (arm) return { limitKmh, ...arm };
-  if (net.junctions?.some(q => !q.rc && (b.x - q.x) ** 2 + (b.z - q.z) ** 2 < 24 * 24)) return { limitKmh, stop: null };   // уже на перехресті: доїхати
-  return { limitKmh, stop: giveWay(net, sim, net.project(b.x, b.z), heading, {}, b) };
+  const limitKmh = road(b.x, b.z)?.limitKmh ?? 20, leader = ahead(sim, b, heading), arm = armStop(net, sim, b, heading, road), node = sim.gate?.(), from = node?.from && !/:(in|out)$/.test(node.from);
+  if (arm && from) { const stop = node.stop === null ? arm.stop : arm.stop === null ? Math.max(0.3, node.stop) : Math.min(arm.stop, Math.max(0.3, node.stop)), front = node.leader; return { limitKmh, leader: front && (!leader || front.gap < leader.gap) ? front : leader, stop, drop: arm.drop }; }   // хто кому поступається на перехресті, вирішує вузол: машини питають його ж
+  if (arm) return { limitKmh, leader, ...arm };
+  if (net.junctions?.some(q => !q.rc && (b.x - q.x) ** 2 + (b.z - q.z) ** 2 < 24 * 24)) return { limitKmh, leader, stop: null };   // уже на перехресті: доїхати
+  return { limitKmh, leader, stop: giveWay(net, sim, net.project(b.x, b.z), heading, {}, b) };
 }
 /** Сповільнення, щоб через gap метрів мати швидкість u. Зовсім поруч і майже з тією швидкістю – не бити по гальмах, а дотиснути за секунду */
 const need = (v, u, gap) => (v > u ? (v * v - u * u) / (2 * Math.max(0.3, (v + u) / 2, gap)) : 0);
@@ -149,8 +203,8 @@ export function createAutopilot() {
     const room = Math.min(stop ?? Infinity, left + 0.6) - 2.5; N = Math.max(N, halt(v, room)); let free = clamp(0.8 * (vt - v), -Q.b, Q.a);
     if (leader) {
       if (lv === null || Math.abs(leader.gap - gap0) > 6) { lv = leader.v; la = 0; } la += ((leader.v - lv) / dt - la) * (1 - Math.exp(-dt / 0.35)); lv = leader.v; gap0 = leader.gap;
-      const dv = v - leader.v, keep = 3 + Q.T * Math.max(0, leader.v), way = leader.gap - keep; free = Math.min(free, Math.max(dv < 0 ? -0.15 : -Q.b, 0.2 * way - 0.6 * dv));   // обігнали й від'їжджають – досить відпустити газ
-      N = leader.v < -1 ? Math.max(N, leader.gap > dv * 5 ? Math.min(Q.b, need(dv, 0, way)) : need(dv, 0, leader.gap - 4)) : Math.max(N, need(dv, 0, way > 0.5 ? way : leader.gap - 4), halt(v, leader.gap - 3 + (la < -0.4 ? leader.v ** 2 / (-2 * la) : 1e3 * Math.max(0, leader.v))));   // сам гальмує – рахувати до місця, де він стане
+      const dv = v - leader.v, keep = 3 + Q.T * Math.max(0, leader.v), way = leader.gap - keep; free = Math.min(free, Math.max(dv < 0 ? -0.15 - 0.6 * Math.max(0, 1 + dv / 1.2) : -Q.b, 0.2 * way - 0.6 * dv));   // обігнали й від'їжджають – досить відпустити газ; став упритул і їде з нашою швидкістю – плавно відстати
+      N = leader.v < -1 ? Math.max(N, leader.gap > dv * 5 ? Math.min(Q.b, need(dv, 0, way)) : need(dv, 0, leader.gap - 4)) : Math.max(N, need(dv, 0, way > 0.5 ? way : leader.gap - 4) - 0.7 * clamp(la, 0, 0.9), halt(v, leader.gap - 3 + (la < -0.4 ? leader.v ** 2 / (-2 * (dv < -1.5 ? Math.max(la, -3) : la)) : 1e3 * Math.max(0, leader.v))));   // сам гальмує – рахувати до місця, де він стане (ще швидший за нас – не вважати, що так і битиме по гальмах); розганяється – щойно рушив, тож проміжок росте й сам
     } else lv = null;
     // гальмувати починає, коли вже час, і тоді рівно до кінця; різкіше – лише якщо інакше не встигнути
     if (N > Q.b * 0.85) slowing = true; else if (N < Q.b * 0.3 && room > 6) slowing = false; const goal = Math.max(-6, slowing ? Math.min(free, -N * 1.04) : free), hard = N > 1.7 * Q.b;

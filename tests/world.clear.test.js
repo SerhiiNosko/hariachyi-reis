@@ -36,6 +36,17 @@ for (const id of ['east', 'kremenchuk']) test(`${id}: жодна споруда 
   assert.deepEqual(bad, []);
 });
 
+test('західний в’їзд до Харкова: високі квартали обабіч траси видно ще до знака, а вільної дороги до Валок не менше 900 м', () => {
+  const { roads, all } = wallsOf('east'), [q] = roads.map.quarters, a = roads.nearestRing(...q.from).s, b = roads.nearestRing(...q.to).s, out = { 1: 0, '-1': 0 };
+  for (const h of all) { const r = roads.nearestRing(h.x, h.z, 320); if (r && r.s > a && r.s < b && r.dist > 60 && h.hw > 12 && h.hl >= 6) out[Math.sign(r.lat)]++; } assert.ok(out[1] >= 9 && out[-1] >= 9, JSON.stringify(out));
+  const towns = roads.zones.filter(z => z.kind === 'town').sort((x, y) => x.s - y.s), i = towns.findIndex(z => z.centre || Math.abs(roads.wrapD(z.s, a)) < z.half), k = towns[i], n = towns[(i + 1) % towns.length]; assert.ok(roads.wrapD(n.s - n.half, k.s + k.half) >= 900, `${roads.wrapD(n.s - n.half, k.s + k.half)}`);
+});
+
+test('західний в’їзд: ряд перед кварталами стоїть увесь, до осі не ближче 14 м', () => {
+  const { roads, all } = wallsOf('east'); for (const [kind, near, lat, w = 14] of roads.map.quarters[0].front) {
+    const p = roads.at(roads.nearestRing(...near).s, lat, {}), h = all.find(q => Math.hypot(q.x - p.x, q.z - p.z) < 0.5 && Math.abs(q.hw - w / 2) < 0.1); assert.ok(h, `${kind} ${near}`); assert.ok(Math.abs(lat) - h.hl > 14, `${kind} ${lat}`); }
+});
+
 test('onRoad: довгий будинок поперек бічної вулиці не проходить, поруч із нею – проходить', () => {
   const { roads } = createLayout('east'), f = roads.branches.find(q => q.id === 'x_kharkiv:ahead'), put = (u, b, turn) => { const p = f.world(u, b); return onRoad(roads, p.x, p.z, f.heading + turn, 62, 14); };
   assert.ok(put(0, 90, 0)); assert.ok(put(30, 90, 0), 'торець на асфальті'); assert.ok(put(24, 90, 0.6)); assert.ok(!put(44, 110, 0)); assert.ok(put(12, 100, Math.PI / 2)); assert.ok(!put(20, 110, Math.PI / 2));

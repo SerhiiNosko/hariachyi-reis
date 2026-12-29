@@ -111,7 +111,7 @@ export function house(F, r, y0, lo, ground, keep) {
   /** Стіна з рядами вікон; відлік висоти – від підвіконня (sill у шейдері 0), інакше патьоки під вікнами йшли б рівною смугою. kind: 2 – вітрини, 1 – звичайна, 0 – глухий брандмауер; base вище першого поверху – еркер */
   const side = (u0, q0, u1, q1, kind, top = H, base = low, gr = up) => { const L = Math.hypot(u1 - u0, q1 - q0); if (!kind) { band(u0, q0, u1, q1, base, top, base, [KP], col); return; } const b = grid(L, gr, fh); if (base > g1) { band(u0, q0, u1, q1, g1, top, fh - b[3], [KW, ...b[0]], col, b[1]); return; } const a = grid(L, kind > 1 ? [2.2, 3.1, 2.7, 0.62] : [1.3, 3.2, 1.8, 1.2], g1); if (base < 0) band(u0, q0, u1, q1, base, 0, -1, [K.stone], STONE); band(u0, q0, u1, q1, 0, g1, -a[3], [K.wall, ...a[0]], kind > 1 && !wide ? '#b9b1a2' : col, a[1]); band(u0, q0, u1, q1, g1, top, fh - b[3], [KW, ...b[0]], col, b[1]); };
   const shop = row === 1 && !(r.real && fl < 3);
-  side(-W, D, W, D, shop ? 2 : 1); side(W, D, W, -D, r.r ? 1 : 0); side(W, -D, -W, -D, row === 3 ? 0 : 1); side(-W, -D, -W, D, r.l ? 1 : 0);
+  side(-W, D, W, D, shop ? 2 : 1); side(W, D, W, -D, r.r ? 1 : 0); side(W, -D, -W, -D, 1); side(-W, -D, -W, D, r.l ? 1 : 0);
   // дах: двосхилий уздовж вулиці, вальма – лише там, де немає сусіда; конструктивізм – плаский із парапетом
   if (wide) B(0, H, 0, w, 0.95, d, col, K.plaster, { top: '#8b8780', topK: [K.roof] });
   else {

@@ -33,7 +33,7 @@ export function createClearway(net, sim) {
       if (d > -0.5 && d < 1.6 && clear < 0.15) { pass = null; side = 0; stuck = WAIT; see.leader = { gap: 0.3, v: 0 }; way.on = false; } return way.on;   // не вписується – ще раз назад
     }
     // повз того, хто стоїть на узбіччі, – трохи лівіше, доки не мине причіп
-    let near = 0; for (const c of sim.cars) if (c.active && c.v < 4 && c.lat * pl.dir > 3) { const d = sim.wrap(c.s - pl.s) * pl.dir; if (d > -pl.rear - c.k.hl - 2 && d < 45) near = Math.min(near, Math.max(-0.45, c.lat * pl.dir - c.k.hw - pl.hw - 0.85 - LANE)); }
+    let near = 0; for (const list of [sim.cars, sim.loose]) for (const c of list) if (c.active && (list === sim.cars || c.id >= 1000) && c.v < 4 && c.lat * pl.dir > 3) { const d = sim.wrap(c.s - pl.s) * pl.dir; if (d > -pl.rear - c.k.hl - 2 && d < 45) near = Math.min(near, Math.max(-0.45, c.lat * pl.dir - c.k.hw - pl.hw - 0.85 - LANE)); }
     shy += clamp((to > 0.1 ? 0 : near) - shy, -0.4 * dt, 0.4 * dt); see.side = (see.side ?? 0) + to + shy;
     // стоїмо перед нерухомим
     const still = ob && ob.gap < 17 && Math.abs(ob.v) < 0.4 && !queue(ob.who); if (ob && Math.abs(ob.v) < 0.4 && !queue(ob.who) && !chore) see.leader.gap = Math.max(0.3, Math.min(see.leader.gap, ob.gap - NEED + 2));   // зупинитися не впритул, а так, щоб потім вивернути

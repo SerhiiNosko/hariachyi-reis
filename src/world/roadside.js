@@ -8,6 +8,15 @@ import { hash2 } from './noise.js';
 import { mark, since } from './knock.js'; import { avenueAt } from './avenues.js';
 import { furnishJunctions } from './junctions.js';
 
+/** 1.6 і 1.7 – лише на схилах, довших за таблицю 17 ДСТУ 4100-2002: похил, ‰ → довжина, м. Повертає [{ a, b, up, pct }], a…b за зростанням s; up = 1 – підйом за зростанням s */
+const LONG = [[80, 270], [70, 300], [60, 350], [50, 450], [40, 600]];
+export function steepRuns({ ring, L }) {
+  const { n, ds, y } = ring, w = Math.round(25 / ds), g = i => (y[(i + w) % n] - y[(i - w + n) % n]) / (2 * w * ds), up = i => { const v = g(((i % n) + n) % n); return Math.abs(v) >= 0.04 ? Math.sign(v) : 0; }, out = [];
+  let i0 = 0; while (i0 < n && up(i0)) i0++;          // відлік починаємо з рівного місця, щоб схил не розрізало на стику кільця
+  for (let i = i0; i < i0 + n; i++) { const t = up(i); if (!t) continue; let j = i; while (up(j) === t) j++; const len = (j - i) * ds, mean = Math.abs(y[j % n] - y[i % n]) / len, need = LONG.find(([k]) => mean * 1000 >= k - 0.5)?.[1]; if (need && len > need) out.push({ a: (i * ds) % L, b: (j * ds) % L, len, up: t, pct: Math.round(mean * 100) }); i = j - 1; }
+  return out;
+}
+
 export function buildRoadside(ctx) {
   const WATER = ctx.roads.rivers.level;
   const { roads, terrain, props, decals, signs, atlas, colliders, lamps, wires, pools, heads, knock } = ctx, { L } = roads, F = atlas.face, o = {}, q = {};
@@ -25,7 +34,13 @@ export function buildRoadside(ctx) {
   };
   const posts = [], sign = (s, dir, faces, lat = 7.5, size = 0.9) => { posts.push({ s: mod(s), dir, side: Math.sign(dir * lat) }); frame(s, dir * lat, dir, post(faces, size)); };
   /** Де поставити знак перед пікетом base: перша з відстаней off, на якій немає кишені для розвороту, мосту й сусіднього знака ближче ніж 18 м */
-  const spot = (base, dir, off) => { const s = off.map(d => base - dir * d).find(p => !roads.bridgeAt(p) && !roads.pockets.some(q => Math.abs(roads.wrapD(p, q.s)) < q.half + q.taper + 3) && !posts.some(t => t.dir === dir && t.side === dir && Math.abs(roads.wrapD(p, t.s)) < 18)); return s ?? base - dir * off[0]; };
+  const spot = (base, dir, off, wide = false) => { const s = [true, false].flatMap(hid => off.map(d => base - dir * d).filter(p => !hid || !shaded(p, dir, wide))).find(p => !roads.bridgeAt(p) && !roads.pockets.some(q => Math.abs(roads.wrapD(p, q.s)) < q.half + q.taper + 3) && !posts.some(t => t.dir === dir && t.side === dir && Math.abs(roads.wrapD(p, t.s)) < 18)); return s ?? base - dir * off[0]; };
+  // ── де стоятимуть ліхтарі: рахуємо до знаків, щоб знак не сховався за стовпом ──
+  const poles = [];
+  for (const q of roads.map.quarters ?? []) { const a = roads.nearestRing(...q.from).s, len = mod(roads.nearestRing(...q.to).s - a); for (let d = 0, i = 0; d < len; d += 38, i++) { const s = a + d, busy = e => sideAt(s, 30, e) || roads.wayside.some(w => w.side === e && Math.abs(roads.wrapD(w.s, s)) < 13), side = busy(i % 2 ? 1 : -1) ? (i % 2 ? -1 : 1) : i % 2 ? 1 : -1; if (!busy(side) && !roads.zones.some(z => z.kind === 'town' && Math.abs(roads.wrapD(s, z.s)) < z.half + 6)) poles.push({ s, side }); } }      // ліхтарі в'їзду: від перших будинків до знака міста
+  for (const z of roads.zones) if (z.kind === 'town') for (let d = -z.half + 20, i = 0; d < z.half - 10; d += z.village ? 44 : 38, i++) { let side = i % 2 ? 1 : -1; if (sideAt(z.s + d, 30, side)) side = -side; if (sideAt(z.s + d, 30, side)) continue; let at = z.s + d; for (const t of roads.network.stops) if (t.side === side) { const q = roads.wrapD(at, t.s); if (Math.abs(q) < 11) at += (q * side > 0 ? 11 : -11) * side - q; } poles.push({ s: at, side }); }
+  /** Чи ховає ліхтар знак на пікеті s від водія напрямку dir: вузький – стовп за 0,3–15 м перед ним, широкий щит – за 3–24 м */
+  const shaded = (s, dir, wide = false) => poles.some(p => { const d = roads.wrapD(s, p.s) * dir; return p.side === dir && (wide ? d > 3 && d < 24 : d > 0.3 && d < 15); });
   /** Те саме в довільній точці; h – напрямок руху водія, який читає знак; up – висота нижнього краю */
   const stand = (x, z, h, faces, up = 2) => { const b = props.at(x, z), y = terrain.heightAt(x, z); b.push(x, y, z, h); post(faces, 0.9, up)(b, x, y, z, h); b.pop(); };
   /** Крутіші зони всередині кривої: щити, відбійник і знак повороту належать їм, а не зовнішній зоні */
@@ -38,12 +53,17 @@ export function buildRoadside(ctx) {
     const near = z.town ? 100 : 300, gap = (from, to) => mod((to.s - from.s) * dir) - from.half + from.pad - to.half + to.pad, on = t => t !== z && !t.town === !z.town;
     if (curves.some(t => on(t) && gap(t, z) < near)) return; const more = curves.some(t => on(t) && gap(z, t) < near); sign(spot(a + dir * z.pad, dir, z.town ? [85, 70, 100] : [190, 170, 215, 240, 265, 290]), dir, [[(more ? F.bends : F.bend)(z.turn * dir)]]);
   };
+  /** 3.26: за скільки метрів після кривої обгін знову дозволено. −1 – знак не потрібен: заборону раніше скасовує перехрестя чи дорога збоку, або далі починається наступна крива зі своїм 3.25, або обігнати все одно не встигнути: вільно менше ніж 150 м */
+  const bans = s => !!roads.noPass[Math.floor(mod(s) / roads.ring.ds) % roads.ring.n], passAgain = (z, dir) => {
+    for (let d = 0; d <= 400; d += 5) { const s = z.s + dir * (z.half + d); if (nearBranch(s, 20) || roads.zones.some(t => t !== z && (t.kind === 'bend' || t.kind === 'hub') && Math.abs(roads.wrapD(s, t.s)) < t.half + 30)) return -1; if (!bans(s) && !roads.bridgeAt(s)) { for (let k = 5; k < 150; k += 5) if (bans(s + dir * k)) return -1; return d; } }
+    return -1;
+  };
   for (const z of roads.zones) for (const dir of [1, -1]) {
     const a = z.s - dir * z.half, e = z.s + dir * z.half;
     if (z.kind === 'town') { const [here, there] = dir > 0 ? z.ends ?? [1, 1] : [...(z.ends ?? [1, 1])].reverse(); if (here) sign(a, dir, [[F.town(z.name), 0.0045 * F.town(z.name).a * 128 * 1.35], ...[]]); sign(a + (here ? dir * 24 : 0), dir, [[F.limit(50)]]); if (there) sign(e, dir, [[F.town(z.name, true), 0.0045 * F.town(z.name, true).a * 128 * 1.35]]); }
     else if (z.kind === 'hub') { const after = roads.limitAt(e + dir * 5); sign(a, dir, [[F.limit(z.limit)]]); if (after > z.limit) sign(e + dir * 4, dir, [[F.limit(after)]]); }
     else if (z.kind === 'speed') sign(a + dir * 6, dir, [[F.limit(z.limit)]]);
-    else { const outer = inner(z).length > 0, after = roads.limitAt(e + dir * 5); if (!outer) warn(z, dir, a); sign(a, dir, [[F.limit(z.limit)], [F.noPass()]]); if (after > z.limit) sign(e + dir * 4, dir, [[F.limit(after)]]); if (outer) continue;
+    else { const outer = inner(z).length > 0, after = roads.limitAt(e + dir * 5); if (!outer) warn(z, dir, a); sign(a, dir, [[F.limit(z.limit)], [F.noPass()]]); const free = passAgain(z, dir), same = free >= 0 && free < 30; if (after > z.limit) sign(e + dir * 4, dir, [[F.limit(after)], ...(same ? [[F.noPassEnd()]] : [])]); else if (same) sign(e + dir * 4, dir, [[F.noPassEnd()]]); if (free >= 30) sign(e + dir * (free + 4), dir, [[F.noPassEnd()]]); if (outer) continue;
       // щити «напрямок повороту» на зовнішньому боці кривої
       const tight = z.limit < 70, K = z.pad + (tight ? 0 : 15);   // на крутих – частіше й лицем до того, хто під'їжджає
       for (let d = -z.half + K; d <= z.half - K; d += tight ? 13 : 26) frame(z.s + dir * d, dir * Math.sign(z.turn * dir) * 8.4, dir, (b, x, y, zz, h) => { const r = F.chevron(z.turn * dir), from = mark(b, signs); b.cyl(-0.5, -0.3, -0.06, 0.04, 1.75, 5, '#a9adb0', zinc).cyl(0.5, -0.3, -0.06, 0.04, 1.75, 5, '#a9adb0', zinc).box(0, 0.88, 0, 1.68, 0.56, 0.03, '#8e9396', { ...zinc, skip: 's' }); signs.add(r, x, y + 1.16, zz, h, 1.7); knock?.add({ kind: 'sign', x, y, z: zz, h, half: 0.8, H: 1.5 }, since(from)); }, undefined, tight ? -dir * 16 * roads.at(z.s + dir * d, 0, {}).k : 0);
@@ -54,13 +74,17 @@ export function buildRoadside(ctx) {
     if (c.kind === 'light') { sign(c.s - dir * 150, dir, [[F.lightAhead()]]); const a = legCity(c.s + dir * 30, dir); sign(c.s - dir * 95, dir, [[F.guide(roads.legAt(c.s), [{ name: a.city, arrow: 'up' }]), 2.7]], 9); }
     else if (c.kind === 'crosswalk') { sign(spot(c.s, dir, [80, 65, 50, 95]), dir, [[F.walkAhead()]]); sign(c.s - dir * 3.4, dir, [[F.walk()]], 6.9); sign(c.s + dir * 3.28, dir, [[F.walk()]], -6.9); }
     else { const f = roads.branches.filter(b => Math.abs(roads.wrapD(b.s, c.s)) < 1), sd = f.length > 1 ? 0 : f[0].side * dir;
-      if (f[0].yard) { const a = legCity(c.s + dir * 30, dir); sign(c.s - dir * 130, dir, [[F.guide(f[0].leg, [{ name: a.city, arrow: 'up' }, { name: f[0].name, arrow: sd > 0 ? 'right' : 'left' }]), 3.6]], 9.4); } else sign(spot(c.s, dir, [110, 125, 95, 140]), dir, [[F.side(sd)]]); }
+      if (f[0].yard) { const a = legCity(c.s + dir * 30, dir); sign(spot(c.s, dir, [130, 136, 142, 148, 154, 124, 118], true), dir, [[F.guide(f[0].leg, [{ name: a.city, arrow: 'up' }, { name: f[0].name, arrow: sd > 0 ? 'right' : 'left' }]), 3.6]], 9.4); } else sign(spot(c.s, dir, [110, 125, 95, 140]), dir, [[F.side(sd)]]); }
   }
   for (const f of roads.branches) if (!f.hub) { const w = f.world(-7.6, 23), y = terrain.heightAt(w.x, w.z), h = f.heading + Math.PI, b = props.at(w.x, w.z), from = mark(b, signs); b.push(w.x, y, w.z, h).cyl(0, -0.3, 0, 0.038, 3.1, 6, '#a9adb0', zinc).pop(); signs.add(F.giveWay(), w.x, y + 2.4, w.z, h, 0.9); knock?.add({ kind: 'sign', x: w.x, y, z: w.z, h, H: 2.8, flat: true }, since(from)); }
   for (const g of holeGroups(roads.network.holes)) if (g.holes.length > 1) sign(spot(g.dir > 0 ? g.s0 : g.s1, g.dir, [SIGN, SIGN + 20, SIGN + 40, SIGN + 60, SIGN + 90]), g.dir, [[F.pothole()]]);      // розбита ділянка – попередження 1.12 за 150 м; перед однією ямою знака немає
   // 1.35 – за 200 м до переїзду череди (його місце знає src/fauna/herd.js); 1.36 – на під'їзді до соснового лісу біля траси
   const herds = roads.map.id === 'east' ? crossings(roads.network) : []; for (const h of herds) for (const dir of [1, -1]) sign(spot(h.s, dir, [200, 225, 250, 275, 180]), dir, [[F.cattle()]]);
   for (const w of roads.map.pines ?? []) { const s = roads.nearestRing(...w.near).s; for (const dir of [1, -1]) { const p = s - dir * (w.half + 160); if (!herds.some(h => Math.abs(roads.wrapD(h.s, p)) < 260) && !roads.bridgeAt(p) && !nearBranch(p, 40) && roads.limitAt(p) > 50) sign(p, dir, [[F.deer()]]); } }
+  // 1.6, 1.7 – довгі круті схили; довжину (понад 500 м) каже табличка 7.2.1
+  for (const q of steepRuns(roads)) for (const dir of [1, -1]) { const base = dir > 0 ? q.a : q.b, off = (roads.limitAt(base - dir * 60) <= 50 ? [100, 85, 70, 55] : [150, 170, 190, 215, 240, 265, 290, 120, 95, 70, 50, 35, 20]).filter(d => !nearBranch(base - dir * d, 14) && !roads.hubs.some(h => { const k = roads.wrapD(base, h.s) * dir; return k > 0 && k < d; })); if (off.length) sign(spot(base, dir, off), dir, [[F.slope(q.up * dir, q.pct)], ...(q.len > 500 ? [[F.span(Math.round(q.len / 50) * 50), 0.8]] : [])]); }
+  // 5.42.1 – стоянки закладів (бічні дороги з lot): за поворотом, для того, хто заїжджає
+  for (const f of roads.sides) if (f.lot) { const p = f.world(7.6, 20.5); stand(p.x, p.z, f.heading, [[F.park(), 0.8]]); }
   const kms = []; for (let k = 1; k < L / 1000; k++) if (!nearBranch(k * 1000, 40) && !roads.bridgeAt(k * 1000)) frame(k * 1000, 7.1, 1, (b, x, y, z, h) => { const from = mark(signs), i = kms.push({ x, y, z, h: h + Math.PI }) - 1; for (const [e, d] of [[0, 0.07], [Math.PI, 0.058]]) signs.add(F.km(k), x + Math.sin(h + e) * d, y + 1.75, z + Math.cos(h + e) * d, h + e, 0.5); knock?.add({ kind: 'sign', x, y, z, h, H: 2, flat: true }, [...since(from), ctx.instance?.('km_post', i)].filter(Boolean)); });
   for (let k = 0; k < 6; k++) { const s = (k + 0.5) / 6 * L; if (!nearBranch(s, 80) && !roads.bridgeAt(s)) sign(s, 1, [[F.main(), 0.8]]); }
 
@@ -112,6 +136,14 @@ export function buildRoadside(ctx) {
     strip(6.24, -0.1, 6.25, up, '#c9c6be', conc); strip(6.25, up, 6.55, up, '#d2cfc7', conc); strip(6.55, up, w - 0.15, up, city ? '#b3a99c' : '#b9b5ab', { tex: T.paving, rough: 0.92, scale: 2.2 }); strip(w - 0.15, up, w, up, '#c9c6be', conc); strip(w, up, w + 0.01, -0.05, '#a9a69e', conc);
   } }
 
+  // тротуари вздовж бічних плечей: ті самі бордюр і плитка; кінець закрито торцем
+  for (const f of roads.branches) if (f.pave) for (const side of [1, -1]) { const n = Math.round((f.pave.to - f.pave.from) / 4), step = (f.pave.to - f.pave.from) / n, w = roads.walkEdge, up = 0.1; for (let i = 0; i < n; i++) {
+    const e0 = f.pave.from + step * i, e1 = e0 + step, m = f.world(0, e0), b = props.at(m.x, m.z), P = (e, l, y) => { const p = f.world(l * side, e); return [p.x, f.at(e) + y, p.z]; };
+    const strip = (l0, y0, l1, y1, col, o) => { const a = P(e0, l0, y0), c = P(e1, l0, y0), e = P(e1, l1, y1), g = P(e0, l1, y1); side > 0 ? b.quad(a, g, e, c, col, o) : b.quad(g, a, c, e, col, o); };
+    strip(6.24, -0.1, 6.25, up, '#c9c6be', conc); strip(6.25, up, 6.55, up, '#d2cfc7', conc); strip(6.55, up, w - 0.15, up, '#b3a99c', { tex: T.paving, rough: 0.92, scale: 2.2 }); strip(w - 0.15, up, w, up, '#c9c6be', conc); strip(w, up, w + 0.01, -0.05, '#a9a69e', conc);
+    if (i === n - 1) { const a = P(e1, 6.25, up), c = P(e1, w, up), g = P(e1 + 0.01, w, -0.05), h = P(e1 + 0.01, 6.25, -0.1); side > 0 ? b.quad(a, c, g, h, '#c9c6be', conc) : b.quad(c, a, h, g, '#c9c6be', conc); }
+  } }
+
   // тротуари довкола міських вузлів: ті самі бордюр і плитка
   const up = 0.1, WALK = roads.walkEdge, pave = { tex: T.paving, rough: 0.92, scale: 2.2 }; for (const h of roads.hubs) if (h.city) for (const [a0, a1, col, o2, face] of [[6.25, 6.55, '#d2cfc7', conc, 0], [6.55, WALK - 0.15, '#b3a99c', pave], [WALK - 0.15, WALK, '#c9c6be', conc, 1]]) for (const Q of hubBand(roads, h, a0 - ASPHALT, a1 - ASPHALT)) {
     const b = props.at(Q[0].x, Q[0].z), y = h.y + up, I = Q.map(p => b.vert(p.x, y, p.z, 0, 1, 0, p.x / 2.2, p.z / 2.2, col, o2)), turn = Q.reduce((a, p, i) => { const q = Q[(i + 1) % Q.length]; return a + (p.z * q.x - p.x * q.z); }, 0) > 0;      // візерунок плитки – за координатами світу, без швів
@@ -127,7 +159,7 @@ export function buildRoadside(ctx) {
       b.lathe(0, -0.4, 0, [[0.13, 0], [0.13, 1.2], [0.085, 1.3], [0.06, 8.9]], 7, '#8c9295', zinc).rod([0, 8.4, 0], [-1.9, 9, 0], 0.04, 5, '#8c9295', zinc).box(-2.15, 8.93, 0, 0.75, 0.1, 0.28, '#6a7073', zinc).box(-2.15, 8.905, 0, 0.6, 0.03, 0.22, '#ffd9a0', { emit: -9, skip: 't' });
       const c = Math.cos(h), sn = Math.sin(h); lamps.push({ x: x - c * 2.15, y: y + 8.8, z: z + sn * 2.15, r: 1.9, col: [1, 0.72, 0.4], pow: 1 }); pools.push({ x: x - c * 3, y: y + 0, z: z + sn * 3, r: 9.5, s, lat: on }); if (!y0) colliders.add(x, z, 0.14, 0.14, h, 'barrier');
   }
-  for (const z of roads.zones) if (z.kind === 'town') for (let d = -z.half + 20, i = 0; d < z.half - 10; d += z.village ? 44 : 38, i++) { let side = i % 2 ? 1 : -1; if (sideAt(z.s + d, 30, side)) side = -side; if (sideAt(z.s + d, 30, side)) continue; let at = z.s + d; for (const t of roads.network.stops) if (t.side === side) { const q = roads.wrapD(at, t.s); if (Math.abs(q) < 11) at += (q * side > 0 ? 11 : -11) * side - q; } lamp(at, side); }
+  for (const p of poles) { for (let k = 0, t; k < 3 && (t = posts.find(t => t.dir === p.side && t.side === p.side && (d => d > 0.3 && d < 15)(roads.wrapD(t.s, p.s) * p.side))); k++) p.s = t.s + p.side * 1.3; lamp(p.s, p.side); }      // знак, якому місця не вибирати, – перед стовпом, а не за ним
 
   // ── переходи, стоп-лінії, світлофори ──
   const band = (f, s0, s1, l0, l1) => decals.add([0, 1, 2, 3].map(i => f(i === 1 || i === 2 ? s1 : s0, i > 1 ? l1 : l0))), ringP = (s, l) => { const p = roads.at(s, l, q); return [p.x, p.y, p.z]; };
@@ -151,5 +183,7 @@ export function buildRoadside(ctx) {
     if (prev && s - prev.s < 130) pts.forEach((p, i) => wires.span(prev.pts[i], p, 0.55 * ((s - prev.s) / 38) ** 1.4)); prev = { s, pts };
   }
 
-  return { rails, kms };
+  /** 1.33 «Діти» перед школою (де вона – знає flags.js): по одному знаку на напрямок, за 50–100 м, якнайдалі від сусідніх. Не лишається й 25 м до сусіднього або між знаком і школою перехрестя – знака немає */
+  const nearSchool = s => { for (const dir of [1, -1]) { let best = null; for (let d = 50; d <= 100; d += 5) { const p = s - dir * d; if (nearBranch(p, 14) || roads.bridgeAt(p) || shaded(p, dir) || roads.hubs.some(h => { const k = roads.wrapD(s, h.s) * dir; return k > 0 && k < d; })) continue; const m = Math.min(...posts.filter(t => t.dir === dir && t.side === dir).map(t => Math.abs(roads.wrapD(p, t.s)))); if (m >= 25 && (!best || m > best.m)) best = { p, m }; } if (best) sign(best.p, dir, [[F.kids()]]); } };
+  return { rails, kms, nearSchool, posts };
 }

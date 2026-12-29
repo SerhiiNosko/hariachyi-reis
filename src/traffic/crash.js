@@ -97,9 +97,9 @@ export function createCrash(net, { cars, rest = [], ground = null, solids = null
   /** Смуга, на яку машина дивиться: розвернуло – їде далі туди, куди дивиться ніс */
   const lay = c => { toRoad(net, c.x, c.z, c.s, R0); c.s = R0.s; c.lat = R0.lat; const e = turnTo(c.heading - R0.h), n = Math.abs(Math.sin(e)), d = Math.abs(Math.cos(e)); c.k.hl = d * c.body.hl + n * c.body.hw; c.k.hw = n * c.body.hl + d * c.body.hw; c.v = -(c.vx * Math.sin(R0.h) + c.vz * Math.cos(R0.h)) * c.dir; return e; };
   function release(c) {
-    if (c.body) return; if (c.id >= 1000 && !home.has(c)) home.set(c, { x: c.x, y: c.y, z: c.z, heading: c.heading, pitch: c.pitch, s: c.s, lat: c.lat, dir: c.dir });
+    if (c.body) return; if (c.id >= 1000) c.active = true; if (c.id >= 1000 && !home.has(c)) home.set(c, { x: c.x, y: c.y, z: c.z, heading: c.heading, pitch: c.pitch, s: c.s, lat: c.lat, dir: c.dir });
     const m = MASS[c.kind] ?? MASS.car; c.body = c.k; c.k = { ...c.k }; c.m = m; c.I = m * (c.body.hl ** 2 + c.body.hw ** 2) / 3; const v = c.v ?? 0; c.vx = -Math.sin(c.heading) * v; c.vz = -Math.cos(c.heading) * v; c.w = 0;
-    c.free = 'slide'; c.mode = 'wreck'; c.over = null; c.rude = false; c.tap = 0; c.stunned = 0; c.stuck = 0; c.dv = 0; c.idle = 0; c.lost = 0; c.steps = 0; c.path = c.search = null; c.wide = 0; c.shy = 0; c.blink = 2; c.brake = true; c.flash = 0; c.acc = 0; c.roll = 0; loose.push(c);
+    c.free = 'slide'; c.mode = 'wreck'; c.over = null; c.rude = false; c.tap = 0; c.stunned = 0; c.stuck = 0; c.dv = 0; c.idle = 0; c.lost = 0; c.steps = 0; c.shove = false; c.path = c.search = null; c.wide = 0; c.shy = 0; c.blink = 2; c.brake = true; c.flash = 0; c.acc = 0; c.roll = 0; loose.push(c);
   }
   /** Сильний удар зі зміною швидкості dv у точці h: запам'ятати місце для вм'ятини – у координатах кузова: u праворуч, f уперед */
   function note(c, h, dv, by) {
@@ -145,10 +145,10 @@ export function createCrash(net, { cars, rest = [], ground = null, solids = null
   }
 
   // ── від'їзд: водій заводить машину й вивертає у смугу, вперед і назад, нікого не торкаючись ──
-  /** Чи торкнеться машина когось у позі (x, z, h); m – запас, м */
-  function inside(c, x, z, h, parts, m) {
+  /** Чи торкнеться машина когось у позі (x, z, h); m – запас, м; skip(o) – кого з припаркованих не рахувати */
+  function inside(c, x, z, h, parts, m, skip = null) {
     F.x = x; F.z = z; F.heading = h; F.hw = c.body.hw + m; F.hl = c.body.hl + m; let d = 0; const test = o => { if (obbHit(F, o, H) && H.depth > d) d = H.depth; };
-    for (const p of parts) test(p); for (const o of cars) if (o !== c && o.active && around(o, x, z, c.body.hl)) test(bodyOf(o, B)); for (const o of rest) if (o !== c && around(o, x, z, c.body.hl)) test(bodyOf(o, B)); if (solids) { const n = solids(x, z, c.body.hl + 1, near); for (let i = 0; i < n; i++) if (near[i].kind !== 'car') test(near[i]); }
+    for (const p of parts) test(p); for (const o of cars) if (o !== c && o.active && around(o, x, z, c.body.hl)) test(bodyOf(o, B)); for (const o of rest) if (o !== c && !skip?.(o) && around(o, x, z, c.body.hl)) test(bodyOf(o, B)); if (solids) { const n = solids(x, z, c.body.hl + 1, near); for (let i = 0; i < n; i++) if (near[i].kind !== 'car') test(near[i]); }
     return d;
   }
   /** Чи наближається хтось тією смугою, яку перекриє наступна поза b, а зараз вона вільна. Чекав довго – виїжджає сміливіше: інші загальмують */
@@ -163,7 +163,7 @@ export function createCrash(net, { cars, rest = [], ground = null, solids = null
     if (!c.path) {
       if (!c.search) {
         const walls = [], r = 24 + c.body.hl, add = o => walls.push({ x: o.x, z: o.z, heading: o.heading, hw: o.hw, hl: o.hl }); for (const p of parts) add(p); for (const o of [...cars, ...rest]) if (o !== c && o.active !== false && (o.x - c.x) ** 2 + (o.z - c.z) ** 2 < r * r) add(bodyOf(o, B)); if (solids) { const n = solids(c.x, c.z, r, near); for (let i = 0; i < n; i++) if (near[i].kind !== 'car') add(near[i]); }
-        net.at(c.s, Q0); c.search = createManoeuvre(c, c.body, { x: Q0.x, z: Q0.z, heading: Q0.heading, k: Q0.k ?? 0 }, walls, { lane: LANE, edge: Math.max(6.4, c.body.hl + 3.8) + [0, 3.2, 7][c.wide], aside: c.dv > HARD, clear: c.wide === 2 });   // довга машина, щоб розвернутися, заїжджає й на траву; дерева, стіни й відбійники – у walls
+        net.at(c.s, Q0); c.search = createManoeuvre(c, c.body, { x: Q0.x, z: Q0.z, heading: Q0.heading, k: Q0.k ?? 0 }, walls, { lane: LANE, edge: Math.max(6.4, c.body.hl + 3.8) + [0, 3.2, 7][c.wide], aside: c.dv > HARD, clear: c.wide === 2 || home.has(c), side: c.wide < 2 && home.has(c) ? Math.sign(home.get(c).lat) : 0 });   // довга машина, щоб розвернутися, заїжджає й на траву; дерева, стіни й відбійники – у walls
       }
       // не виходить – шукає ширше, травою; зовсім ніяк – хоч з'їхати зі смуг
       const res = c.search.step(160); if (res === null) return false; c.search = null; if (!res) { c.wide = (c.wide + 1) % 3; return c.wide ? false : null; } c.wide = 0; c.path = res; c.leg = 0; c.go = 0; c.sp = 0; c.held = 0;
@@ -182,12 +182,26 @@ export function createCrash(net, { cars, rest = [], ground = null, solids = null
   const drop = i => { loose[i] = loose[loose.length - 1]; loose.pop(); };
   /** Чи займає машина смуги */
   const blocks = c => Math.abs(c.lat) - c.k.hw < 3.9;
+  /** Припаркована після дотику: гравець далеко – одразу знову на місці; поруч – за HOME с сама звільняє дорогу: зсунута трохи докочується на місце, решта вивертає на узбіччя. Смуга не перекрита довше за 100 с */
+  const HOME = 20, loosened = o => home.has(o);
+  function settleIn(c, i, dt, parts, gone, look) {
+    const h = home.get(c), far = Math.abs(gone) > 160 || gone * look < -60, back = dents => { Object.assign(c, h, { k: c.body, body: null, free: '', v: 0, blink: 0, brake: false, roll: 0, vx: 0, vz: 0, w: 0 }, dents); home.delete(c); drop(i); }; c.idle += dt; c.brake = false;
+    if ((far && c.lost > 3 || c.lost > 100 && blocks(c)) && inside(c, h.x, h.z, h.heading, parts, 0.1, loosened) <= 0.02) return back({ dents: null });   // інші зсунуті не заважають: вони теж вертаються
+    c.blink = c.idle < HOME + 8 || c.free === 'drive' ? 2 : 0; if (c.idle < HOME + c.id % 8) return;
+    if (c.free === 'drive') { const q = drive(c, dt, parts); if (q === 'aside') { c.free = 'stay'; c.vx = c.vz = c.w = 0; } else if (q === null || c.steps > 6) { c.free = 'wait'; c.shove = true; c.idle = HOME - 4; c.steps = 0; c.vx = c.vz = c.w = 0; } return; }
+    const dx = h.x - c.x, dz = h.z - c.z, d = Math.hypot(dx, dz), e = turnTo(h.heading - c.heading), aside = Math.abs(dx * Math.cos(h.heading) - dz * Math.sin(h.heading));
+    if (d < 2.6 && Math.abs(e) < 0.6 && (aside < 0.5 || c.shove)) {   // дрібниця – докочується й рівняється; більше – вивертає, як усі
+      const k = Math.min(1, 0.35 * dt / Math.max(d, Math.abs(e) * 2, 1e-6)), now = inside(c, c.x, c.z, c.heading, parts, 0.05); if (k >= 1) return back({}); if (inside(c, c.x + dx * k, c.z + dz * k, c.heading + e * k, parts, 0.05) > Math.max(0.02, now)) return; c.x += dx * k; c.z += dz * k; c.heading += e * k; return;
+    }
+    if (blocks(c)) { c.free = 'drive'; c.wide = 0; c.path = c.search = null; c.steps = 0; }
+  }
   function sit(c, i, dt, parts, focusS, look) {
-    c.lost += dt; const gone = wrap(net, c.s - focusS), away = Math.abs(gone) > 90 || gone * look < -25, parkedCar = c.id >= 1000, wait = parkedCar ? 1e9 : c.dv < 1.5 ? 2.5 : c.dv < 3 ? 6 : 20 + (c.id * 7 % 9);
-    // ніхто не дивиться: припаркована – знову на місці, решту забрав евакуатор; дорогу машина не перекриває довше за дві хвилини
-    if (parkedCar ? Math.abs(gone) > 420 || blocks(c) && (away && c.lost > 45 || c.lost > 100) : blocks(c) && (away && c.lost > 60 || c.lost > 130)) { if (parkedCar) { const h = home.get(c); bodyOf(c, F); Object.assign(F, h); if (inside({ ...c, body: c.body }, h.x, h.z, h.heading, parts, 0.1) > 0.02) return; Object.assign(c, h, { k: c.body, body: null, free: '', v: 0, dents: null, blink: 0, roll: 0, vx: 0, vz: 0, w: 0 }); home.delete(c); } else { c.active = false; c.k = c.body; c.body = null; c.free = ''; } drop(i); return; }
+    c.lost += dt; const gone = wrap(net, c.s - focusS), away = Math.abs(gone) > 90 || gone * look < -25, parkedCar = c.id >= 1000, wait = c.dv < 1.5 ? 2.5 : c.dv < 3 ? 6 : 20 + (c.id * 7 % 9);
     if (c.free === 'slide') { c.free = 'wait'; c.idle = 0; c.steps = 0; c.path = c.search = null; }
-    c.idle += dt; if (parkedCar) { c.blink = c.idle < 25 ? 2 : 0; c.brake = false; return; }
+    if (parkedCar) { settleIn(c, i, dt, parts, gone, look); return; }
+    // ніхто не дивиться: забрав евакуатор; дорогу машина не перекриває довше за дві хвилини
+    if (blocks(c) && (away && c.lost > 60 || c.lost > 130)) { c.active = false; c.k = c.body; c.body = null; c.free = ''; drop(i); return; }
+    c.idle += dt;
     if (c.free === 'wait' && c.idle > wait) { if (!blocks(c) && c.dv > HARD || Math.abs(c.lat) - c.k.hw > 5.6) c.free = 'stay'; else c.free = 'drive'; }   // дуже побита або вже за узбіччям – лишається там
     if (c.free === 'drive' && !c.path && straight(c, parts)) { lay(c); backToLane(c); c.v = 0; drop(i); return; }
     if (c.free === 'drive') { const q = drive(c, dt, parts); if (q === 'lane') { lay(c); backToLane(c); drop(i); return; } if (q === 'aside') c.free = 'stay'; else if (q === null || c.steps > 6) { c.free = 'wait'; c.idle = Math.min(wait, 20) - 6; c.steps = 0; c.vx = c.vz = c.w = 0; } }

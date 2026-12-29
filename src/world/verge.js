@@ -11,7 +11,7 @@ const zinc = { tex: 0, rough: 0.5, metal: 0.6 };
 const freeAt = ({ roads, land, terrain }, taken, s, side, lat, half, r) => {
   const near = (list, m) => list.some(t => Math.abs(roads.wrapD(t.s, s)) < (t.half ?? 0) + m + half);
   if (near(roads.zones, 40) || near(roads.bridges, 70) || near(roads.controls, 70) || near(roads.plazas, 60) || near(roads.wayside.filter(w => w.side === side), 22) || near(roads.exits.filter(e => e.side === side), 7)) return null;
-  const p = roads.at(s, side * lat, {}); if (roads.rivers.shore(p.x, p.z) < 25 || land.settled(p.x, p.z) > 0.2 || land.wood(p.x, p.z, 0) > 0.3 || land.pine(p.x, p.z) > 0.2 || land.held(p.x, p.z, r + 4)) return null;
+  const p = roads.at(s, side * lat, {}); if (roads.rivers.shore(p.x, p.z) < 25 || land.settled(p.x, p.z, false) > 0.2 || land.wood(p.x, p.z, 0) > 0.3 || land.pine(p.x, p.z) > 0.2 || land.held(p.x, p.z, r + 4)) return null;
   if (taken.some(t => (t.x - p.x) ** 2 + (t.z - p.z) ** 2 < (t.r + r + 1) ** 2) || Math.abs(terrain.heightAt(p.x, p.z) - p.y) > 3.2) return null;
   return p;
 };

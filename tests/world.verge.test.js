@@ -16,6 +16,10 @@ test('щити: не частіше ніж один на 700 м, поза міс
   boards.forEach((b, i) => { const n = boards[(i + 1) % boards.length]; assert.ok(Math.abs(R.wrapD(n.s, b.s)) >= 699, `щити ${b.s} і ${n.s}`); assert.ok(!inTown(b.s) && !R.bridgeAt(b.s)); assert.ok(b.lat - b.half > CLEAR); });
   assert.ok(low.boards.length < boards.length && low.boards.length > 0); assert.equal(low.heaps.length, 0);
 });
+test('щити: спальні райони при трасі їх не витісняють – на в’їзді до Харкова щит стоїть', () => {
+  const { boards } = furnish(), [q] = R.map.quarters, a = R.nearestRing(...q.from).s, b = R.nearestRing(...q.to).s; assert.ok(boards.some(t => t.s > a && t.s < b));
+  const p = R.at((a + b) / 2, -90, {}); assert.ok(land.settled(p.x, p.z) > 0.9 && land.settled(p.x, p.z, false) < 0.1);
+});
 test('щити: жарт і факт чергуються, за рейс в один бік жоден напис не повторюється, на двох боках щита – різне', () => {
   const { boards, faces } = furnish(); for (const side of [0, 1]) { const run = faces.filter((_, i) => i % 2 === side); assert.equal(run.length, boards.length); assert.equal(new Set(run).size, run.length); run.forEach((f, i) => { if (i) assert.notEqual(f < JOKES, run[i - 1] < JOKES, `два однакові за видом щити поспіль: ${i}`); }); }
   boards.forEach((_, i) => assert.notEqual(faces[2 * i], faces[2 * i + 1])); assert.ok(faces.every(f => f < JOKES + FACTS)); assert.equal(boardFace(0, 1) < JOKES, true);
@@ -40,9 +44,13 @@ test('атлас знаків: усі знаки, вказівники й щит
   // у Node полотна немає, тож малювання – порожні виклики, а розкладка комірок справжня: саме вона кидає «Атлас знаків переповнено»
   const nop = new Proxy({}, { get: (o, k) => (k === 'measureText' ? () => ({ width: 100 }) : k in o ? o[k] : () => nop), set: (o, k, v) => { o[k] = v; return true; } }), old = globalThis.document; globalThis.document = { createElement: () => ({ getContext: () => nop }) };
   try {
-    const [{ createSignAtlas, SignMesh }, { buildRoadside }, { buildSettlements }, { buildSites }, { placeWayside }, { createCity }, { Decals, Wires }] = await Promise.all(['signs', 'roadside', 'settlement', 'sites', 'wayside', 'city', 'effects'].map(f => import(`../src/world/${f}.js`)));
-    const ctx = { roads: R, terrain, land, colliders: createColliders(), props: new Props(), decals: new Decals(), wires: new Wires(), signs: new SignMesh(), atlas: createSignAtlas(), lamps: [], pools: [], heads: [], smoke: [], fires: [], city: createCity() };
-    Object.assign(ctx, buildRoadside(ctx)); const towns = buildSettlements(ctx); buildSites(ctx); furnishVerge(ctx, towns.taken); placeWayside(ctx, towns.taken, towns.garden); for (let i = 0; i < JOKES + FACTS; i++) ctx.atlas.face.billboard(i);
+    const [{ createSignAtlas, SignMesh }, { buildRoadside }, { buildSettlements }, { buildSites }, { placeWayside }, { createCity }, { Decals, Wires }, { placeFlags }, { furnishCampus }, { furnishHalushka }, { REGIONS }] = await Promise.all(['signs', 'roadside', 'settlement', 'sites', 'wayside', 'city', 'effects', 'flags', 'campus', 'halushka', 'layout'].map(f => import(`../src/world/${f}.js`)));
+    // той самий порядок, що й в index.js: місце на аркуші залежить від нього
+    for (const id of Object.keys(REGIONS)) {
+      const { roads, terrain, land } = createLayout(id), ctx = { roads, terrain, land, colliders: createColliders(), props: new Props(), decals: new Decals(), wires: new Wires(), signs: new SignMesh(), atlas: createSignAtlas(), lamps: [], pools: [], heads: [], smoke: [], fires: [], city: createCity() };
+      Object.assign(ctx, buildRoadside(ctx)); const towns = buildSettlements(ctx); buildSites(ctx); furnishCampus(ctx, towns.garden); furnishHalushka(ctx, towns.taken); furnishVerge(ctx, towns.taken); placeFlags(ctx, towns, towns.taken); placeWayside(ctx, towns.taken, towns.garden); for (let i = 0; i < JOKES + FACTS; i++) ctx.atlas.face.billboard(i);
+      assert.ok(ctx.atlas.used() < 0.99, `${id}: аркуш заповнено на ${(100 * ctx.atlas.used()).toFixed(1)} %`);
+    }
   } finally { globalThis.document = old; }
 });
 test('у Лісопарку немає посівів і копиць', () => {

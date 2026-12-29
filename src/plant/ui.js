@@ -7,6 +7,7 @@ import { MATERIALS } from '../ported/sim/materials.js';
 import { drawingSvg, lineChart, HOT } from './charts.js';
 import { noteScheme } from './notes.js';
 
+const HOLD = 1000;   // мс: довше гравця біля креслення не тримаємо
 export const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 export const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 export const btn = (text, fn, cls = '') => { const b = el('button', 'pl-btn ' + cls, esc(text)); b.type = 'button'; b.addEventListener('click', fn); return b; };
@@ -31,7 +32,7 @@ export function createUi(host, cb, names = { op: OP_NAME, station: STATION_NAME,
   const root = el('div', 'pl'); host.append(root);
   const route = el('nav', 'pl-route'), goal = el('div', 'pl-goal'), tools = el('div', 'pl-tools'), acts = el('div', 'pl-acts'), tip = el('div', 'pl-tip'), note = el('div', 'pl-note'), facts = el('div', 'pl-facts'), layer = el('div');
   root.append(route, goal, tools, acts, note, facts, layer, tip); facts.setAttribute('role', 'status'); acts.hidden = tip.hidden = true;
-  let fact = null, lastKey = 0, panel = null, veil = null, review = null, ret = null;
+  let fact = null, lastKey = 0, panel = null, veil = null, review = null, ret = null, wait = null;
   // Enter на кнопці дає і click, і 'action' з poll(): позначаємо, щоб не спрацювало двічі
   root.addEventListener('click', e => { if (e.detail === 0) lastKey = performance.now(); }, true);
   root.addEventListener('keydown', e => { if (e.repeat && e.target.tagName === 'BUTTON') e.preventDefault(); if (e.target.tagName === 'INPUT') { if (e.code === 'Enter') { lastKey = performance.now(); api.pressMain(); } else if (e.code === 'Escape') cb.escape(); } });
@@ -82,15 +83,20 @@ export function createUi(host, cb, names = { op: OP_NAME, station: STATION_NAME,
     kv(rows) { return el('dl', 'pl-kv', rows.map(([k, v]) => `<dt>${esc(L(k))}</dt><dd>${v}</dd>`).join('')); },
 
     // ---- документи ----
-    doc(html, buttons, onClose, width) {
+    doc(html, buttons, onClose, width, first = false) {
       api.closeDoc(true); ret = document.activeElement; veil = el('div', 'pl-veil'); const d = el('div', 'pl-doc', `<div class="frame">${html}</div>`); if (width) d.style.width = `min(${width}px,100%)`; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
-      const row = el('div', 'pl-row'); buttons.forEach(b => row.append(b)); d.firstChild.append(row); veil.append(d); veil._close = onClose; veil.addEventListener('pointerdown', e => { if (e.target === veil && onClose !== false) api.closeDoc(); }); layer.append(veil); row.querySelector('.main')?.focus({ preventScroll: true }); return d;
+      const row = el('div', 'pl-row'); buttons.forEach(b => row.append(b)); d.firstChild.append(row); veil.append(d); veil._close = onClose; veil._first = first; veil.addEventListener('pointerdown', e => { if (e.target === veil && onClose !== false) api.closeDoc(); }); layer.append(veil); row.querySelector('.main')?.focus({ preventScroll: true }); return d;
     },
-    closeDoc(silent) { if (!veil) return; const f = veil._close; veil.remove(); veil = null; if (!silent) { typeof f === 'function' && f(); ret?.isConnected && ret.focus({ preventScroll: true }); } },
+    /** Перше креслення закривається, щойно зала готова (p), але не пізніше ніж за HOLD мс: інакше перші кроки йшли б ривками */
+    hold(p) { wait = p; p.finally(() => { if (wait === p) wait = null; }); },
+    closeDoc(silent) {
+      if (!veil) return;
+      if (!silent && veil._first && wait) { const v = veil; if (v._held) return; v._held = true; const b = v.querySelector('.pl-row .main'); b.disabled = true; b.setAttribute('aria-busy', 'true'); let t; const go = () => { clearTimeout(t); v._first = false; if (veil === v) api.closeDoc(); }; t = setTimeout(go, HOLD); wait.finally(() => v._first && go()); return; }
+      const f = veil._close; veil.remove(); veil = null; if (!silent) { typeof f === 'function' && f(); ret?.isConnected && ret.focus({ preventScroll: true }); } },
     card(op) { api.doc(`<h2>${esc(L(names.station[op]))}</h2><p>${esc(L(names.cards[op]))}</p>`, [btn(L(UI.passport), () => { api.closeDoc(true); cb.passport(() => api.card(op)); }), btn(L(UI.close), () => api.closeDoc(), 'main')], null, 640); },
     drawing(job, shape, rows, reqs, onClose, first) {
       api.doc(`<div class="two"><div>${drawingSvg(shape)}</div><div style="display:flex;flex-direction:column;gap:14px"><h2>${esc(L(job.title))}</h2><dl class="pl-block">${rows.map(([k, v]) => `<dt>${esc(L(k))}</dt><dd>${esc(v)}</dd>`).join('')}</dl><div><h3>${esc(L(UI.requirements))}</h3><ol class="pl-req">${reqs.map(r => `<li>${esc(r)}</li>`).join('')}</ol></div></div></div>`,
-        [btn(L(UI.passport), () => { api.closeDoc(true); cb.passport(() => api.drawing(job, shape, rows, reqs, onClose, first)); }), btn(L(first ? UI.toWork : UI.close), () => api.closeDoc(), 'main')], onClose);
+        [btn(L(UI.passport), () => { api.closeDoc(true); cb.passport(() => api.drawing(job, shape, rows, reqs, onClose, first)); }), btn(L(first ? UI.toWork : UI.close), () => api.closeDoc(), 'main')], onClose, 0, !!first);
     },
     /** Картка сталі: усі числа – з materials.js і heattreat.js, крива відпуску порахована тією ж моделлю, що й у грі */
     passport(id, spec, onClose) {

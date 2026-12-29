@@ -7,7 +7,7 @@ import { guessQuality, QUALITY } from '../src/core/quality.js';
 test('рейс проходить усі етапи по черзі', () => {
   const o = ORDERS.find(x => x.id === 'gear40x'), tr = newTrip(o), seen = [], cargo = [];
   while (tr.stage !== 'done') { seen.push([tr.stage, targetSite(tr, o)]); cargo.push(advance(tr, o)?.kind ?? null); }
-  assert.deepEqual(seen, [['toMetal', 'dnipro_metal'], ['toForge', 'kharkiv_forge'], ['forge', 'kharkiv_forge'], ['toCustomer', 'poltava_agro']]);
+  assert.deepEqual(seen, [['toMetal', 'kharkiv_wire'], ['toForge', 'kharkiv_forge'], ['forge', 'kharkiv_forge'], ['toCustomer', 'poltava_agro']]);
   assert.deepEqual(cargo, ['bars', null, 'gears', null]);
 });
 test('док: повернута зона, рух, вихід за межі', () => {

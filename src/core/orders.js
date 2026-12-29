@@ -30,7 +30,7 @@ export const ORDERS = [
   { id: 'gear40x', title: X('Заготовки шестерень редуктора', 'Gearbox gear blanks', 'Zahnradrohlinge für Getriebe'),
     why: X('Об\'ємне штампування з облоєм і гартування легованої сталі.', 'Closed-die forging with flash and hardening of an alloy steel.', 'Gesenkschmieden mit Grat und Härten eines legierten Stahls.'),
     material: 'st40x', part: 'gear', ops: ['heat', 'die', 'quench', 'temper', 'inspect'], count: Math.round(12000 / DIE_PARTS.gear.massKg / 100) * 100, unitKg: DIE_PARTS.gear.massKg, pay: 96000,
-    from: 'dnipro_metal', via: 'kharkiv_forge', to: 'poltava_agro', needs: 1,
+    from: 'kharkiv_wire', via: 'kharkiv_forge', to: 'poltava_agro', needs: 1,
     spec: { finish: 'die', part: 'gear', section: 30, hrc: [27, 34] } },
   { id: 'tentpost', tag: 'zsu', title: X('Для ЗСУ: стійки наметів', 'For the Armed Forces: tent posts', 'Für die Streitkräfte: Zeltpfosten'),
     why: X('Холодну штабу Ст3 згинають у валках на швелер. Партію в Харкові заберуть волонтери.', 'Cold S235 strip is roll-formed into channels. Volunteers collect the batch in Kharkiv.', 'Kaltes Band aus S235 wird zu U-Profilen gewalzt. Freiwillige holen das Los in Charkiw ab.'),

@@ -8,9 +8,10 @@ function link(r1, r2, L, t) {
   const s = new THREE.Shape(), a = Math.asin((r1 - r2) / L); s.absarc(0, 0, r1, Math.PI - a, Math.PI * 2 + a, false); s.absarc(0, L, r2, a, Math.PI - a, false); s.closePath();
   const g = new THREE.ExtrudeGeometry(s, { depth: t - 0.03, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.015, bevelOffset: -0.015, bevelSegments: 2, curveSegments: 14 }); g.translate(0, 0, -(t - 0.03) / 2); g.rotateY(-Math.PI / 2); return g;
 }
-export function createRobot(parent, kit, { x, z }) {
+/** one – усі деталі ланки одним матеріалом (емаль): у кузні викликів і так багато */
+export function createRobot(parent, kit, { x, z, one = false }) {
   const root = new THREE.Group(), turret = new THREE.Group(), upper = new THREE.Group(), fore = new THREE.Group(), hand = new THREE.Group(), jaw = [new THREE.Group(), new THREE.Group()], tip = new THREE.Object3D(); root.position.set(x, 0, z); parent.add(root); root.add(turret); turret.add(upper); upper.add(fore); fore.add(hand); hand.add(...jaw, tip);
-  const X = [0, 0, Math.PI / 2], B = f => { const b = new Batch(kit); f(b); return b; }, bolt = (b, n, R, y, r = 0.016) => { for (let i = 0; i < n; i++) { const a = i / n * 6.283; b.add(cylC(r, 0.02, 6, 0.003), 'steel', STEEL, [R * Math.cos(a), y, R * Math.sin(a)]); } };
+  const X = [0, 0, Math.PI / 2], B = f => { const b = new Batch(kit); f(one ? { add: (g, m, ...r) => b.add(g, 'enamel', ...r) } : b); return b; }, bolt = (b, n, R, y, r = 0.016) => { for (let i = 0; i < n; i++) { const a = i / n * 6.283; b.add(cylC(r, 0.02, 6, 0.003), 'steel', STEEL, [R * Math.cos(a), y, R * Math.sin(a)]); } };
   // основа й поворотна колона
   B(b => { b.add(box(1.0, 0.06, 1.0, 0.01), 'steel', 0x6e777b, [0, 0.03, 0]); bolt(b, 8, 0.44, 0.07); b.add(cylC(0.34, 0.2, 40, 0.02), 'enamel', DARK, [0, 0.16, 0]); b.add(cylC(0.3, 0.2, 40, 0.02), 'enamel', DARK, [0, 0.34, 0]); b.add(box(0.26, 0.2, 0.3, 0.02), 'enamel', DARK, [0, 0.2, -0.42]); b.add(tube([[0.05, 0.24, -0.56], [0.1, 0.1, -0.72], [0.4, 0.03, -0.86], [1.0, 0.025, -0.9]], 0.022, 18, 7), 'matte', 0x1b1f20); }).build(root);
   B(b => {
@@ -42,6 +43,8 @@ export function createRobot(parent, kit, { x, z }) {
     /** Точка цеху → циліндричні координати робота; az – безперервний кут (від +Z) */
     to: (px, py, pz) => ({ az: Math.atan2(px - x, pz - z), r: Math.hypot(px - x, pz - z), y: py }),
     set(p) { Object.assign(st, p); apply(); },
+    /** Наскільки розвести губки (0…1), щоб вони торкалися циліндра радіусом R, м */
+    grip: R => Math.max(0, Math.min(1, (R - 0.037) / 0.059)),
     /** Де зараз губки, у координатах цеху */
     tipAt(v) { root.updateWorldMatrix(true, true); return tip.getWorldPosition(v); }
   };

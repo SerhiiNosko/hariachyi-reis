@@ -1,7 +1,7 @@
 // Вибір реплік сюжету: чиста логіка, без DOM і THREE. Тексти – script.js, правила – docs/review/story/script.md.
 // save.story = { seen: [id сказаних реплік], bag: [id ще не сказаних побутових], last, day: зерно рейсу, у якому побутова вже була, no: скільки разів партію не прийнято,
 // rides: скільки було поїздок, trip: зерно останньої, road: { id дорожньої репліки: номер поїздки, коли вона звучала }, live: зерно поїздки, у якій уже була репліка про розворот чи яму, herd: те саме про череду }
-import { ROAD, STOPS, HOOKS, DAILY, REJECTED, STORY, SECOND, DRAWING, TOUR, TOWNS, LIVE } from './script.js';
+import { ROAD, STOPS, HOOKS, DAILY, REJECTED, STORY, SECOND, DRAWING, TOUR, TOWNS, LIVE, CLASS } from './script.js';
 import east from '../world/regions/east.js';
 import { ORDERS } from '../core/orders.js';
 import { missing } from '../core/knowledge.js';
@@ -30,9 +30,11 @@ const fits = (l, c) => (l.ep === undefined || l.ep === c.ep) && (l.order === und
 /** Чи приймуть партію: те саме правило, що в settle() */
 export const passes = r => !r || (!r.scrap && r.quality >= 50);
 
-/** Репліки перегону з ділянками. ok: false – партія не вдалася, тож про здачу мовчимо до наступної спроби. Дві на одну ділянку: про пагорб лишається, про метал іде на вільну */
+/** Частка шляху для ділянок без прив'язки до місця. calm – посеред тиші: від кузні до пагорба далеко, а з Полтави він одразу, тож дорогою до Харкова вона в другій половині */
+const span = (slot, to) => ({ early: [0, 0.32], late: [0.52, 0.76], calm: to === 'kharkiv' ? [0.55, 0.76] : [0.3, 0.5] })[slot];
+/** Репліки перегону з ділянками. then – другий перегін: якщо перший закороткий для рації, репліка прозвучить там. ok: false – партія не вдалася, тож про здачу мовчимо до наступної спроби. Дві на одну ділянку: про пагорб лишається, про метал іде на вільну */
 export function planLeg(leg, c) {
-  const list = ROAD.filter(l => l.leg === leg && fits(l, c) && !c.seen.includes(l.id) && (c.ok !== false || l.slot === 'hill')).sort((a, b) => (b.ep !== undefined) - (a.ep !== undefined)), out = [], busy = new Set();
+  const list = ROAD.filter(l => (l.leg === leg || l.then === leg) && fits(l, c) && !c.seen.includes(l.id) && (c.ok !== false || l.slot === 'hill')).sort((a, b) => (b.ep !== undefined) - (a.ep !== undefined)), out = [], busy = new Set();
   for (const line of list) {
     const other = { early: 'late', late: 'early' }[line.slot], slot = !busy.has(line.slot) ? line.slot : other && !busy.has(other) ? other : null;
     if (slot) { busy.add(slot); out.push({ line, slot }); }
@@ -44,7 +46,8 @@ const nextHook = (save, ep) => { const id = SECOND[ep - STORY.length], h = HOOKS
 /** Перше ще не здане замовлення після цього рейсу */
 export function hookFor(save, orderId) {
   const id = STORY.find(q => q !== orderId && !save.done.includes(q)); if (!id) return null;
-  const h = HOOKS[id], o = ORDERS.find(q => q.id === id); return { id: 'hook:' + id, text: h.study && o && missing(o.ops, save) ? h.study : h.ready };
+  const h = HOOKS[id], o = ORDERS.find(q => q.id === id); if (!h) return null;   // першим здали не washer45: кликати на нього нема чим
+  return { id: 'hook:' + id, text: h.study && o && missing(o.ops, save) ? h.study : h.ready };
 }
 /** Репліки зупинки, не більше чотирьох. at: before | after | handover; c: { ep, order, to, accepted } */
 export function stopLines(at, c, save) {
@@ -59,8 +62,11 @@ export function stopLines(at, c, save) {
 export function drawingParts(save, orderId) {
   return DRAWING.parts.map(p => { const o = ORDERS.find(q => q.id === p.order), have = p.order === orderId || save.done.includes(p.order); return { text: p.text, state: have ? 'done' : o && missing(o.ops, save) ? 'study' : 'todo' }; });
 }
-/** Чи краще зараз помовчати. s: { note – на екрані вже є інший напис або машина у дворі, lateral – праворуч від осі за ходом, м } */
-export const busy = s => !!s.note || s.lateral < 0.4;
+/** Чи ми біля перехрестя або кола: рядок має зникнути раніше, ніж доведеться дивитися на дорогу. HOLD – найдовший рядок, с; ROOM – м до центра вузла, де вже тихо, і після нього теж. at: { x, z, heading, speed } */
+export const HOLD = 8, ROOM = 45;
+export const nearHub = (net, at) => (net?.junctions ?? []).some(q => { const dx = q.x - at.x, dz = q.z - at.z, ahead = -(dx * Math.sin(at.heading) + dz * Math.cos(at.heading)) > 0; return Math.hypot(dx, dz) < ROOM + (ahead ? Math.max(10, Math.abs(at.speed ?? 0)) * HOLD : 0); });
+/** Чи краще зараз помовчати. s: { note – на екрані вже є інший напис або машина у дворі, lateral – праворуч від осі за ходом, м; hub – перехрестя чи коло поруч } */
+export const busy = s => !!s.note || !!s.hub || s.lateral < 0.4;
 
 const draw = (st, count, rnd) => {
   const ok = DAILY.filter(l => (l.from ?? 0) <= count); let left = st.bag.filter(id => ok.some(l => l.id === id)); if (!left.length) left = ok.map(l => l.id).filter(id => id !== st.last);
@@ -118,13 +124,13 @@ export function createRadio(save, { hill = HILL, rnd = Math.random } = {}) {
   // Ділянка hill – 340–140 м до вітряка: раніше його закривають хати Валок і дерева
   const inSlot = slot => {
     if (total < 1500 || now.left < 450 || total - now.left < 450) return false; if (BY_TOWN[slot]) return atTown(slot, now.ahead) && (slot !== 'shore' || !!now.sea); const k = 1 - now.left / total;
-    if (slot === 'early') return k < 0.32; if (slot === 'late') return k > 0.52 && k < 0.76;
+    const part = span(slot, now.to); if (part) return k > part[0] && k < part[1];
     if (slot === 'hill') return past === null && dist > 140 && dist < 340; return past !== null && past > 900 && past < 1800;
   };
   /** Скоро ділянка сюжетної репліки: містечко мовчить, щоб не забрати в неї паузу */
   const soon = () => plan.some(({ line, slot }) => {
     if (st.seen.includes(line.id)) return false; if (BY_TOWN[slot]) return atTown(slot, now.ahead, CLEAR); const m = total - now.left; if (slot === 'hill') return past === null && dist < 340 + CLEAR;
-    if (slot === 'past') return past !== null && past < 1800 && (!line.after || st.seen.includes(line.after)); const [a, b] = slot === 'early' ? [450, 0.32 * total] : [0.52 * total, 0.76 * total]; return m > a - CLEAR && m < b;
+    if (slot === 'past') return past !== null && past < 1800 && (!line.after || st.seen.includes(line.after)); const [a, b] = span(slot, now.to); return m > Math.max(450, a * total) - CLEAR && m < b * total;
   });
   let now = null, dist = Infinity, back = null;
   const moment = (line, slot, c) => { back = { st: { road: st.road, [slot]: st[slot] }, since, daily, spoke }; st.road = { ...st.road, [line.id]: st.rides }; st[slot] = c.seed; since = 0; spoke = odo; return { line, side }; };
@@ -172,5 +178,20 @@ export function createTour(save) {
     }
   };
 }
+/** Рація дорогою на кафедру: чотири репліки на поїздку, рівно вздовж шляху. Кожна звучить раз; не встигла – прозвучить іншою поїздкою, поки курс не складено. step(c) → { line } або null; c: { seed, left – м до кафедри, quiet } */
+export const KHPI = 'khpi_kmit';
+export function createClass(save) {
+  const st = storyOf(save); let key = null, total = 0, next = 0, back = null;
+  return {
+    undo() { if (!back) return; Object.assign(st, back.st); next = back.next; back = null; },
+    step(c) {
+      if (c.seed !== key) { key = c.seed; total = next = 0; back = null; }
+      if (!Number.isFinite(c.left)) return null; total = Math.max(total, c.left); next ||= Math.max(600, 0.1 * total); const gone = total - c.left;
+      if (c.quiet || gone < next || c.left < 700 || !doneCount(save.done)) return null;
+      const job = STORY.find(id => !save.done.includes(id) && missing(ORDERS.find(o => o.id === id).ops, save)), line = CLASS.find(l => l.order === job && !st.seen.includes(l.id) && (l.who !== 'nina' || knowsNina(st, save))); if (!line) return null;
+      back = { st: { seen: st.seen }, next }; st.seen = [...st.seen, line.id]; next = gone + Math.max(1200, 0.24 * total); return { line };
+    }
+  };
+}
 /** Скільки секунд рядок лишається на екрані */
-export const holdTime = s => Math.min(8, Math.max(4.5, 2.5 + 0.06 * [...s].length));
+export const holdTime = s => Math.min(HOLD, Math.max(4.5, 2.5 + 0.06 * [...s].length));

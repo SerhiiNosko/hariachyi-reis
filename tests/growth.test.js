@@ -95,7 +95,7 @@ function forge(blows, tune = {}) {
 }
 test('у чужу кузню не передаємо нічого; у власному цеху – лише те, що дає куплене', () => {
   const all = owner('inductor', 'press40', 'robot'); for (const s of [newSave(), owner(), all]) for (const id of ['kharkiv_forge', 'poltava_profile', undefined]) assert.deepEqual(shopJob(s, id), {});
-  assert.deepEqual(shopJob(owner(), OWN_SITE), { own: true, kit: [], tune: {} }); assert.deepEqual(shopJob(owner('inductor'), OWN_SITE).tune, { clean: true }); assert.deepEqual(shopJob(owner('robot'), OWN_SITE).tune, { transfer: 2 });
+  assert.deepEqual(shopJob(owner(), OWN_SITE), { own: true, kit: [], tune: {} }); assert.deepEqual(shopJob(owner('inductor'), OWN_SITE).tune, { clean: true }); assert.deepEqual(shopJob(owner('press40', 'robot'), OWN_SITE).tune, { presses: ['crank40'], transfer: 2 });
   assert.deepEqual(shopJob(all, OWN_SITE), { own: true, kit: ['inductor', 'press40', 'robot'], tune: { clean: true, presses: ['crank40'], transfer: 2 } }); for (const id of shopJob(all, OWN_SITE).tune.presses) assert.ok(DIE_PRESSES[id], id);
 });
 test('де виконувати: перший раз і без цеху – там, де написано; здане – у власному, штампування – лише зі своїм пресом', () => {
@@ -105,11 +105,11 @@ test('де виконувати: перший раз і без цеху – та
 });
 test('блок покупок: порожній, доки нічого не готово; спершу приміщення, потім обладнання', () => {
   const L = o => o.uk, m = n => `${n} ₴`, ids = h => [...h.matchAll(/data-grow="(\w+)"/g)].map(q => q[1]); if (!READY.some(id => !LAB.includes(id))) assert.equal(shopBlock(rich(), L, m), '');
-  assert.deepEqual(ids(shopBlock(rich(), L, m, ALL)), ['hall']); assert.match(shopBlock(newSave(), L, m, ALL), /disabled/); assert.deepEqual(ids(shopBlock(owner(), L, m, ALL)), ['inductor', 'press40', 'robot']); assert.deepEqual(ids(shopBlock(owner('robot'), L, m, ['hall', 'robot'])), []);
+  assert.deepEqual(ids(shopBlock(rich(), L, m, ALL)), ['hall']); assert.match(shopBlock(newSave(), L, m, ALL), /disabled/); assert.deepEqual(ids(shopBlock(owner(), L, m, ALL)), ['inductor', 'press40'], 'робот без преса ні до чого'); assert.deepEqual(ids(shopBlock(owner('press40'), L, m, ALL)), ['inductor', 'robot']); assert.deepEqual(ids(shopBlock(owner('press40', 'robot'), L, m, ['hall', 'press40', 'robot'])), []);
 });
 test('у звичайній кузні все як було: числа зняті 28.12.2026 до появи власного цеху', () => {
   for (const [part, press, T0, k, flashT, T, F, fill, q] of [['gear', 'crank25', 1150, 1.24, 2.4, 1134.418, 22.198, 1, 100], ['gear', 'crank40', 1100, 1.2, 1.8, 1086.229, 32.939, 1, 100], ['gear', 'crank25', 950, 1.1, 1.2, 940.762, 25, 0.961, 0], ['flange', 'crank40', 1000, 1.22, 2, 988.18, 27.962, 1, 100]])
-    for (const own of [{}, shopJob(owner('robot'), 'kharkiv_forge').tune ?? {}, { transfer: undefined }]) { const r = die({ part, press, T0, stockMassKg: DIE_PARTS[part].massKg * k, flashT, ...own }); near(r.Tstart, T, 'початкова температура'); near(r.Fpeak / 1e6, F, 'сила'); near(r.fill, fill, 'заповнення'); assert.equal(r.quality, q); }
+    for (const own of [{}, shopJob(owner('press40', 'robot'), 'kharkiv_forge').tune ?? {}, { transfer: undefined }]) { const r = die({ part, press, T0, stockMassKg: DIE_PARTS[part].massKg * k, flashT, ...own }); near(r.Tstart, T, 'початкова температура'); near(r.Fpeak / 1e6, F, 'сила'); near(r.fill, fill, 'заповнення'); assert.equal(r.quality, q); }
   assert.deepEqual(P.SCALE, { light: 0.4, penalty: 4 }); const a = forge([1, 1, 1, 1]), b = forge([0.36, 1, 1, 1]);
   assert.deepEqual([a.heat, a.scale, a.quality, a.defects], [[['scale', 5]], ['pits', null, null, null], 36, [['tooTall', 60], ['pits', 4]]]); near(a.h, 29.6, 'висота'); assert.deepEqual([b.heat, b.scale, b.quality, b.defects], [[['scale', 5]], ['off', null, null, null], 40, [['tooTall', 60]]]); near(b.h, 33.2, 'висота');
 });

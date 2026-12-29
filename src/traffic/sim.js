@@ -1,7 +1,7 @@
 // Рух інших машин на кільцевій дорозі з двома зустрічними смугами. Чистий модуль: без THREE і DOM.
 // Дотримання дистанції – IDM (Treiber, Hennecke, Helbing, 2000). Обгін – лише за вільного вікна на зустрічній і де це дозволено.
 // Координати: s уздовж осі дороги, lat праворуч від осі. dir = 1 їде за зростанням s (lat = +1,875), dir = −1 – назустріч (lat = −1,875).
-import { createNodes } from './nodes.js'; import { sideLight } from './junction.js'; import { createCrash, flee, footprint, span, within } from './crash.js';
+import { byNode, createNodes } from './nodes.js'; import { sideLight } from './junction.js'; import { createCrash, flee, footprint, span, within } from './crash.js';
 import { obbHit } from '../truck/collide.js';
 export const LANE_C = 1.875;
 const G = 9.81, clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -82,6 +82,8 @@ export function createTrafficSim(net, { count = 8, seed = 7, view = 420, keep = 
     w.busy = p.road;
   }
   /** Усе, що рухається не за правилами: автопоїзд і машини після удару */
+  /** Усі, хто може стояти на дорозі: потік і зачеплені припарковані, доки вони не вдома */
+  const all = [], solid = () => { if (!crash.loose.some(o => o.id >= 1000)) return cars; all.length = 0; all.push(...cars); for (const o of crash.loose) if (o.id >= 1000) all.push(o); return all; };
   const movers = fn => { for (const q of parts) fn(q, q.hw, q.hl); for (const c of crash.loose) fn(c, c.body.hw, c.body.hl); };
   const mk = i => ({ id: i, active: false, kind: 'car', k: KINDS.car, dir: 1, s: 0, lat: 0, v: 0, f: 1, acc: 0, mode: 'lane', passT: 0, brake: false, blink: 0, flash: 0, wait: 0, stuck: 0, color: 0, role: i < tractors ? 'tractor' : i < tractors + parked ? 'parked' : '', rest: 0, at: 0, dwell: 0, queue: 0, stop: -1, free: '', body: null, dents: null, limp: false, yaw: 0, py: 0, roll: 0, dv: 0, x: 0, z: 0, y: 0, heading: 0, pitch: 0, ps: 0, pl: 0 });
   for (let i = 0; i < count; i++) cars.push(mk(i));
@@ -149,7 +151,7 @@ export function createTrafficSim(net, { count = 8, seed = 7, view = 420, keep = 
   }
   /** Чи можна стати у свою смугу: є місце і попереду, і позаду з урахуванням різниці швидкостей */
   function roomHome(c, back = 1.6, tight = 5) {
-    const lat = LANE_C * c.dir, ok = (d, half, v) => { const g = Math.abs(d) - half - c.k.hl; if (d < 0 && v < 0.4 && c.v < 1 && c.role === 'tractor') return g > 0.02;   // позаду стоять, а ми рушаємо з місця: чекати нема на що
+    const lat = LANE_C * c.dir, ok = (d, half, v) => { const g = Math.abs(d) - half - c.k.hl; if (d < 0 && v < 0.4 && c.v < 1 && (c.mode === 'abort' || c.mode === 'back')) return g > 0.8; if (d < 0 && v < 0.4 && c.v < 1 && c.role === 'tractor') return g > 0.02;   // позаду стоять, а ми рушаємо з місця: чекати нема на що
       return d > 0 ? g > (c.v < 2 ? 0.8 : 4) + Math.max(0, c.v - v) * 1.6 : g > tight + Math.max(0, v - c.v) * back; };
     for (const o of cars) if (o !== c && o.active && ((o.mode === 'join' || o.mode === 'back') && o.dir === c.dir || Math.abs(o.lat - lat) < Math.min(2.6, 1.6 + o.k.hw)) && !ok(ahead(c, o.s), o.k.hl, o.v * o.dir * c.dir)) return false;
     if (player?.on && Math.abs(player.lat - lat) < 2.6) { const d = ahead(c, player.s), same = player.dir === c.dir; if (!ok(d, d > 0 === same ? player.rear : player.front, player.v * player.dir * c.dir)) return false; }
@@ -209,6 +211,13 @@ export function createTrafficSim(net, { count = 8, seed = 7, view = 420, keep = 
     c.dwell -= dt; if (c.role === 'tractor' && c.dwell <= 0 && c.dwell > -20 && followed(c, 60)) return 0;
     if (c.dwell <= 0 && !(c.role !== 'tractor' && c.dwell > -40 && closing(c)) && roomHome(c, c.role === 'tractor' ? (c.dwell < -20 ? 5 : 8) : c.dwell < -14 ? 1.6 : 3)) c.mode = 'join'; return 0;   // трактор розганяється довго: йому треба більше вікно
   }
+  /** Чи стоїть хтось на узбіччі поруч або ближче, ніж місце зупинки: доки його не минув, з'їжджати не можна */
+  function taken(c) {
+    const to = ahead(c, c.at) + c.k.hl, on = o => { if (o === c || o.dir !== c.dir || Math.abs(o.lat) < 3.2 || (o.v ?? 0) > 1) return false; const d = ahead(c, o.s), r = o.k.hl + c.k.hl; return d > -r - 1 && d - o.k.hl < to + 1; };
+    return cars.some(o => o.active && on(o)) || rest.some(on);
+  }
+  /** Чи зачепить когось, якщо вивертатиме майже на місці */
+  const graze = (c, lat) => { const on = o => { if (o === c) return false; const will = Math.abs(o.lat - lat); return will < Math.abs(o.lat - c.lat) && will < c.k.hw + o.k.hw + 0.15 && Math.abs(ahead(c, o.s)) < c.k.hl + o.k.hl + 0.2; }; return cars.some(o => o.active && on(o)) || rest.some(on); };
   const A = {}, B = {}, PLAYER = 'player';
   /** За машиною, що їде попереду, гальмувати стільки, скільки треба з огляду на її власне прискорення (CAH, Kesting та ін., 2010), а не до упору: IDM переоцінює малий проміжок після повернення в смугу */
   function calm(c, acc, K) {
@@ -225,7 +234,7 @@ export function createTrafficSim(net, { count = 8, seed = 7, view = 420, keep = 
     if (c.mode === 'lane' && c.role === 'tractor') { let w = c.k.wait ?? 7; const my = player?.on && player.dir === c.dir && ahead(c, player.s) < 0 && ahead(c, player.s) > -120; if (w > 7 && my && !c.met) { c.met = true; c.queue = 0; } c.queue = followed(c, 34) ? c.queue + (w > 7 && !my ? dt / 5 : dt) : Math.max(0, c.queue - dt); if (w > 7 && c.queue > 4) for (const d of [120, 240]) { net.at(c.s + d * c.dir, P); if (P.village || P.limitKmh < 70) w = 4; }   // попереду місто: з'їхати ще перед ним, далі узбіччя не буде
       if (c.queue > w && (c.queue > w + 13 || clearSide(c, c.s, c.dir, 60, true)) && sideFree(c, c.s + 42 * c.dir)) { c.queue = 0; c.at = c.s + 42 * c.dir; c.dwell = 6; c.mode = 'halt'; } }
     if (c.limp) { v0 = Math.min(v0, 8); const at = c.s + (12 + c.v * c.v / 2) * c.dir; if (c.mode === 'lane' && sideFree(c, at)) { c.at = at; c.dwell = 1; c.mode = 'halt'; } }   // побита: повільно до найближчого вільного узбіччя
-    if (c.mode === 'halt') { v0 = halting(c, v0, dt); target = ahead(c, c.at) < 62 ? (sideOf(c) + (c.kind === 'bus' ? 0.12 : 0)) * c.dir : home; }
+    if (c.mode === 'halt') { v0 = halting(c, v0, dt); const d = ahead(c, c.at), late = d < 62 && Math.abs(c.lat - home) < 1.2 && taken(c); target = d < 62 && !late ? (sideOf(c) + (c.kind === 'bus' ? 0.12 : 0)) * c.dir : home; if (late && d < 24 && c.mode === 'halt') { c.mode = 'join'; c.dwell = 0; } }   // на узбіччі ще хтось стоїть: спершу минути його, а ніде стати – їхати далі
     if (c.mode === 'join' && c.role === 'tractor' && Math.abs(c.lat - home) > 2.6 && !roomHome(c, 3)) { c.mode = 'halt'; c.at = c.s; c.dwell = 0; v0 = c.lat * c.dir < sideOf(c) - 0.12 ? 1.6 : 0; target = sideOf(c) * c.dir; }   // ще на узбіччі, а хтось швидко під'їжджає: пропускає
     if (c.mode === 'join') { target = home; if (Math.abs(c.lat - home) < 0.2) c.mode = 'lane'; }
     if (c.mode === 'lane' && c.k.hl > 5) { net.at(c.s, P); const k = Math.abs(P.k); if (k > 1 / 130) target = home + Math.min(0.8, 0.35 + Math.max(0, k - 1 / 100) * 40) * c.dir; }   // довга машина в крутому повороті тримається далі від осьової
@@ -301,7 +310,7 @@ export function createTrafficSim(net, { count = 8, seed = 7, view = 420, keep = 
       c.wait += dt; const cut = c.rude && o === player && player.v > 8 && c.v > player.v + 3.5 && !lights.some(l => { const d = ahead(c, l.s); return d > -20 && d < 160; }) && -ahead(c, o.s) > half + c.k.hl + RUDE.gap && roomHome(c, 0.5, RUDE.gap);
       if (cut) { c.mode = 'back'; c.tap = RUDE.tap; rudeT = RUDE.rest[0] + rnd() * (RUDE.rest[1] - RUDE.rest[0]); cuts++; } else if ((!o || -ahead(c, o.s) > half + c.k.hl + 7) && roomHome(c)) c.mode = 'back'; else if (c.wait > 16 && c.v > 2) c.mode = 'abort';
     }
-    if (c.mode === 'abort') { acc = Math.min(acc, c.v > 6 ? -3 : 0); if (roomHome(c)) { c.mode = 'back'; target = home; } }
+    if (c.mode === 'abort') { acc = Math.min(acc, c.v > 6 ? -3 : c.v < 0.6 && !roomHome(c) ? -0.6 : 0); if (roomHome(c)) { c.mode = 'back'; target = home; } }
     if (c.mode === 'back' && Math.abs(c.lat - home) > 2.4 && !roomHome(c, 1.6, c.rude ? RUDE.gap - 0.5 : 5)) { c.mode = 'abort'; target = -home; }   // смугу встигли зайняти
     if (c.mode === 'back' && Math.abs(c.lat - home) < 0.15) { c.mode = 'lane'; c.over = null; c.passT = 6; }
 
@@ -311,8 +320,11 @@ export function createTrafficSim(net, { count = 8, seed = 7, view = 420, keep = 
     if (player?.honk && ahead(c, player.s) < 0 && ahead(c, player.s) > -40 && c.mode === 'lane') acc = Math.min(c.k.a, acc + 0.4);
     acc = Math.max(acc, -most); c.acc += (acc - c.acc) * Math.min(1, dt * 8); if (acc < -3) c.acc = acc;
     c.v = Math.max(0, c.v + c.acc * dt); c.s = (((c.s + c.v * c.dir * dt) % L) + L) % L;
-    const dl = target - c.lat, swing = c.k.hl > 5 && c.mode === 'lane' ? Math.min(1.6, c.v * 0.07) : c.k.hl > 5 && c.mode === 'join' ? Math.min(1.6, 0.05 + c.v * 0.13) : 1.6;   // довга машина ухиляється плавно, інакше хвіст виносить на сусідню смугу
-    const move = clamp(dl * 1.3, -swing, swing) * dt * Math.max(c.mode === 'back' ? 0.25 : c.mode === 'pass' ? 0.35 : 0, Math.min(1, c.v / 4)); if (Math.abs(dl) < 0.03 || !beside(c, c.lat + move)) c.lat += move;
+    // з'їжджає чи вертається, а попереду впритул хтось стоїть і ходу немає: вивертає майже на місці, щоб не стояти однією стороною у смузі, коли позаду чекають
+    c.boxed = (c.mode === 'join' || c.mode === 'halt') && c.v < 0.4 && A.gap < 8 && Math.abs(A.v) < 0.4 && Math.abs(target - c.lat) > 0.1 ? (c.boxed ?? 0) + dt : 0; const pivot = c.boxed > 2;
+    c.hang = c.mode === 'halt' && (c.kind !== 'bus' || ahead(c, c.at) > 3) && c.v < 0.4 && Math.abs(target - c.lat) > 0.4 && c.lat * c.dir < 4.2 ? (c.hang ?? 0) + dt : 0; if (c.hang > 4) { c.mode = 'join'; c.hang = 0; c.queue = 0; }   // стати на узбіччя не виходить – їде далі смугою
+    const dl = target - c.lat, swing = pivot ? 0.8 : c.k.hl > 5 && c.mode === 'lane' ? Math.min(1.6, c.v * 0.07) : c.k.hl > 5 && c.mode === 'join' ? Math.min(1.6, 0.05 + c.v * 0.13) : 1.6;   // довга машина ухиляється плавно, інакше хвіст виносить на сусідню смугу
+    const move = clamp(dl * 1.3, -swing, swing) * dt * Math.max(pivot ? 0.35 : c.mode === 'back' ? 0.25 : c.mode === 'pass' ? 0.35 : 0, Math.min(1, c.v / 4)); if (Math.abs(dl) < 0.03 || !beside(c, c.lat + move) && !(pivot && graze(c, c.lat + move))) c.lat += move;
     c.brake = c.acc < -0.6 || c.v < 0.3; c.blink = c.mode === 'pass' && Math.abs(dl) > 0.4 ? -1 : c.mode === 'back' && Math.abs(dl) > 0.4 ? (c.rude ? 0 : 1) : c.mode === 'halt' ? (c.dwell > 0 ? (ahead(c, c.at) > 0.6 && ahead(c, c.at) < 80 ? 1 : 0) : -1) : c.mode === 'join' ? -1 : 0; if (c.limp) c.blink = 2; c.flash = Math.max(0, c.flash - dt);
     // кузов повертає не швидше, ніж дозволяє радіус повороту
     const yaw = c.v > 0.3 ? Math.atan2((c.lat - c.pl) / dt, Math.max(c.v, 1)) : c.yaw, turn = c.v * dt / (2.5 * c.k.hl); c.yaw += clamp(yaw - c.yaw, -turn, turn);
@@ -322,7 +334,7 @@ export function createTrafficSim(net, { count = 8, seed = 7, view = 420, keep = 
     const tr = c.role === 'tractor', fw = player?.on ? player.dir : 1, dir = tr ? fw : rnd() < 0.7 ? fw : -fw; const slowKind = tr ? pickSlow() : ''; let s = 0, ok = false; c.rest = 4;
     for (let q = tr ? 8 : 1; q-- > 0 && !ok;) {   // трактор їде смугою: узбіччя йому не потрібне, досить вільного місця за містом
       s = (((focusS + fw * (view + rnd() * (keep - view) * (tr ? (slowKind === 'old' ? 0.2 : 0.5) : 0.8))) % L) + L) % L; if (tr) net.at(s, P);
-      ok = !(tr ? P.village || P.limitKmh < 70 || net.controls.some(z => Math.abs(wrap(z.s - s)) < z.half + 40) : !clearSide(c, s, dir, 40)) && !cars.some(o => o.active && o !== c && Math.abs(wrap(o.s - s)) < (o.dir === dir ? 60 : 25));
+      ok = !(tr ? P.village || P.limitKmh < 70 || net.controls.some(z => Math.abs(wrap(z.s - s)) < z.half + 40) : byNode(net, s, dir, 3) || !clearSide(c, s, dir, 40)) && !cars.some(o => o.active && o !== c && (Math.abs(wrap(o.s - s)) < (o.dir === dir ? 60 : 25) || o.mode === 'halt' && o.dir === dir && Math.abs(wrap(o.at - s)) < 60));   // не ставати й туди, куди хтось саме з'їжджає
     }
     if (!ok) return false; const kind = tr ? slowKind : rnd() < 0.7 ? 'car' : 'van', k = tr ? SLOW_ONES[kind] : KINDS[kind], lat = tr ? LANE_C * dir : ASIDE * dir;
     Object.assign(c, { active: true, kind, k, dir, s, ps: s, lat, pl: lat, f: 1, acc: 0, v: tr ? k.top * 0.9 : 0, free: '', body: null, dents: null, limp: false, yaw: 0, py: 0, roll: 0, dv: 0, mode: tr ? 'lane' : 'park', over: null, passT: 9, stuck: 0, flash: 0, wait: 0, queue: 0, rude: false, tap: 0, dwell: 0, stop: -1, brake: false, blink: tr ? 0 : 2, rest: tr ? 2 + rnd() * 10 : 20 + rnd() * 40, born: t, met: false, color: Math.floor(rnd() * 8) }); return true;
@@ -383,7 +395,7 @@ export function createTrafficSim(net, { count = 8, seed = 7, view = 420, keep = 
   }
   const ahead2 = s => wrap(s - player.s) * player.dir;
   /** Вільне місце для машини з бічного плеча */
-  function slot(kind, o) { const c = cars.find(q => q.id >= count && !q.active); if (!c) return null; const k = KINDS[kind]; Object.assign(c, { active: true, kind, k, f: k.v[0] + rnd() * (k.v[1] - k.v[0]), acc: 0, free: '', body: null, dents: null, limp: false, yaw: 0, py: 0, roll: 0, dv: 0, mode: 'cross', over: null, passT: 9, stuck: 0, flash: 0, wait: 0, held: 0, go: false, by: null, plan: null, tail: false, fc: null, queue: 0, rude: false, tap: 0, dwell: 0, stop: -1, halts: 0, jam: 0, lets: 0, brake: false, blink: 0, color: Math.floor(rnd() * 8), len: 2 * k.hl, wide: 2 * k.hw, a: k.a, lat: 999, onRing: false, tx: undefined, tz: undefined, th: undefined, px: undefined, pz: undefined, ph: undefined }, o); return c; }
+  function slot(kind, o) { const c = cars.find(q => q.id >= count && !q.active); if (!c) return null; const k = KINDS[kind]; Object.assign(c, { active: true, kind, k, f: k.v[0] + rnd() * (k.v[1] - k.v[0]), acc: 0, free: '', body: null, dents: null, limp: false, yaw: 0, py: 0, roll: 0, dv: 0, mode: 'cross', over: null, passT: 9, stuck: 0, flash: 0, wait: 0, held: 0, stood: 0, go: false, by: null, plan: null, tail: false, fc: null, queue: 0, rude: false, tap: 0, dwell: 0, stop: -1, halts: 0, jam: 0, lets: 0, brake: false, blink: 0, color: Math.floor(rnd() * 8), len: 2 * k.hl, wide: 2 * k.hw, a: k.a, lat: 999, onRing: false, tx: undefined, tz: undefined, th: undefined, px: undefined, pz: undefined, ph: undefined }, o); return c; }
   const nodes = nodesAt.length ? createNodes(net, cars, { wrap, desired, slot, offOf: id => lights.find(l => l.id === id)?.off ?? 0 }, { seed }) : null;
 
   let acc = 0;
@@ -424,7 +436,7 @@ export function createTrafficSim(net, { count = 8, seed = 7, view = 420, keep = 
      */
     before(pl, side = 0, skip = null, reach = 150) {
       let best = null; const to = LANE_C + side, at = pl.lat * pl.dir, turns = at < LANE_C - 0.5 && gates.some(z => Math.abs(wrap(z.s - pl.s)) < z.half + 15);   // ліворуч у ворота: зустрічний, що став, саме нас і пропускає
-      for (const c of cars) if (c.active && c !== skip && !(turns && c.dir !== pl.dir && c.v < 0.8 && !c.body)) {
+      for (const c of solid()) if (c.active && c !== skip && !(turns && c.dir !== pl.dir && c.v < 0.8 && !c.body)) {
         const wide = c.body ? c.k.hw : c.k.hw * Math.cos(c.yaw) + c.k.hl * Math.abs(Math.sin(c.yaw)), d = wrap(c.s - pl.s) * pl.dir, gap = d - pl.front - c.k.hl; if (d < 0 || gap > reach || best && gap > best.gap) continue;
         const me = to + (at - to) * Math.exp(-Math.max(0, gap) / 9), joins = c.dir === pl.dir && (c.mode === 'join' || c.mode === 'back'), mid = joins ? LANE_C : c.lat * pl.dir; if (Math.abs(mid - me) < wide + pl.hw + 0.25) best = { who: c, gap, v: c.v * c.dir * pl.dir, lo: mid - wide, hi: mid + wide };
       }
@@ -432,11 +444,11 @@ export function createTrafficSim(net, { count = 8, seed = 7, view = 420, keep = 
     },
     /** Скільки вільно за причепом у смугах, які він займає, м (найбільше reach) */
     behind(pl, reach = 40) {
-      const lo = Math.min(pl.lat, pl.tail ?? pl.lat) - pl.hw - 0.3, hi = Math.max(pl.lat, pl.tail ?? pl.lat) + pl.hw + 0.3; let g = reach; for (const c of cars) if (c.active && c.lat + c.k.hw > lo && c.lat - c.k.hw < hi) { const d = -wrap(c.s - pl.s) * pl.dir; if (d > 0) g = Math.min(g, d - pl.rear - c.k.hl); } return g;
+      const lo = Math.min(pl.lat, pl.tail ?? pl.lat) - pl.hw - 0.3, hi = Math.max(pl.lat, pl.tail ?? pl.lat) + pl.hw + 0.3; let g = reach; for (const c of solid()) if (c.active && c.lat + c.k.hw > lo && c.lat - c.k.hw < hi) { const d = -wrap(c.s - pl.s) * pl.dir; if (d > 0) g = Math.min(g, d - pl.rear - c.k.hl); } return g;
     },
     /** Чи вільна смуга lat (м від осі, праворуч за нашим рухом додатне) від заднього борту до len м попереду ще T секунд */
     laneFree(pl, lat, len, T, skip = null) {
-      const L0 = lat * pl.dir; return !cars.some(c => { if (!c.active || c === skip || Math.abs(c.lat - L0) > c.k.hw + pl.hw + 0.35) return false; const d = wrap(c.s - pl.s) * pl.dir, v = c.v * c.dir * pl.dir; return d + c.k.hl + Math.max(0, v) * T > -pl.rear - 2 && d - c.k.hl + Math.min(0, v) * T < len && !(d < 0 && v < 0.3); });
+      const L0 = lat * pl.dir; return !solid().some(c => { if (!c.active || c === skip || Math.abs(c.lat - L0) > c.k.hw + pl.hw + 0.35) return false; const d = wrap(c.s - pl.s) * pl.dir, v = c.v * c.dir * pl.dir; return d + c.k.hl + Math.max(0, v) * T > -pl.rear - 2 && d - c.k.hl + Math.min(0, v) * T < len && !(d < 0 && v < 0.3); });
     },
     hit(id, dv = 5) { const c = cars[id]; if (!c?.active || c.body) return; c.v = Math.max(0, c.v - dv); crash.release(c); c.dv = dv; },
     /** Машини після удару, місця ударів для вм'ятин (забрати й очистити) і все, від чого люди відскакують */

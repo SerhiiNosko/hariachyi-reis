@@ -10,6 +10,8 @@ const PANEL_W = 398;
  *      path(state, station) → точки шляху, target() → op наступної станції, finished() → чи все зроблено, atExit(), foreign(op) – розповісти про чужу станцію,
  *      inRoute(op) → чи є станція в маршруті, name(op) → її назва,
  *      cone:[висота конуса] }
+ * station.walls – що стоїть біля станції окремо (робот біля преса)
+ * Станція з ознакою absent – порожнє місце: крізь нього ходять, його не клацають і про нього не розповідають
  */
 export function createShell(o) {
   const { renderer, uiRoot, scene, camera, worker, audio, ui, stations, bounds, gate, walls = [] } = o, find = op => stations.find(s => s.op === op), canvas = renderer.domElement;
@@ -30,8 +32,8 @@ export function createShell(o) {
   const lod = () => { const w = worker.state; for (const k of small) { const v = active === k.s || Math.hypot(k.s.stand.x - w.x, k.s.stand.z - w.z) < 6.5; if (v !== k.on) { k.on = v; for (const m of k.o) m.layers.mask = v ? 1 : 0; } } };
 
   // ---------- станції ----------
-  const ordered = () => { const q = o.target() && find(o.target()); return q ? [q, ...stations.filter(s => s !== q)] : stations; };      // дві станції на одному місці: потрібна зараз – перша
-  const boxes = skip => [...stations.filter(s => s.op !== skip && s.collider).map(s => s.collider), ...walls];
+  const ordered = () => { const q = o.target() && find(o.target()); return q ? [q, ...stations.filter(s => s !== q && !s.absent)] : stations.filter(s => !s.absent); };      // дві станції на одному місці: потрібна зараз – перша
+  const boxes = skip => [...stations.filter(s => s.op !== skip && s.collider && !s.absent).map(s => s.collider), ...stations.flatMap(s => s.walls ?? []), ...walls];
   function go(op) { const s = find(op); if (s) trip = { op, pts: o.path(worker.state, s), stuck: 0 }; }
   /** Іти до точки підлоги: прямо, якщо шлях вільний, інакше проходом. exit – після приходу вийти з цеху */
   function walkTo(x, z, exit = false) {
@@ -68,7 +70,7 @@ export function createShell(o) {
     if (v) {
       const d = Math.hypot(dx, dz) || 1, h = Math.atan2(-dx, -dz); w.heading += norm(h - w.heading) * (1 - Math.exp(-11 * dt)); let nx = w.x + dx / d * v * dt, nz = w.z + dz / d * v * dt;
       const last = trip?.pts.length === 1 && trip.op, push = c => { const px = c.hx + 0.3 - Math.abs(nx - c.x), pz = c.hz + 0.3 - Math.abs(nz - c.z); if (px > 0 && pz > 0) { if (px < pz) nx += Math.sign(nx - c.x) * px; else nz += Math.sign(nz - c.z) * pz; } };
-      for (const s of stations) if (s.op !== last && s.collider) push(s.collider); walls.forEach(push);
+      for (const s of stations) if (s.op !== last && s.collider && !s.absent) push(s.collider); for (const s of stations) s.walls?.forEach(push); walls.forEach(push);
       const px = w.x, pz = w.z; w.x = Math.max(-bounds.hw + 1.4, Math.min(bounds.hw - 1.4, nx)); w.z = Math.max(bounds.z0 + 1.4, Math.min(bounds.z1 - 1, nz)); if (!trip) userYaw *= Math.exp(-0.6 * dt); yaw += norm(w.heading - yaw) * (1 - Math.exp(-(trip ? 2.6 : Math.abs(r) > 0.1 && f >= 0 ? 1.5 : 0) * dt));
       if (trip) { trip.stuck = Math.hypot(w.x - px, w.z - pz) < v * dt * 0.25 ? trip.stuck + dt : 0; if (trip.stuck > 0.7) trip = null; }        // уперся в обладнання: далі не штовхаємо
     }
