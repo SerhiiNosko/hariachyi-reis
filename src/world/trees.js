@@ -68,6 +68,17 @@ function treeGeometry(def, seed, k) {
 /** Нормаль крони – від кулі, не від листка: дзеркальний відблиск за нею вибілює листя проти сонця. */
 export const MATTE = 'material.specularColor*=.3;material.specularF90=.05;';
 export const DITHER = 'float dth(){return fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));}';
+// Перехід «дерево → знята копія». Де є покриття пікселя (alphaToCoverage, «Висока»): спершу проступає копія, далі тане дерево – чотири зрізи пікселя
+// замість сітки крапок, що стоїть на екрані, поки крони пливуть під нею. Де покриття немає – розсип крапок, як і був.
+const melt = when => `
+#ifndef ALPHA_TO_COVERAGE
+if(${when})a=0.;
+#endif
+`, thin = k => `
+#ifdef ALPHA_TO_COVERAGE
+{float f=(vD-uNear.x+uNear.y)/uNear.y,k=clamp(${k},0.,1.);if(k<1.){diffuseColor.a=min(diffuseColor.a,k+(dth()-.5)*.25*step(.001,k));if(diffuseColor.a<=.001)discard;}}
+#endif
+`;
 // Узимку листяні голі: bare = 1. Світло крізь листок їм не потрібне, відтінок – без зелені, іній зверху густіший
 const LEAFLIGHT = `{vec3 vd=normalize(vWP-cameraPosition);float bl=pow(max(dot(vd,uSunDir),0.),3.);outgoingLight+=diffuseColor.rgb*uSunCol*(bl*.62+.14)*leafK*(1.-bare)*vec3(1.1,1.05,.5)*cloudShade(vWP);}`;
 
@@ -94,9 +105,9 @@ export function createTrees({ renderer, quality, trees, root }) {
       }vLN=normalMatrix*mat3(instanceMatrix)*normal;}`,
     fPars: `varying vec4 vT; varying vec3 vLN; varying float vD,vWh,vHt; uniform vec2 uNear; float leafK=0.,bare=0.; ${DITHER}`,
     fColor: `{float a=1.;leafK=step(.5,vT.a);if(leafK>.5){bare=uSnow*step(vT.a,1.5);vec2 q=vMapUv*vec2(1024.,2048.);vec2 dx=dFdx(q),dy=dFdy(q);float l=max(0.,.5*log2(max(dot(dx,dx),dot(dy,dy))));a=diffuseColor.a*(1.+l*mix(.22,.8,bare));diffuseColor.rgb*=mix(vT.rgb,vec3(dot(vT.rgb,vec3(.34))),bare);if(vT.a>2.5)diffuseColor.rgb=mix(diffuseColor.rgb,${STRAW},uSnow);}else{vec2 b=vec2(vMapUv.x*3.,vMapUv.y);float n=texture2D(uNoise,b*vec2(.5,.07)).a,m=texture2D(uNoise,b*vec2(.06,.25)).g;diffuseColor.rgb=vT.rgb*(vT.r>.5?mix(.16,1.,smoothstep(.36,.47,m)):.55+.9*n);if(vT.r>.2&&vT.r<.5)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.42,.19,.075)*(.6+.8*n),smoothstep(6.,11.,vHt+m*3.));if(vWh>.5)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.72,.71,.67)*(.8+.4*n),smoothstep(1.42,1.36,vHt+(m-.5)*.12));}
-      if(vD>uNear.x-uNear.y&&(vD-uNear.x+uNear.y)/uNear.y>dth())a=0.;diffuseColor.a=a;}`,
+      ${melt('vD>uNear.x-uNear.y&&(vD-uNear.x+uNear.y)/uNear.y>dth()')}diffuseColor.a=a;}`,
     fSnow: 'if(leafK>.5)sk=bare>.5?.12+.3*sk:vT.a>2.5?sk*.3:sk*(.55+.45*smoothstep(.015,.07,diffuseColor.g));',
-    fNormal: 'normal=normalize(vLN);', fSpec: `if(leafK>.5){${MATTE}}`, fOut: LEAFLIGHT
+    fNormal: thin('2.-2.*f') + 'normal=normalize(vLN);', fSpec: `if(leafK>.5){${MATTE}}`, fOut: LEAFLIGHT
   }, uNear);
   if (few) mat.defines.SHADE_FEW = '';      // render/shade.js: 4 вибірки тіні замість 16
   const near = geos.slice(0, TREES + 1).map((g, k) => {
@@ -128,8 +139,8 @@ export function createTrees({ renderer, quality, trees, root }) {
     vBegin: `{int k=int(aInf.x+.5);vec2 s=uSize[k]*aPos.w;vec3 c=aPos.xyz,t=cameraPosition-c;vec2 h=normalize(t.xz+1e-4);vec3 r=vec3(h.y,0.,-h.x);vD=distance(c.xz,uFocus.xz);float on=step(uNear.x-uNear.y,vD);
       float sw=position.y*position.y*s.y*.012*sin(uTime*1.1+c.x*.13+c.z*.17);transformed=c+(r*(position.x*s.x*aInf.z+sw)+vec3(0.,position.y*s.y,0.))*on;vQ=position.xy;vI=vec3((aInf.x+.5+position.x*.496)/${K}.,(position.y*.992+.004+aInf.y)*.5,aInf.x);vC=toneOf(aInf.w);}`,
     fPars: `uniform sampler2D uImp; uniform vec2 uNear; varying vec3 vI,vC; varying vec2 vQ; varying float vD; float leafK=1.,bare=0.; ${DITHER}`,
-    fColor: `{bare=uSnow*step(vI.z,7.5)*step(.6,abs(vI.z-6.));vec4 t=texture2D(uImp,vI.xy);vec2 q=vI.xy*vec2(${CS * K}.,${CS * 2}.);vec2 dx=dFdx(q),dy=dFdy(q);float l=max(0.,.5*log2(max(dot(dx,dx),dot(dy,dy))));float a=t.a*(1.+l*.16)*mix(1.,1.25,bare);if(vD<uNear.x&&(vD-uNear.x+uNear.y)/uNear.y<dth())a=0.;diffuseColor=vec4(t.rgb/max(t.a,.25)*mix(.76,1.08,smoothstep(.12,.8,vQ.y+max(0.,vI.z-7.)))*mix(vC,vec3(dot(vC,vec3(.333))),bare),a);if(vI.z>7.5)diffuseColor.rgb=mix(diffuseColor.rgb,${STRAW},uSnow);}`,
-    fSnow: 'sk=vI.z>7.5?sk*.3:mix(sk,.12+.3*sk,bare);', fSpec: MATTE, fNormal: `{vec3 f=normalize(cameraPosition-vWP);vec3 r=normalize(vec3(f.z,0.,-f.x));float y=vQ.y*2.-1.;vec3 n=r*vQ.x*.95+vec3(0.,y*.6+.35,0.)+f*sqrt(max(.05,1.-vQ.x*vQ.x))*.75;normal=normalize((viewMatrix*vec4(n,0.)).xyz);}`,
+    fColor: `{bare=uSnow*step(vI.z,7.5)*step(.6,abs(vI.z-6.));vec4 t=texture2D(uImp,vI.xy);vec2 q=vI.xy*vec2(${CS * K}.,${CS * 2}.);vec2 dx=dFdx(q),dy=dFdy(q);float l=max(0.,.5*log2(max(dot(dx,dx),dot(dy,dy))));float a=t.a*(1.+l*.16)*mix(1.,1.25,bare);${melt('vD<uNear.x&&(vD-uNear.x+uNear.y)/uNear.y<dth()')}diffuseColor=vec4(t.rgb/max(t.a,.25)*mix(.76,1.08,smoothstep(.12,.8,vQ.y+max(0.,vI.z-7.)))*mix(vC,vec3(dot(vC,vec3(.333))),bare),a);if(vI.z>7.5)diffuseColor.rgb=mix(diffuseColor.rgb,${STRAW},uSnow);}`,
+    fSnow: 'sk=vI.z>7.5?sk*.3:mix(sk,.12+.3*sk,bare);', fSpec: MATTE, fNormal: thin('2.*f') + `{vec3 f=normalize(cameraPosition-vWP);vec3 r=normalize(vec3(f.z,0.,-f.x));float y=vQ.y*2.-1.;vec3 n=r*vQ.x*.95+vec3(0.,y*.6+.35,0.)+f*sqrt(max(.05,1.-vQ.x*vQ.x))*.75;normal=normalize((viewMatrix*vec4(n,0.)).xyz);}`,
     fOut: LEAFLIGHT
   }, { uImp: { value: bake.texture }, uSize: { value: sizes }, ...uNear });
   // далекі – великими шматками, щоб відсікати за видимістю: викликів мало, а зайвих карток небагато
@@ -143,12 +154,29 @@ export function createTrees({ renderer, quality, trees, root }) {
   }
   function skip(m) { let s = null; m.onBeforeRender = (r, sc, c, g, mt) => { if (mt !== m.material) { s = g.instanceCount; g.instanceCount = 0; } }; m.onAfterRender = (r, sc, c, g) => { if (s !== null) { g.instanceCount = s; s = null; } }; return m; }
 
+  // ── «Низька»: справжніх тіней немає. Силуети дерев лягають на землю за сонцем у маленьку карту (вид згори); земля, дорога й трава читають її однією вибіркою (TREE_SHADE у shared.js) ──
+  const shade = lo ? createShade() : null;
+  function createShade() {
+    const SIZE = 512, SPAN = 160, rt = new THREE.WebGLRenderTarget(SIZE, SIZE, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 2 }), scene = new THREE.Scene(), cam = new THREE.Camera(), at = new THREE.Vector3(1e9, 0, 0), dir = new THREE.Vector3(), uAt = U.uTreeAt;
+    const sm = new THREE.ShaderMaterial({ side: THREE.DoubleSide, depthTest: false, depthWrite: false, toneMapped: false, transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, uniforms: { uImp: { value: bake.texture }, uSize: { value: sizes }, uAt, uFall: { value: new THREE.Vector2() } },
+      vertexShader: `attribute vec4 aPos,aInf;uniform vec2 uSize[${K}],uFall;uniform vec3 uAt;varying vec2 vUv;void main(){vec2 s=uSize[int(aInf.x+.5)]*aPos.w,l=normalize(uFall+1e-5),c=(aPos.xz-uAt.xy)*uAt.z*2.;vec2 p=uFall*s.y*position.y+vec2(-l.y,l.x)*position.x*s.x*aInf.z;vUv=vec2((aInf.x+.5+position.x*.496)/${K}.,(position.y*.992+.004+aInf.y)*.5);gl_Position=max(abs(c.x),abs(c.y))>1.6?vec4(9.,9.,9.,1.):vec4(c+p*uAt.z*2.,0.,1.);}`,
+      fragmentShader: 'uniform sampler2D uImp;varying vec2 vUv;void main(){gl_FragColor=vec4(smoothstep(.15,.6,texture2D(uImp,vUv).a)*.8);}' });
+    for (const m of far) { const q = new THREE.Mesh(m.geometry, sm); q.frustumCulled = false; q.matrixAutoUpdate = false; scene.add(q); }
+    U.uTreeMap.value = rt.texture;
+    return { /** light – напрям на сонце чи місяць. Перемальовуємо, коли від'їхали на 6 м, сонце зсунулося на пів градуса або змінився сезон */
+      draw(focus, light, force) {
+        if (!force && Math.hypot(focus.x - at.x, focus.z - at.z) < 6 && dir.dot(light) > 0.99996) return; dir.copy(light); at.copy(focus); const t = SPAN / SIZE; uAt.value.set(Math.round(focus.x / t) * t, Math.round(focus.z / t) * t, 1 / SPAN);
+        const k = Math.min(2.4, 1 / Math.max(0.05, light.y)); sm.uniforms.uFall.value.set(-light.x * k, -light.z * k); far.forEach((m, i) => { scene.children[i].visible = m.visible; });
+        const old = renderer.getRenderTarget(), oc = renderer.getClearColor(new THREE.Color()), oa = renderer.getClearAlpha(); renderer.setRenderTarget(rt); renderer.setClearColor(0, 0); renderer.clear(true, false, false); renderer.render(scene, cam); renderer.setRenderTarget(old); renderer.setClearColor(oc, oa);
+      }, dispose() { rt.dispose(); sm.dispose(); } };
+  }
+
   // ── ближні: список оновлюється, коли фокус зсунувся на 4 м ──
   const GC = 48, grid = new Map(), gk = (i, j) => (i + 512) * 1024 + j + 512; for (let i = 0; i < n; i++) { const k = gk(Math.floor(d[i * 8] / GC), Math.floor(d[i * 8 + 2] / GC)); const a = grid.get(k); a ? a.push(i) : grid.set(k, [i]); }
   let lx = 1e9, lz = 1e9; const REED = [DEFS[SPECIES.reed].r / DEFS[SPECIES.weeds].r, DEFS[SPECIES.reed].h / DEFS[SPECIES.weeds].h];      // очерет – та сама сітка, що й бур'ян, лише вищий і з іншої клітини
-  function update(focus) {
-    if ((U.uSnow.value > 0.5) !== winter) season(!winter);
-    for (const m of far) { const s = m.geometry.boundingSphere, q = Math.hypot(s.center.x - focus.x, s.center.z - focus.z); m.visible = q - s.radius < quality.viewDist * 1.6; }
+  function update(focus, light) {
+    const turn = (U.uSnow.value > 0.5) !== winter; if (turn) season(!winter);
+    for (const m of far) { const s = m.geometry.boundingSphere, q = Math.hypot(s.center.x - focus.x, s.center.z - focus.z); m.visible = q - s.radius < quality.viewDist * 1.6; } if (light) shade?.draw(focus, light, turn);
     if (Math.abs(focus.x - lx) + Math.abs(focus.z - lz) < 4) return; lx = focus.x; lz = focus.z; const R = NEAR + 5, cnt = near.map(() => 0);
     for (let i = Math.floor((lx - R) / GC); i <= Math.floor((lx + R) / GC); i++) for (let j = Math.floor((lz - R) / GC); j <= Math.floor((lz + R) / GC); j++) {
       const a = grid.get(gk(i, j)); if (!a) continue;
@@ -157,6 +185,6 @@ export function createTrees({ renderer, quality, trees, root }) {
     }
     near.forEach((m, k) => { m.count = cnt[k]; m.visible = cnt[k] > 0; m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, cnt[k] * 16); m.instanceMatrix.needsUpdate = true; const v = m.geometry.attributes.aVar; v.clearUpdateRanges(); v.addUpdateRange(0, cnt[k] * 2); v.needsUpdate = true; });
   }
-  return { update, near, far, dispose() { atlas.dispose(); bareMap?.dispose(); bm.dispose(); bake.dispose(); quad.dispose(); } };
+  return { update, near, far, dispose() { atlas.dispose(); bareMap?.dispose(); bm.dispose(); bake.dispose(); quad.dispose(); shade?.dispose(); } };
 }
 export { DEFS, BARE, treeGeometry };

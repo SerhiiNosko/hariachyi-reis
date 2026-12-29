@@ -31,6 +31,7 @@ export function createGrass({ quality, roads, terrain, land, root }) {
     fOut: `{vec3 vd=normalize(vWP-cameraPosition);float bl=pow(max(dot(vd,uSunDir),0.),3.);outgoingLight+=diffuseColor.rgb*uSunCol*bl*1.1*vH*cloudShade(vWP);}`
   });
   if (few) mat.defines.SHADE_FEW = '';      // render/shade.js: 4 вибірки тіні замість 16
+  if (id === 'low') mat.defines.TREE_SHADE = '';      // проста тінь дерев: trees.js
   const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.receiveShadow = quality.shadows; mesh.renderOrder = 1; root.add(skipOther(mesh));
 
   // ── комірки ──

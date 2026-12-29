@@ -88,3 +88,24 @@ test('дошка: побічні лише після другої історії
 test('після історій «далі» веде до побічних, а коли все здано – мовчить', () => {
   const s = fresh(); s.done = ORDERS.filter(o => !o.side).map(o => o.id); s.courses = { die: 90, profile: 90, roll: 90 }; assert.ok(nextUp(s).order.side); s.done = ORDERS.map(o => o.id); assert.equal(nextUp(s), null);
 });
+
+// ---------- Київ: мостова майстерня ----------
+import { KYIV } from '../src/core/orders.js'; import kyivMap from '../src/world/regions/kyiv.js';
+import { run as profileRun, normalizeJob as profileJob, choiceOf } from '../src/plant/shops/profile/logic.js';
+test('замовлення Києва: у списку лише разом із картою, відкриваються по черзі після Кременчука', () => {
+  for (const o of KYIV) assert.equal(ORDERS.includes(o), !kyivMap.trial, o.id);
+  const done = [...STORY, 'pierst3', 'armgear40x']; assert.ok(KYIV.every(o => waits(o, done))); done.push('boatgear40x'); assert.deepEqual(KYIV.map(o => waits(o, done)), [false, true]); done.push('bridgechannel'); assert.deepEqual(KYIV.map(o => waits(o, done)), [false, false]);
+});
+test('замовлення Києва: двори існують, вантаж на фуру, тексти трьома мовами, id не повторюються', () => {
+  assert.ok(kyivMap.sites.some(s => s.id === 'kyiv_bridge')); const ids = [...ORDERS, ...KYIV.filter(o => !ORDERS.includes(o))].map(o => o.id); assert.equal(new Set(ids).size, ids.length);
+  for (const o of KYIV) { for (const id of [o.from, o.via, o.to]) assert.ok(OBJECTS.some(q => q.id === id), `${o.id}: ${id}`); const m = o.count * o.unitKg / 1000; assert.ok(m > 6 && m * 1.2 <= 25, `${o.id}: ${m.toFixed(1)} т`); assert.equal(o.spec.count, o.count); for (const l of ['uk', 'en', 'de']) assert.ok(o.title[l] && o.why[l], `${o.id} ${l}`); }
+});
+test('замовлення Києва: вдалий режим дає 100, знайомий рецепт – ні', () => {
+  const [ch, rib] = KYIV, job = profileJob(ch), best = { strip: 188, stands: 10, over: 0 }, c = choiceOf(ch.spec); for (const k of ['strip', 'stands', 'over']) assert.ok(c[k].includes(best[k]), k);
+  assert.equal(Math.round(profileRun(job, best).quality), 100); assert.ok(profileRun(job, { strip: 188, stands: 6, over: 1.5 }).quality < 70);
+  assert.equal(rollResult(rollJob(rib), 1200, [40, 32, 24, 16, 10]).quality, 100); assert.ok(rollResult(rollJob(rib), 1100, [40, 32, 24, 16, 10]).fail, 'за 1100 °C приводу не вистачає');
+});
+test('дошка: спершу те, що можна взяти, потім закрите, зроблене – внизу', () => {
+  const s = fresh(), kinds = () => onBoard(s).map(o => (s.done.includes(o.id) ? 3 : waits(o, s.done) || o.kit ? 2 : o.side ? 1 : 0)); const sorted = () => { const k = kinds(); assert.deepEqual(k, k.toSorted((a, b) => a - b)); };
+  sorted(); assert.equal(onBoard(s)[0].id, 'washer45'); s.done = ['washer45']; sorted(); assert.equal(onBoard(s).at(-1).id, 'washer45'); s.done = [...STORY, 'pierst3']; sorted(); assert.equal(onBoard(s)[0].id, 'framebars');
+});

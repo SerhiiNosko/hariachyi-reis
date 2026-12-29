@@ -1,7 +1,7 @@
 // Цех гнутих профілів: лише висновки, без сцени.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CHOICE, NO_TRIAL, OPS, batchHours, batchResult, crash, deg, layout, normalizeJob, rejected, repairs, run } from '../src/plant/shops/profile/logic.js';
+import { CHOICE, choiceOf, NO_TRIAL, OPS, batchHours, batchResult, crash, deg, layout, normalizeJob, rejected, repairs, run } from '../src/plant/shops/profile/logic.js';
 import { DEFECT, NAMES, P } from '../src/plant/shops/profile/texts.js';
 
 const job = normalizeJob({ id: 't', material: 'st3', ops: ['profile'] }), keys = r => r.defects.map(d => d.key).join();
@@ -30,3 +30,12 @@ test('усі тексти мають три мови, підстановки в 
   walk(P, 'P'); walk(DEFECT, 'DEFECT'); walk(NAMES, 'NAMES'); for (const op of OPS) for (const k of ['op', 'station', 'cards']) assert.ok(NAMES[k][op], `${k}.${op}`);
 });
 test('0 балів без формального браку теж не приймають; 90° на 12 клітей – 7,5°', () => { const r = run(job, { strip: 120, stands: 12, over: 6 }); assert.equal(r.scrap, false); assert.ok(rejected(r)); assert.equal(deg(90 / 12), '7.5'); assert.equal(deg(90 / 6), '15'); });
+
+// Швелер 100 × 50 × 3 для київського замовлення: ті самі правила, інші відповіді
+const big = normalizeJob({ id: 'b', material: 'st3', ops: ['profile'], spec: { web: 100, flange: 50, s: 3, r: 4, dist: 300, tol: 1, length: 3000, count: 650 } });
+test('варіанти залежать від виробу: 60 × 30 × 2 лишився як був, для 100 × 50 × 3 жодна знайома відповідь не підходить', () => {
+  assert.equal(choiceOf(job.spec), CHOICE); const C = choiceOf(big.spec), good = [];
+  for (const strip of C.strip) for (const stands of C.stands) for (const over of C.over) if (run(big, { strip, stands, over }).quality === 100) good.push([strip, stands, over]);
+  assert.deepEqual(good, [[188, 10, 0]]); assert.ok(Math.abs(layout(big.spec).total - 188) < 0.5);
+  assert.equal(keys(run(big, { strip: 188, stands: 6, over: 0 })), 'wave'); assert.equal(keys(run(big, { strip: 188, stands: 10, over: 1.5 })), 'closed'); assert.equal(run(big, { strip: 188, stands: 10, over: 1.5 }).defects[0].text, DEFECT.closedTight); assert.equal(run(job, { strip: 106, stands: 6, over: 6 }).defects[0].text, DEFECT.closed);
+});

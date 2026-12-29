@@ -1,7 +1,7 @@
 // Рух інших машин на кільцевій дорозі з двома зустрічними смугами. Чистий модуль: без THREE і DOM.
 // Дотримання дистанції – IDM (Treiber, Hennecke, Helbing, 2000). Обгін – лише за вільного вікна на зустрічній і де це дозволено.
 // Координати: s уздовж осі дороги, lat праворуч від осі. dir = 1 їде за зростанням s (lat = +1,875), dir = −1 – назустріч (lat = −1,875).
-import { UNJAM, createUnjam } from './unjam.js'; import { byNode, createNodes } from './nodes.js'; import { sideLight } from './junction.js'; import { createCrash, flee, footprint, span, within } from './crash.js';
+import { UNJAM, createUnjam } from './unjam.js'; import { byNode, createNodes } from './nodes.js'; import { LIGHT, axes } from './junction.js'; import { FLOW, createSignal } from './signals.js'; import { createCrash, flee, footprint, span, within } from './crash.js';
 import { obbHit } from '../truck/collide.js';
 export const LANE_C = 1.875;
 const G = 9.81, clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -63,7 +63,12 @@ export function createTrafficSim(net, { count = 8, seed = 7, view = 420, keep = 
   const wrap = d => { d = ((d % L) + L) % L; return d > L / 2 ? d - L : d; };
   const ahead = (c, s) => wrap(s - c.s) * c.dir;                      // > 0 – попереду
   const nodesAt = net.junctions ?? [], stopOf = j => Math.max(...j.arms.filter(a => a.ring).map(a => a.stop));   // стоп-лінія головної, м від центра вузла
-  const lights = net.controls.filter(c => c.kind === 'light').map((c, i) => ({ ...c, ...stopLines(net, c), off: i * 17, state: 'green' }));
+  const lights = net.controls.filter(c => c.kind === 'light').map((c, i) => ({ ...c, ...stopLines(net, c), off: i * 17, state: 'green' })).map(l => {
+    // стан для того, хто під'їжджає: who – напрямок руху трасою (1, −1) чи id плеча, dt – с від цієї миті. На вузлі одного стану немає (state undefined): сусідні плечі їдуть по черзі
+    const j = net.junctions?.find(j => j.light && j.id === l.id); if (!j) return Object.assign(l, { stateFor: (who, dt = 0) => (dt ? lightAt(t + dt, l.off) : l.state), yellowLeft: () => YELLOW_END - phase(t, l.off) });
+    const G = axes(j), ring = r => j.arms.find(a => a.ring === r).id, id = who => (who === 1 ? ring('in') : who === -1 ? ring('out') : who), g = who => G.get(id(who)); l.state = undefined;
+    const signal = createSignal(l.off); return Object.assign(l, { signal, phaseOf: g, arms: j.arms.map(a => a.id), stateFor: (who, dt = 0) => signal.state(g(who), t + dt), yellowLeft: who => signal.left(g(who), t) + LIGHT.yellow });
+  });
   const noPass = net.controls.map(c => [c.s, c.half + 60]), noPassNode = nodesAt.map(j => [j.s, stopOf(j) + 110]), QUEUE = 25;   // QUEUE – скільки метрів перед перехрестям займе кожна машина колони, коли та гальмуватиме
   let t = 0, snow = false, player = null, aside = [], stray = [], askT = 0, peek = 0, outT = -99, outV = 0, outA = 0, sweep = 23, turnT = 0, turnS = null, herd = null, hold = null, around = null, nearGate = false; const H = 1 / 30, crash = createCrash(net, { cars, rest, ground, solids }), prints = [{}, {}], shown = [], parts = [], ROOM = 6;   // ROOM – скільки місця лишити машині після удару, щоб вона виїхала
   // нерегульовані переходи: u – де пішохід упоперек дороги (праворуч від осі додатне), go – куди йде
@@ -89,7 +94,7 @@ export function createTrafficSim(net, { count = 8, seed = 7, view = 420, keep = 
   /** Усі, хто може стояти на дорозі: потік і зачеплені припарковані, доки вони не вдома */
   const all = [], solid = () => { if (!crash.loose.some(o => o.id >= 1000)) return cars; all.length = 0; all.push(...cars); for (const o of crash.loose) if (o.id >= 1000) all.push(o); return all; };
   const movers = fn => { for (const q of parts) fn(q, q.hw, q.hl); for (const c of crash.loose) fn(c, c.body.hw, c.body.hl); };
-  const mk = i => ({ id: i, active: false, kind: 'car', k: KINDS.car, dir: 1, s: 0, lat: 0, v: 0, f: 1, acc: 0, mode: 'lane', passT: 0, brake: false, blink: 0, flash: 0, wait: 0, stuck: 0, color: 0, role: i < tractors ? 'tractor' : i < tractors + parked ? 'parked' : '', rest: 0, at: 0, dwell: 0, queue: 0, stop: -1, free: '', body: null, dents: null, limp: false, yaw: 0, py: 0, roll: 0, dv: 0, x: 0, z: 0, y: 0, heading: 0, pitch: 0, ps: 0, pl: 0 });
+  const mk = i => ({ id: i, active: false, kind: 'car', k: KINDS.car, dir: 1, s: 0, lat: 0, v: 0, f: 1, acc: 0, mode: 'lane', passT: 0, brake: false, blink: 0, flash: 0, wait: 0, stuck: 0, color: 0, role: i < tractors ? 'tractor' : i < tractors + parked ? 'parked' : '', rest: 0, at: 0, dwell: 0, queue: 0, stop: -1, free: '', body: null, dents: null, limp: false, yaw: 0, yr: 0, py: 0, roll: 0, dv: 0, x: 0, z: 0, y: 0, heading: 0, pitch: 0, ps: 0, pl: 0 });
   for (let i = 0; i < count; i++) cars.push(mk(i));
   if (nodesAt.length) for (let i = 0; i < side; i++) cars.push(mk(count + i));
   for (const c of cars) if (c.role) c.rest = 12 + rnd() * 50;
@@ -280,9 +285,9 @@ export function createTrafficSim(net, { count = 8, seed = 7, view = 420, keep = 
     c.why = A.gap < 14 ? (A.who === player ? 'player' : A.who) : null;
     // світлофори й зайняті переходи – нерухома перешкода на стоп-лінії
     for (const l of lights) {
-      const d = ahead(c, l.s) - l.half - c.k.hl; if (d < -1 || d > 140) continue; if (l.state !== 'green' && d < 110) atLight = true;
-      const left = YELLOW_END - phase(t, l.off);   // скільки ще жовтому: не встигає проїхати – гальмує
-      if (l.state === 'red' || (l.state === 'yellow' && (d > c.v * left * 0.92 || c.v * c.v / (snow ? 3.6 : 6) < d))) { acc = Math.min(acc, idm(c.v, v0, Math.max(0.4, d + 1.5), c.v, K, most)); c.red = d < 12; }
+      const d = ahead(c, l.s) - l.half - c.k.hl; if (d < -1 || d > 140) continue; const st = l.stateFor(c.dir); if (st !== 'green' && d < 110) atLight = true;
+      const left = l.yellowLeft(c.dir);   // скільки ще жовтому: не встигає проїхати – гальмує
+      if (st === 'red' || (st === 'yellow' && (d > c.v * left * 0.92 || c.v * c.v / (snow ? 3.6 : 6) < d))) { acc = Math.min(acc, idm(c.v, v0, Math.max(0.4, d + 1.5), c.v, K, most)); c.red = d < 12; }
     }
     for (const w of walks) if (w.busy && inWay(w, c.dir)) { const d = ahead(c, w.s) - w.half - c.k.hl; if (d > -0.6 && d < 110) { atLight = true; if (d < 12) c.red = true; if (c.v * c.v / (snow ? 6 : 13) < d + 0.6) acc = Math.min(acc, idm(c.v, v0, Math.max(0.4, d + 1.2), c.v, K, most)); } }
     // череда переходить або автопоїзд розвертається: стати перед відрізком. Хто не встигає, той проїжджає; перед розворотом це вирішують раз, спокійно (2,2 м/с²) і здалеку
@@ -362,8 +367,8 @@ export function createTrafficSim(net, { count = 8, seed = 7, view = 420, keep = 
     const dl = target - c.lat, swing = pivot ? 0.8 : c.k.hl > 5 && c.mode === 'lane' ? Math.min(1.6, c.v * 0.07, dl * c.dir > 0 && c.lat * c.dir < LANE_C ? 0.05 + Math.abs(dl) * 0.3 : 9) : c.k.hl > 5 && c.mode === 'join' ? Math.min(1.6, 0.05 + c.v * 0.13) : 1.6;   // довга машина ухиляється плавно, інакше хвіст виносить на сусідню смугу
     const move = clamp(dl * 1.3, -swing, swing) * dt * Math.max(shoo ? 0.6 : pivot ? 0.35 : c.mode === 'back' ? 0.25 : c.mode === 'pass' ? 0.35 : 0, Math.min(1, c.v / 4)); if (Math.abs(dl) < 0.03 || !beside(c, c.lat + move) && !(pivot && graze(c, c.lat + move))) c.lat += move;
     c.brake = c.acc < -0.6 || c.v < 0.3; c.blink = c.mode === 'pass' && Math.abs(dl) > 0.4 ? -1 : c.mode === 'back' && Math.abs(dl) > 0.4 ? (c.rude ? 0 : 1) : c.mode === 'halt' ? (c.dwell > 0 ? (ahead(c, c.at) > 0.6 && ahead(c, c.at) < 80 ? 1 : 0) : -1) : c.mode === 'join' ? -1 : 0; if (c.limp) c.blink = 2; c.flash = Math.max(0, c.flash - dt);
-    // кузов повертає не швидше, ніж дозволяє радіус повороту
-    const yaw = c.v > 0.3 ? Math.atan2((c.lat - c.pl) / dt, Math.max(c.v, 1)) : c.yaw, turn = c.v * dt / (2.5 * c.k.hl); c.yaw += clamp(yaw - c.yaw, -turn, turn);
+    // кузов повертає не швидше, ніж дозволяє радіус повороту, і розкручується поступово: yr – кутова швидкість
+    const yaw = c.v > 0.3 ? Math.atan2((c.lat - c.pl) / dt, Math.max(c.v, 1)) : c.yaw, turn = Math.min(c.v / (2.5 * c.k.hl), 0.5, 6 / Math.max(c.v, 1)); c.yr += (clamp((yaw - c.yaw) * 6, -turn, turn) - c.yr) * Math.min(1, dt * 10); c.yaw += c.yr * dt;
   }
   /** Повільна машина й машина з аварійкою: раз на хвилину-дві, попереду гравця, де є куди стати */
   function spawnRole(c, focusS) {
@@ -373,7 +378,7 @@ export function createTrafficSim(net, { count = 8, seed = 7, view = 420, keep = 
       ok = !(tr ? P.village || P.limitKmh < 70 || net.controls.some(z => Math.abs(wrap(z.s - s)) < z.half + 40) : byNode(net, s, dir, 3) || !clearSide(c, s, dir, 40)) && !cars.some(o => o.active && o !== c && (Math.abs(wrap(o.s - s)) < (o.dir === dir ? 60 : 25) || o.mode === 'halt' && o.dir === dir && Math.abs(wrap(o.at - s)) < 60));   // не ставати й туди, куди хтось саме з'їжджає
     }
     if (!ok) return false; const kind = tr ? slowKind : rnd() < 0.7 ? 'car' : 'van', k = tr ? SLOW_ONES[kind] : KINDS[kind], lat = tr ? LANE_C * dir : ASIDE * dir;
-    Object.assign(c, { active: true, kind, k, dir, s, ps: s, lat, pl: lat, f: 1, acc: 0, v: tr ? k.top * 0.9 : 0, free: '', body: null, dents: null, limp: false, yaw: 0, py: 0, roll: 0, dv: 0, mode: tr ? 'lane' : 'park', over: null, passT: 9, stuck: 0, flash: 0, wait: 0, queue: 0, rude: false, tap: 0, dwell: 0, stop: -1, brake: false, blink: tr ? 0 : 2, rest: tr ? 2 + rnd() * 10 : 20 + rnd() * 40, born: t, met: false, color: Math.floor(rnd() * 8) }); return true;
+    Object.assign(c, { active: true, kind, k, dir, s, ps: s, lat, pl: lat, f: 1, acc: 0, v: tr ? k.top * 0.9 : 0, free: '', body: null, dents: null, limp: false, yaw: 0, yr: 0, py: 0, roll: 0, dv: 0, mode: tr ? 'lane' : 'park', over: null, passT: 9, stuck: 0, flash: 0, wait: 0, queue: 0, rude: false, tap: 0, dwell: 0, stop: -1, brake: false, blink: tr ? 0 : 2, rest: tr ? 2 + rnd() * 10 : 20 + rnd() * 40, born: t, met: false, color: Math.floor(rnd() * 8) }); return true;
   }
   function spawn(c, focusS, initial) {
     if (c.role) return !initial && (c.rest -= H) <= 0 && spawnRole(c, focusS);
@@ -385,7 +390,7 @@ export function createTrafficSim(net, { count = 8, seed = 7, view = 420, keep = 
       if (cars.some(o => o.active && o !== c && o.mode !== 'lane' && !o.body && !o.limp && Math.abs(wrap(o.s - s)) < 700)) continue;   // не з'являтися перед тим, хто обганяє
       if (player?.on && Math.abs(wrap(player.s - s)) < 70) continue;
       if (net.controls.some(z => Math.abs(wrap(z.s - s)) < z.half + (z.kind === 'light' ? 110 : 20))) continue;   // щоб устигнути загальмувати
-      Object.assign(c, { active: true, kind, k, dir, s, ps: s, lat: LANE_C * dir, pl: LANE_C * dir, f: kind === 'car' && rnd() < 0.2 ? 1.12 + rnd() * 0.1 : k.v[0] + rnd() * (k.v[1] - k.v[0]), dwell: 0, stop: -1, acc: 0, free: '', body: null, dents: null, limp: false, yaw: 0, py: 0, roll: 0, dv: 0, mode: 'lane', over: null, passT: 2, rude: false, tap: 0, stuck: 0, flash: 0, wait: 0, color: Math.floor(rnd() * 8) });
+      Object.assign(c, { active: true, kind, k, dir, s, ps: s, lat: LANE_C * dir, pl: LANE_C * dir, f: kind === 'car' && rnd() < 0.2 ? 1.12 + rnd() * 0.1 : k.v[0] + rnd() * (k.v[1] - k.v[0]), dwell: 0, stop: -1, acc: 0, free: '', body: null, dents: null, limp: false, yaw: 0, yr: 0, py: 0, roll: 0, dv: 0, mode: 'lane', over: null, passT: 2, rude: false, tap: 0, stuck: 0, flash: 0, wait: 0, color: Math.floor(rnd() * 8) });
       if (cop) patrolT = t + 240; c.v = Math.min(limit(c), desired(c)) * 0.9; return true;
     }
     return false;
@@ -427,19 +432,29 @@ export function createTrafficSim(net, { count = 8, seed = 7, view = 420, keep = 
       turnT -= dt; const d = player?.on ? ahead2(turnS) : 99; if (turnT <= 0 || d < -8 || d > 45 || player.cross) { turnS = null; turnT = turnT <= 0 ? -20 : 0; } return;
     }
     const g = player?.on && !player.cross && Math.abs(player.v) < 0.6 && Math.abs(player.lat) < 3.4 ? gates.find(z => { const d = wrap(z.s - player.s) * player.dir; return d > 3 && d < 32; }) : null;
-    const queue = g && (lights.some(l => { const d = ahead2(l.s); return d > -2 && d < 60 && l.state !== 'green'; }) || cars.some(c => { if (!c.active || Math.abs(c.lat - player.lat) > 2) return false; const d = ahead2(c.s) - c.k.hl - player.front; return d > -1 && d < 14; }));   // стоїть на світлофорі чи за кимось – це не чекання
+    const queue = g && (lights.some(l => { const d = ahead2(l.s); return d > -2 && d < 60 && l.stateFor(player.dir) !== 'green'; }) || cars.some(c => { if (!c.active || Math.abs(c.lat - player.lat) > 2) return false; const d = ahead2(c.s) - c.k.hl - player.front; return d > -1 && d < 14; }));   // стоїть на світлофорі чи за кимось – це не чекання
     if (!g || queue) turnT = turnT < 0 ? Math.min(0, turnT + dt) : Math.max(0, turnT - dt); else if ((turnT += dt) > TURN) { turnS = g.s; turnT = 40; }
   }
   const ahead2 = s => wrap(s - player.s) * player.dir;
   /** Вільне місце для машини з бічного плеча */
-  function slot(kind, o) { const c = cars.find(q => q.id >= count && !q.active); if (!c) return null; const k = KINDS[kind]; Object.assign(c, { active: true, kind, k, f: k.v[0] + rnd() * (k.v[1] - k.v[0]), acc: 0, free: '', body: null, dents: null, limp: false, yaw: 0, py: 0, roll: 0, dv: 0, mode: 'cross', over: null, passT: 9, stuck: 0, flash: 0, wait: 0, held: 0, stood: 0, go: false, by: null, plan: null, tail: false, fc: null, queue: 0, rude: false, tap: 0, dwell: 0, stop: -1, halts: 0, jam: 0, lets: 0, brake: false, blink: 0, color: Math.floor(rnd() * 8), len: 2 * k.hl, wide: 2 * k.hw, a: k.a, lat: 999, onRing: false, tx: undefined, tz: undefined, th: undefined, px: undefined, pz: undefined, ph: undefined }, o); return c; }
-  const nodes = nodesAt.length ? createNodes(net, cars, { wrap, desired, slot, offOf: id => lights.find(l => l.id === id)?.off ?? 0 }, { seed }) : null;
+  function slot(kind, o) { const c = cars.find(q => q.id >= count && !q.active); if (!c) return null; const k = KINDS[kind]; Object.assign(c, { active: true, kind, k, f: k.v[0] + rnd() * (k.v[1] - k.v[0]), acc: 0, free: '', body: null, dents: null, limp: false, yaw: 0, yr: 0, py: 0, roll: 0, dv: 0, mode: 'cross', over: null, passT: 9, stuck: 0, flash: 0, wait: 0, held: 0, stood: 0, go: false, by: null, plan: null, tail: false, fc: null, queue: 0, rude: false, tap: 0, dwell: 0, stop: -1, halts: 0, jam: 0, lets: 0, brake: false, blink: 0, color: Math.floor(rnd() * 8), len: 2 * k.hl, wide: 2 * k.hw, a: k.a, lat: 999, onRing: false, offD: null, tx: undefined, tz: undefined, th: undefined, px: undefined, pz: undefined, ph: undefined }, o); return c; }
+  const nodes = nodesAt.length ? createNodes(net, cars, { wrap, desired, slot, offOf: id => lights.find(l => l.id === id)?.off ?? 0, signalOf: id => lights.find(l => l.id === id)?.signal }, { seed }) : null;
 
+  /** Кого видно на плечах кожної фази світлофора l: { any, late } – див. signals.js. Рахує й трасу, і бічні плечі, і гравця */
+  const NEED = [{ any: false, late: false }, { any: false, late: false }], needs = l => {
+    for (const n of NEED) n.any = n.late = false;
+    const see = (who, d, v, by) => {   // by – стоїть біля лінії й когось пропускає: зелене йому ще потрібне
+      if (d < -1 || d > Math.max(40, v * FLOW.reach)) return; const n = NEED[l.phaseOf(who)]; n.any = true; if (by || d < 110 && d > (v < 2 ? 12 : v * FLOW.notice * 0.8)) n.late = true; };
+    const N = nodes?.list.find(N => N.j.id === l.id); for (const c of N?.X.cars ?? []) if (c.active && !c.body) see(c.path.from, c.path.stop - c.d, c.v, c.by);   // c.node є не в усіх: машини з бічних плечей знає лише сам вузол
+    for (const c of cars) if (c.active && !c.body && c.mode === 'lane') see(c.dir, ahead(c, l.s) - l.half - c.k.hl, c.v);
+    const me = N?.me; if (me?.path) see(me.path.from, me.path.stop - me.d, me.v, me.by); else if (player?.on && !player.cross) see(player.dir, wrap(l.s - player.s) * player.dir - l.half - player.front, player.v);
+    return q => NEED[q];
+  };
   const unjam = createUnjam({ cars, remove: c => { crash.forget(c); c.active = false; } }), ME = {};
   /** Через кого стоїть гравець: для запобіжника. null – у дворі, поза дорогою або їде */
   function waits() {
     if (!player?.on || player.cross ) return null; const g = nodes?.gate, near = self.before(player, 0, null, 15), at = t => { const d = ahead2(t.s) - t.half - player.front; return d > -1 && d < 12; };
-    ME.v = player.v; ME.s = player.s; ME.first = near?.who ?? g?.who ?? g?.by ?? null; ME.red = !near && (!!g?.red || lights.some(l => at(l) && l.state !== 'green') || walks.some(w => w.busy && at(w))); ME.eye = parts[0] ?? null; ME.behind = behind; ME.wait = !near && g?.stop != null && g.stop < 15; return ME;
+    ME.v = player.v; ME.s = player.s; ME.first = near?.who ?? g?.who ?? g?.by ?? null; ME.red = !near && (!!g?.red || lights.some(l => at(l) && l.stateFor(player.dir) !== 'green') || walks.some(w => w.busy && at(w))); ME.eye = parts[0] ?? null; ME.behind = behind; ME.wait = !near && g?.stop != null && g.stop < 15; return ME;
   }
   /** Черга за причепом: хто стоїть у смузі гравця ближче ніж за 9 м, далі – хто за 4 м за попереднім */
   function behind() {
@@ -465,7 +480,7 @@ export function createTrafficSim(net, { count = 8, seed = 7, view = 420, keep = 
       crash.knocks.length = 0; player = pl; truckParts(pl, dt, focusS); peek = peeking(dt); if (!player?.cross) { outV = outA = 0; sweep = SWEEP; } acc = Math.min(0.2, acc + dt);
       while (acc >= H) {
         acc -= H; t += H; if (player?.on && player.v > 8) rudeT -= H; askT = pl?.gateS != null ? (askT > ASK + 28 ? -30 : askT + H) : askT < 0 || askT > ASK ? 0 : Math.max(0, askT - H);   // не скористався – потік їде далі
-        waitTurn(H); nearGate = !!player?.on && !player.cross && player.v < 15 && Math.abs(player.lat) < 3.4 && gates.some(z => { const d = ahead2(z.s); return d > -6 && d < 90; }); for (const l of lights) { const st = lightAt(t, l.off); if (st === 'red' && l.state !== 'red') l.redAt = t; l.state = st; } for (const w of walks) stepWalk(w, H, focusS); aside.length = stray.length = 0; for (const c of cars) if (c.active && c.mode === 'abort') stray.push(c); for (const c of cars) if (c.active && Math.abs(c.lat) > 3.6 && c.v < 4 && c.mode !== 'cross') aside.push(c);
+        waitTurn(H); nearGate = !!player?.on && !player.cross && player.v < 15 && Math.abs(player.lat) < 3.4 && gates.some(z => { const d = ahead2(z.s); return d > -6 && d < 90; }); for (const l of lights) if (!l.arms) { const st = lightAt(t, l.off); if (st === 'red' && l.state !== 'red') l.redAt = t; l.state = st; } else l.signal.step(t, needs(l)); for (const w of walks) stepWalk(w, H, focusS); aside.length = stray.length = 0; for (const c of cars) if (c.active && c.mode === 'abort') stray.push(c); for (const c of cars) if (c.active && Math.abs(c.lat) > 3.6 && c.v < 4 && c.mode !== 'cross') aside.push(c);
         for (const c of cars) if (c.active && c.mode === 'cross') continue; else if (c.active) { c.ps = c.s; c.pl = c.lat; c.py = c.yaw; step(c, H); if (Math.abs(wrap(c.s - focusS)) > keep || c.role === 'tractor' && !c.body && player?.on && (wrap(c.s - player.s) * player.dir < -260 || t - c.born > 60 && wrap(c.s - player.s) * player.dir > view + 40)) { crash.forget(c); c.active = false; } } else if (c.id < count) spawn(c, focusS, t < 0.2);
         nodes?.step(H, t, focusS, player, { snow, loose: crash.loose, hold: hold?.on && hold.arm ? hold : null, around }); unjam.update(H, t, waits());
       }
@@ -526,10 +541,10 @@ export function createReferee(net, sim) {
     const out = [], dt = prev === null ? 0 : Math.min(0.5, now - prev); if (dt < 0 || (prev !== null && dt === 0)) return out; prev = now;
     const add = (k, id = k) => { if (now - (last[id] ?? -99) > 20) { last[id] = now; out.push(k); } };
     const ran = (id, was, is, red) => { if (was > 0 && is <= 0) onRed[id] = red; if (was > -OVER && is <= -OVER && onRed[id] && red) add('red', 'red' + id); };
-    // бічне плече перехрестя зі світлофором: лінія за arm.stop від центра, своє зелене – поки в головної червоне
+    // бічне плече перехрестя зі світлофором: лінія за arm.stop від центра, стан – саме цього плеча
     if (b && !p?.on) for (const j of net.junctions ?? []) if (j.light) for (const a of j.arms) if (!a.ring) {
       const dx = b.x - j.x, dz = b.z - j.z, id = j.id + ':' + a.id, sn = Math.sin(a.a), cs = Math.cos(a.a), d = -dx * sn - dz * cs, was = armD[id]; armD[id] = undefined; if (d < 0 || d > 60 || Math.abs(dx * cs - dz * sn) > 7 || Math.cos(b.heading - a.a) > -0.5) continue;
-      const is = armD[id] = d - b.hl - a.stop, l = sim.lights.find(q => q.id === j.light), ph = l && (((sim.time + l.off) % 43) + 43) % 43; if (l && was !== undefined && b.speed > 0.3 && Math.abs(was - is) < b.speed * dt * 2 + 3) ran(id, was, is, sideLight(ph) === 'red' && (ph - 42 + 43) % 43 > 0.5);
+      const is = armD[id] = d - b.hl - a.stop, l = sim.lights.find(q => q.id === j.light); if (l && was !== undefined && b.speed > 0.3 && Math.abs(was - is) < b.speed * dt * 2 + 3) ran(id, was, is, l.stateFor(a.id) === 'red' && l.stateFor(a.id, -0.5) === 'red');
     }
     if (!p?.on) { prevS = null; wrongT = tailT = overT = wayT = 0; return out; }
     net.at(p.s, D); const v = Math.abs(p.v), kmh = v * 3.6, near = (c, d) => c.active && Math.abs(sim.wrap(c.s - p.s)) < d;
@@ -538,7 +553,7 @@ export function createReferee(net, sim) {
     if (wayT > 1.5) add('speed50', 'speed'); else if (overT > 1.5 && wayT === 0) add('speed');
     // червоне: ніс перетнув намальовану лінію вже на червоне й поїхав далі, понад OVER м за неї; хто став на лінії чи трохи за нею – не порушив. Півсекунди після перемикання – не порушення; переміщення «на дорогу» не рахуємо
     if (prevS !== null && p.v > 0.3 && Math.abs(sim.wrap(p.s - prevS)) < v * dt * 2 + 5) for (const l of sim.lights) {
-      ran(l.id, sim.wrap(l.s - prevS) * p.dir - p.front - l.half, sim.wrap(l.s - p.s) * p.dir - p.front - l.half, l.state === 'red' && sim.time - (l.redAt ?? -9) > 0.5);
+      ran(l.id, sim.wrap(l.s - prevS) * p.dir - p.front - l.half, sim.wrap(l.s - p.s) * p.dir - p.front - l.half, l.stateFor(p.dir) === 'red' && (l.arms ? l.stateFor(p.dir, -0.5) === 'red' : sim.time - (l.redAt ?? -9) > 0.5));
     }
     // перехід: проїхав перед пішоходом, який уже йшов дорогою і якого можна було пропустити
     if (prevS !== null && p.v > 0.8 && Math.abs(sim.wrap(p.s - prevS)) < v * dt * 2 + 5) for (const w of sim.walks) { const was = sim.wrap(w.s - prevS) * p.dir - p.front, is = sim.wrap(w.s - p.s) * p.dir - p.front; if (was > w.half && is <= w.half && sim.inWay(w, p.dir)) add('walk', 'walk' + w.id); }

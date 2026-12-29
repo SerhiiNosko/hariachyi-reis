@@ -118,12 +118,12 @@ export function createCabin({ cab, mats, quality, world, scene }) {
   return {
     group, nav, mirrorMeshes,
     update(p, sim, st, dt, ctx) {
-      const seen = ctx.camera === 'cabin'; if (seen) keep.update(dt, sim.ay, -sim.ax); group.visible = seen || hi; driver.visible = !seen; nav.update(dt, st); odo += Math.abs(st.speed) * dt / 1000; mirrors?.update(seen);
+      const seen = ctx.camera === 'cabin', over = ctx.camera === 'hood'; if (seen) keep.update(dt, sim.ay, -sim.ax); group.visible = seen || (hi && !over); driver.visible = !seen; nav.update(dt, st); odo += Math.abs(st.speed) * dt / 1000; mirrors?.update(seen);
       const turn = p.delta * TURNS; spin.rotation.z = turn; if (group.visible) hands.update(dt, turn, Math.max(-0.5, Math.min(0.5, turn - turn0))); turn0 = turn;
       // аркуш і монітор тремтять від двигуна
       shake += dt * sim.rpm / 60 * 0.5 * PI * 2; { const e = sim.rpm > 50 ? Math.sin(shake * 2) * 0.0016 : 0; sheet.rotation.x = 0.03 + e; if (monitor) monitor.rotation.z = e * 1.5; }
       // дощ і двірники
-      const wet = Math.max(ctx.wetness, (ctx.snow ?? 0) * 0.3); /* сніг тане на теплому склі */ rain.visible = wet > 0.04; screenGlass?.update(scene, seen, ctx, dt); const run = wet > 0.12; if (run) wipe += dt; const ph = run ? (wipe % 1.45) / 1.45 : 0, ang = ph < 0.5 ? ph * 2 : 2 - ph * 2; for (const w of wipers) { w.rotation.z = 2.75 * (1 - ang) + 0; w.rotation.x = 0.11; } if (!run) for (const w of wipers) w.rotation.z = 0.27; rainU.uT.value = wipe; rainU.uRain.value = Math.min(1, wet * 1.15); rainU.uWipe.value = run ? 1 : 0; rainU.uNight.value = ctx.night ? 1 : 0; rainU.uSky.value.setRGB(...(ctx.night ? [0.05, 0.07, 0.1] : [0.62, 0.7, 0.78]));
+      const wet = Math.max(ctx.wetness, (ctx.snow ?? 0) * 0.3); /* сніг тане на теплому склі */ rain.visible = wet > 0.04 && !over; screenGlass?.update(scene, seen, ctx, dt); const run = wet > 0.12; if (run) wipe += dt; const ph = run ? (wipe % 1.45) / 1.45 : 0, ang = ph < 0.5 ? ph * 2 : 2 - ph * 2; for (const w of wipers) { w.rotation.z = 2.75 * (1 - ang) + 0; w.rotation.x = 0.11; } if (!run) for (const w of wipers) w.rotation.z = 0.27; for (const w of wipers) w.visible = !over; rainU.uT.value = wipe; rainU.uRain.value = Math.min(1, wet * 1.15); rainU.uWipe.value = run ? 1 : 0; rainU.uNight.value = ctx.night ? 1 : 0; rainU.uSky.value.setRGB(...(ctx.night ? [0.05, 0.07, 0.1] : [0.62, 0.7, 0.78]));
       // прилади
       glowU.value += ((ctx.night ? 1 : 0) - glowU.value) * Math.min(1, dt * 3); M.glow.color.setRGB(...(ctx.night ? [1.5, 0.75, 0.28] : [0.62, 0.62, 0.6])); M.icon.color.copy(M.glow.color); const lum = ctx.night ? 0.62 : 1.25; cl.m.material.color.setScalar(lum); nv.m.material.color.setScalar(lum * 0.92);
       drawT += dt; navT += dt; if (seen || first > 0) {

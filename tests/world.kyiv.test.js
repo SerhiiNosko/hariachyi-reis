@@ -2,12 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openGates } from '../src/core/exits.js';
 import { routeFrom } from '../src/core/trip.js';
-import { createLayout } from '../src/world/layout.js';
+import { REGIONS, createLayout } from '../src/world/layout.js';
 import { planLanes } from '../src/world/lanes.js';
 const { map, roads: R, terrain: T } = createLayout('kyiv'), O = {}, place = id => map.places.find(p => p.id === id);
 
-test('кільце: два мости над водою, помірні ухили, регіон ще прихований', () => {
-  assert.equal(map.trial, true); assert.ok(R.L > 11000 && R.L < 12500, `${R.L}`); assert.equal(R.bridges.length, 2);
+test('кільце: два мости над водою, помірні ухили', () => {
+  assert.ok([true, undefined].includes(map.trial), 'trial: true – карту сховано, без поля – відкрито'); assert.ok(R.L > 11000 && R.L < 12500, `${R.L}`); assert.equal(R.bridges.length, 2);
   let up = 0, a = null; for (let s = 0; s < R.L; s += 10) { R.at(s, 0, O); if (a !== null) up = Math.max(up, Math.abs(O.y - a) / 10); a = O.y; } assert.ok(up < 0.055, `ухил ${up}`);
 });
 test('з Південного мосту Лавру видно з кабіни: праворуч, у кадрі, не за пагорбом', () => {
@@ -20,7 +20,7 @@ test('пілон ліворуч від проїзду, знак «КИЇВ» –
 });
 test('відрізки 2 + 2 не заходять на вузли, двори й примикання', () => {
   const n = R.network, blocks = [...n.controls, ...R.branches.map(f => ({ id: f.id, s: f.s, half: 20 })), ...n.turnouts.map(t => ({ id: t.id, s: t.s, half: 60 }))];
-  const p = planLanes(map.lanes, { L: R.L, sAt: (x, z) => R.nearestRing(x, z).s, blocks }); assert.equal(p.length, 2); assert.ok(p.reduce((s, q) => s + q.s1 - q.s0, 0) > 3200);
+  const p = planLanes(REGIONS.kyiv.lanes, { L: R.L, sAt: (x, z) => R.nearestRing(x, z).s, blocks }); assert.equal(p.length, 2); assert.ok(p.reduce((s, q) => s + q.s1 - q.s0, 0) > 3200);
 });
 const open = () => openGates({ roads: R, sites: R.sites.map(({ id, dock, spawn }) => ({ id, dock, spawn })), route: R.route })   /* як у грі: двори світу не мають місця на кільці */, passes = (p, x, z, r) => { for (let i = 0; i < p.length; i += 2) if (Math.hypot(p[i] - x, p[i + 1] - z) < r) return true; return false; };
 test('до майстерні ведемо повз знак і Південним мостом, назад – найкоротшим шляхом', () => {

@@ -13,6 +13,8 @@ export function createColliders() {
       for (let i = Math.floor((x - ex) / C); i <= Math.floor((x + ex) / C); i++) for (let j = Math.floor((z - ez) / C); j <= Math.floor((z + ez) / C); j++) { const k = KEY(i, j), a = cells.get(k); a ? a.push(c) : cells.set(k, [c]); }
       return c;
     },
+    /** Прибрати тимчасову перешкоду */
+    remove(c) { let was = false; for (const a of cells.values()) { const i = a.indexOf(c); if (i >= 0) { a.splice(i, 1); was = true; } } if (was) count--; },
     near(x, z, r, out) {
       let n = 0; stamp++;
       for (let i = Math.floor((x - r) / C), i1 = Math.floor((x + r) / C); i <= i1; i++) for (let j = Math.floor((z - r) / C), j1 = Math.floor((z + r) / C); j <= j1; j++) {

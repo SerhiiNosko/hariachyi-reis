@@ -1,11 +1,13 @@
 // Епізоди 6–8 і миті на дорозі: порядок, місця на карті, картки, череда, розворот, ями.
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { createLayout } from '../src/world/layout.js';
+import { openGates } from '../src/core/exits.js';
+import { ORDERS } from '../src/core/orders.js';
 import { holeGroups } from '../src/world/holes.js';
 import { newSave } from '../src/core/save.js';
 import { SITUATIONS } from '../src/core/situations.js';
 import { STORY, SECOND, LIVE, ROAD } from '../src/story/script.js';
-import { createRadio, createTour, createAround, SPOTS, episodeOf, shoreOf, stageOf, stopLines, traces, planLeg, storyOf, GAP, AGAIN, SOON, SITS, RARE } from '../src/story/logic.js';
+import { createRadio, createTour, createAround, SPOTS, episodeOf, townOf, shoreOf, stageOf, stopLines, traces, planLeg, storyOf, GAP, AGAIN, SOON, SITS, RARE } from '../src/story/logic.js';
 const after = n => { const s = newSave(); s.done = [...STORY, ...SECOND.slice(0, n)]; return s; };
 /** Берег Кременчука: міста на прямій, як на чернетці карти. m – метрів від двору цеху; з Полтави – від'ємні */
 const TOWNS = { 'Кременчук': [80, 500], 'Білецьківка': [3970, 180], 'Світловодськ': [4804, 420] }, aheadAt = m => name => TOWNS[name] ? { d: TOWNS[name][0] - m, half: TOWNS[name][1] } : null;
@@ -35,7 +37,7 @@ test('перед Кременчуком: Тарас озивається до в
 test('перегони по метал і до цеху: по дві репліки, картки – від двох до чотирьох', () => {
   SECOND.forEach((id, k) => {
     const s = after(k), ep = 6 + k, c = { ep, order: id, to: k === 1 ? 'kremenchuk' : 'svitlovodsk', accepted: true }, ids = (l, seen = []) => planLeg(l, { ...c, seen }).map(p => p.line.id); assert.deepEqual(ids('toMetal'), [`b${ep}.1`]); assert.deepEqual(ids('toForge', [`b${ep}.1`]), [`b${ep}.2`, `b${ep}.3`]);
-    assert.deepEqual(ids('toForge'), k === 1 ? ['b7.2', 'b7.3'] : [`b${ep}.1`, `b${ep}.2`], 'перегону по метал не було: спершу про море й човен'); assert.equal(ids('toCustomer').length, 2);
+    assert.deepEqual(ids('toForge'), [`b${ep}.1`, `b${ep}.2`, `b${ep}.3`], 'перегону по метал не було: усі три, жодна не губиться'); assert.equal(ids('toCustomer').length, 2);
     for (const at of ['before', 'after', 'handover']) { const l = stopLines(at, c, s); assert.ok(l.length >= 2 && l.length <= 4, `${id} ${at} ${l.length}`); assert.ok(l.every(q => q.ep === ep || q.id.startsWith('hook')), 'лише свій епізод'); }
     const no = stopLines('handover', { ...c, accepted: false }, s); assert.equal(no.length, 1); assert.equal(no[0].who, k === 1 ? 'taras' : 'olia'); assert.ok(k === 1 || no[0].radio);
   });
@@ -107,4 +109,12 @@ test('туман на весь рейс: одна репліка, хай він 
   const fog = i => ({ situation: i % 40 < 33 ? { id: 'fog' } : null }), c = { ep: 0, order: 'washer45', to: 'poltava', speed: 16, x: 9e3, z: 9e3, heading: 0, home: false }, s = after(0), heard = [];
   for (let seed = 1; seed <= 14; seed++) { let n = 0; for (const leg of ['toForge', 'toCustomer']) for (let part = 0; part < 2; part++) { const r = createRadio(s); for (let i = 0; i < 300; i++) { const g = r.step(1, { ...c, ...fog(i), leg, seed, left: (part ? 4800 : 9600) - i * 16 }); if (g?.line.when === 'fog') { n++; assert.ok(fog(i).situation, 'лише в тумані'); } } } assert.ok(n <= 1, `рейс ${seed}: ${n}`); if (n) heard.push(seed); }
   assert.equal(heard[0], 1, 'у першому ж тумані'); assert.ok(heard.length >= 2 && heard.every((n, i) => !i || n - heard[i - 1] >= AGAIN), heard.join());
+});
+test('рейс з іншої карти починається на металобазі вже з металом: усі репліки до цеху звучать, по черзі й без поспіху', () => {
+  const { roads: R } = createLayout('east'), W = { network: R.network, roads: R }, G = openGates({ roads: R, sites: R.sites, route: R.route });
+  for (const [ep, k, via] of [[4, 0, 'kharkiv_forge'], [5, 0, 'poltava_profile'], [7, 1, 'kharkiv_forge'], [8, 2, 'to_kremenchuk']]) for (const v of [11, 14, 19]) {
+    const s = after(k); if (ep < 6) s.done = STORY.slice(0, ep - 1); const id = ep < 6 ? STORY[ep - 1] : SECOND[k], r = createRadio(s), look = createAround(), p = G.route('dnipro_metal', via, 10).points, n = p.length / 2, got = []; let t = 0;
+    for (let i = 0; i + 1 < n; i++) { const x = p[2 * i], z = p[2 * i + 1], q = { x, z, heading: Math.atan2(x - p[2 * i + 2], z - p[2 * i + 3]) }, dt = 10 / v; t += dt; const g = r.step(dt, { leg: 'toForge', ep, order: id, to: townOf(ORDERS.find(o => o.id === id).to), region: 'east', seed: 900 + ep, left: (n - 1 - i) * 10, speed: v, quiet: false, hours: 12, ...q, ...look(W, q, R.nearestRoad(x, z)) }); if (g) got.push({ id: g.line.id, t }); }
+    const pre = ep < 6 ? `${ep}.` : `b${ep}.`, mine = got.filter(g => g.id.startsWith(pre)).map(g => g.id); assert.deepEqual(mine, [1, 2, 3].map(q => pre + q), `${id} ${v} м/с: ${got.map(g => g.id)}`); for (let i = 1; i < got.length; i++) assert.ok(got[i].t - got[i - 1].t >= 20, `${got[i].id}`);
+  }
 });

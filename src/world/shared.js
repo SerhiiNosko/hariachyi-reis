@@ -4,7 +4,7 @@ import { VEIL, VEIL_GL } from './veil.js';
 export const U = {
   uTime: { value: 0 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color(1, 1, 1) }, uFogCol: { value: new THREE.Color(0.6, 0.75, 0.85) }, uFogSun: { value: new THREE.Color(0, 0, 0) },
   ...VEIL, uFogDens: { value: 0.0008 }, uMist: { value: 0 }, uWet: { value: 0 }, uRain: { value: 0 }, uSnow: { value: 0 }, uFall: { value: 0 }, uNight: { value: 0 }, uWind: { value: new THREE.Vector2(1, 0.3) }, uNoise: { value: null }, uStone: { value: null }, uCloudMap: { value: null }, uCloudOff: { value: new THREE.Vector2() }, uCloudShade: { value: 0 },
-  uFocus: { value: new THREE.Vector3() }, uLampMap: { value: null }, uLampK: { value: 0 }, uAmb: { value: new THREE.Color(0.3, 0.4, 0.6) }
+  uFocus: { value: new THREE.Vector3() }, uLampMap: { value: null }, uLampK: { value: 0 }, uTreeMap: { value: null }, uTreeAt: { value: new THREE.Vector3() }, uAmb: { value: new THREE.Color(0.3, 0.4, 0.6) }
 };
 export const AIR = `
 uniform vec3 uFogCol,uFogSun,uSunDir; uniform float uFogDens,uMist;
@@ -16,7 +16,7 @@ vec3 aerial(vec3 c,vec3 wp){vec3 v=wp-cameraPosition;float d=length(v);v/=max(d,
  vec3 f=1.-exp(-pow(vec3(d*uFogDens),vec3(1.35))*vec3(.78,1.,1.22));
  if(uMist>.001){float h0=cameraPosition.y+11.,h1=wp.y+11.,dh=h1-h0;float od=abs(dh)>.1?(mistF(h1)-mistF(h0))/dh:exp(-max(h0,0.)*.3);f=1.-(1.-f)*exp(-uMist*od*d*.012);}
  c=c*(1.-f)+airlight(v)*f; return uVeil.x>0.?mix(veilCol(v),c,veilT(v*d,d)):c;}`;
-const LIGHTS = THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n directLight.color *= cloudShade(vWP);');
+const LIGHTS = THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n directLight.color *= cloudShade(vWP) * treeShade(vWP);');
 let uid = 0;
 // Сніг: лягає на все, що дивиться вгору. sk – покрив 0…1, sc – колір; своє правило матеріалу – h.fSnow (може змінити sk, sc, roughnessFactor, normal)
 const SNOW = h => `if(uSnow>.001){vec3 sn=inverseTransformDirection(normal,viewMatrix);float s0=texture2D(uNoise,vWP.xz/2.3).r,s1=texture2D(uNoise,vWP.xz/19.).g,sk=smoothstep(.42,.76,sn.y+(s0-.5)*.3+(s1-.5)*.2);vec3 sc=vec3(.76,.80,.86)*(.86+.18*s1+.08*s0);
@@ -41,12 +41,18 @@ export function worldMat(params, h = {}, uniforms = {}) {
     if (h.vBegin) R('#include <begin_vertex>', `#include <begin_vertex>\n${h.vBegin}`);
     R('#include <project_vertex>', `#include <project_vertex>\n{vec4 q=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nq=instanceMatrix*q;\n#endif\nvWP=(modelMatrix*q).xyz;}\n${h.vEnd ?? ''}`);
     F('#include <common>', `#include <common>\nvarying vec3 vWP; uniform float uTime,uWet,uRain,uSnow,uNight,uCloudShade; uniform sampler2D uNoise,uCloudMap; uniform vec2 uCloudOff; uniform vec3 uFocus,uSunCol; uniform sampler2D uLampMap; uniform float uLampK;\n${AIR}
-float cloudShade(vec3 p){if(uCloudShade<.01)return 1.;vec2 q=(p.xz+uSunDir.xz/max(uSunDir.y,.12)*1500.)/9000.+uCloudOff;return 1.-uCloudShade*smoothstep(.12,.55,texture2D(uCloudMap,q).r);}\n${h.fPars ?? ''}`);
+float cloudShade(vec3 p){if(uCloudShade<.01)return 1.;vec2 q=(p.xz+uSunDir.xz/max(uSunDir.y,.12)*1500.)/9000.+uCloudOff;return 1.-uCloudShade*smoothstep(.12,.55,texture2D(uCloudMap,q).r);}
+#ifdef TREE_SHADE
+uniform sampler2D uTreeMap; uniform vec3 uTreeAt; float treeShade(vec3 p){vec2 q=(p.xz-uTreeAt.xy)*uTreeAt.z,e=abs(q);return max(e.x,e.y)<.5?1.-texture2D(uTreeMap,q+.5).r*smoothstep(.5,.4,length(q)):1.;}
+#else
+#define treeShade(p) 1.
+#endif
+${h.fPars ?? ''}`);
     if (h.fColor) F('#include <color_fragment>', `#include <color_fragment>\n${h.fColor}`);
     if (h.fRough) F('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${h.fRough}`);
     if (h.fNormal) F('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${h.fNormal}`);
     F('#include <emissivemap_fragment>', `${SNOW(h)}\n#include <emissivemap_fragment>\n${h.fEmit ?? ''}`);
-    F('#include <lights_fragment_begin>', (h.fSpec ?? '') + (h.fSun ? LIGHTS.replace('cloudShade(vWP);', `cloudShade(vWP)*(${h.fSun});`) : LIGHTS) + (h.fLight ?? ''));
+    F('#include <lights_fragment_begin>', (h.fSpec ?? '') + (h.fSun ? LIGHTS.replace('treeShade(vWP);', `treeShade(vWP)*(${h.fSun});`) : LIGHTS) + (h.fLight ?? ''));
     if (h.fIbl) F('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${h.fIbl}`);
     F('#include <opaque_fragment>', `${h.fOut ?? ''}\n if(uNight>.01)outgoingLight+=diffuseColor.rgb*vec3(1.,.74,.44)*texture2D(uLampMap,vWP.xz*uLampK+.5).r*uNight*.85;\n#include <opaque_fragment>\ngl_FragColor.rgb=aerial(gl_FragColor.rgb,vWP);\n${h.fEnd ?? ''}`);
   };

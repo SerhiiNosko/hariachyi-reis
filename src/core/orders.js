@@ -1,9 +1,10 @@
 // Замовлення v1. Кожне проходить увесь ланцюг і розв'язне (tests/orders.test.js перебирає параметри).
 import { DIE_PARTS } from '../sim/dieforging.js';
 import { cleanBonus } from './handsfree.js';
-import { READY, OWN_SITE } from './growth.js';
+import { READY, OWN_SITE, missingKit } from './growth.js';
 import { READY as TAUGHT } from './knowledge.js';
 import kremenchuk from '../world/regions/kremenchuk.js';
+import kyiv from '../world/regions/kyiv.js';
 const X = (uk, en, de) => ({ uk, en, de });
 /** Прокатний цех: з'являється у списку разом із курсом «Прокатка» */
 export const FRAMEBARS = { id: 'framebars', title: X('Штаби для рам сільгоспмашин', 'Flat bars for farm machinery frames', 'Flachstäbe für Landmaschinenrahmen'),
@@ -71,8 +72,22 @@ export const SIDE = [
     spec: { h0: 40, b0: 190, L0: 1660, h1: 16, b1: 200, L1: 1200, count: 300 } }
 ];
 export const SIDE_MAX = 3;
+/** Київ: мостова майстерня. З'являються разом із картою, коли в неї зникає trial. Розміри нові, тож режим доводиться шукати наново (docs/review/regions/kyiv.md, розділ 4). Плата – пропозиція, як у FLANGE */
+export const KYIV = [
+  { id: 'bridgechannel', title: X('Швелери для оглядового майданчика', 'Channels for a viewing platform', 'U-Profile für eine Aussichtsplattform'),
+    why: X('Холодну штабу Ст3 згинають у валках на швелер. Полиця вища, ніж у стійок, тож налаштування буде інше. Майданчик стоятиме над Дніпром.', 'Cold S235 strip is roll-formed into channels. The flange is higher than on the posts, so the setup is different. The platform will stand above the Dnipro.', 'Kaltes Band aus S235 wird zu U-Profilen gewalzt. Der Schenkel ist höher als bei den Pfosten, also ist auch die Einstellung anders. Die Plattform wird über dem Dnipro stehen.'),
+    material: 'st3', part: 'channel', ops: ['profile'], count: 650, unitKg: 13.28, pay: 80000,
+    from: 'dnipro_metal', via: 'poltava_profile', to: 'kyiv_bridge', after: ['boatgear40x'],
+    spec: { web: 100, flange: 50, s: 3, r: 4, dist: 300, tol: 1, length: 3000, count: 650 } },
+  { id: 'bridgeribs', title: X('Ребра жорсткості мостових балок', 'Stiffeners for bridge girders', 'Steifen für Brückenträger'),
+    why: X('Гарячий сляб Ст3 прокатують на штабу 10 мм. Ребра приварять до балок, щоб стінка не випиналася. Для справжніх мостів беруть спеціальну мостову сталь, Ст3 тут – навчальне спрощення.', 'A hot S235 slab is rolled into 10 mm flat bar. Welded to the girders, the stiffeners keep the web from buckling. Real bridges use special bridge steel; S235 is a simplification for this lesson.', 'Eine heiße Bramme aus S235 wird zu 10 mm Flachstahl gewalzt. An die Träger geschweißt, verhindern die Steifen das Beulen des Stegs. Für echte Brücken nimmt man speziellen Brückenstahl, S235 ist hier eine Vereinfachung für den Unterricht.'),
+    material: 'st3', part: 'flat', ops: ['roll'], count: 560, unitKg: 15.7, pay: 90000,
+    from: 'dnipro_metal', via: 'dnipro_rolling', to: 'kyiv_bridge', after: ['bridgechannel'],
+    spec: { h0: 40, b0: 236, L0: 930, h1: 10, b1: 250, L1: 800, count: 560 } }
+];
 /** Замовлення ще чекає: замало виконаних (needs) або не зроблено попереднє (after) */
 export const waits = (o, done) => (o.needs ?? 0) > done.length || !!o.after?.some(id => !done.includes(id));
+const rolls = o => !o.ops.includes('roll') || TAUGHT.includes('roll');
 export const ORDERS = [
   { id: 'washer45', title: X('Заготовки опорних шайб', 'Thrust washer blanks', 'Rohlinge für Druckscheiben'),
     why: X('Перше замовлення, для комбайнів: осадка на молоті й поліпшення сталі 45.', 'First job, for combines: hammer upsetting and quench-and-temper of C45.', 'Erster Auftrag, für Mähdrescher: Stauchen am Hammer und Vergüten von C45.'),
@@ -99,14 +114,17 @@ export const ORDERS = [
     material: 's65g', part: 'point', ops: ['heat', 'hammer', 'quench', 'temper', 'inspect'], count: 40000, unitKg: 0.41, pay: 118000,
     from: 'dnipro_metal', via: 'kharkiv_forge', to: 'poltava_agro', needs: 2,
     spec: { finish: 'hammer', stock: { d: 32, h: 65 }, h: 15, tol: 1, section: 15, hrc: [38, 45] } },
+  ...(kyiv.trial ? [] : KYIV.slice(0, 1)),   // «далі» після Кременчука веде одразу до Києва: курсу для швелерів уже досить
   ...(TAUGHT.includes('roll') ? [FRAMEBARS] : []),
   ...(READY.includes('press40') ? [FLANGE] : []),
-  ...(kremenchuk.trial ? [] : [...HARBOUR, ...SIDE.filter(o => !o.ops.includes('roll') || TAUGHT.includes('roll'))])
+  ...(kremenchuk.trial ? [] : HARBOUR),
+  ...(kyiv.trial ? [] : KYIV.slice(1).filter(rolls)),   // ребра – після курсу «Прокатка» й простих штаб
+  ...(kremenchuk.trial ? [] : SIDE.filter(rolls))
 ];
 /** Що показує дошка в меню: історія – уся, побічних – не більше SIDE_MAX, спершу ще не зроблені, далі ті, що робили найдавніше. Закритих побічних не показуємо */
 export function onBoard(save, orders = ORDERS) {
   const last = id => (save.results ?? []).findLastIndex(r => r.id === id), open = orders.filter(o => o.side && !waits(o, save.done)).sort((a, b) => save.done.includes(a.id) - save.done.includes(b.id) || last(a.id) - last(b.id)).slice(0, SIDE_MAX);
-  const fresh = open.filter(o => !save.done.includes(o.id)); return [...fresh, ...orders.filter(o => !fresh.includes(o) && (!o.side || open.includes(o)))];   // нові – угорі, щоб не гортати повз зроблені
+  const rank = o => (save.done.includes(o.id) ? 3 : waits(o, save.done) || missingKit(o, save) ? 2 : o.side ? 1 : 0); return [...orders.filter(o => !o.side), ...open].sort((a, b) => rank(a) - rank(b));   // нові, які можна взяти, – угорі; зроблені – внизу
 }
 export const jobOf = o => ({ id: o.id, title: o.title, material: o.material, part: o.part, ops: o.ops, spec: o.spec });
 

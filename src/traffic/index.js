@@ -43,10 +43,10 @@ export function createTraffic({ scene, world, quality, seed = Date.now() & 0xfff
     crash() {},
     update(dt, truck, { honk = false, driving = true } = {}) {
       const b = truck.box(); player.honk = honk; player.mass = truck.state.massKg; sim.snow = (world.snow ?? 0) > 0.5; sim.grip = sim.snow ? SNOW.slide : 1 - 0.36 * (world.wetness ?? 0); focus = readPlayer(net, b, truck.trailerBox(), player) ?? net.project(b.x, b.z, P)?.s ?? focus; now += dt; blinkT = (blinkT + dt) % 0.74; sim.update(dt, focus, player);
-      for (const l of sim.lights) if (l.shown !== l.state) { l.shown = l.state; world.setLights(l.id, l.state); }
+      for (const l of sim.lights) if (l.arms) for (const id of l.arms) { const st = l.stateFor(id); if ((l.shown ??= {})[id] !== st) { l.shown[id] = st; world.setLights(id, st); } } else if (l.shown !== l.state) { l.shown = l.state; world.setLights(l.id, l.state); }
       if (driving && (judgeT += dt) >= 0.1) { judgeT = 0; for (const k of judge(player.cross ? null : player, now, player.parts?.[0])) for (const fn of listeners) fn(k); }
       people.update(dt, b.x, b.z, focus, player); listen(b, dt, truck.cameraMode === 'cabin');
-      const night = world.isNight?.() ? 1 : 0.35, blink = blinkT < 0.4 ? 1 : 0; fleet.begin(b.x, b.z, world.wetness ?? 0);
+      const night = world.isNight?.() || (world.fog ?? 0) > 0.3 ? 1 : 0.35, blink = blinkT < 0.4 ? 1 : 0; fleet.begin(b.x, b.z, world.wetness ?? 0);
       for (const c of sim.cars) {
         if (!c.active) continue; const kind = c.kind === 'car' && c.color & 1 ? 'car2' : c.kind;
         fleet.add(kind, c, PAINT[kind][c.color], c.flash > 0 && blink ? 2.5 : night, c.brake ? 1 : 0, (c.blink === -1 || c.blink === 2) ? blink : 0, c.blink > 0 ? blink : 0, dt);

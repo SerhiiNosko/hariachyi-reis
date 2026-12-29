@@ -1,5 +1,6 @@
 // Матеріали машин. Один і той самий шейдер three з малими вставками: зазори кузова, пил, лампи, номери, темна зворотна сторона панелей.
 import * as THREE from 'three';
+import { VEIL, VEIL_GL } from '../../world/veil.js';
 import { PLATES, UV } from './parts.js';
 import { drawLivery } from './police.js';
 
@@ -94,7 +95,7 @@ ${DENT}`);
 
 /** Скло: блиск не слабшає від прозорості, під гострим кутом скло стає дзеркалом */
 function glassMaterial() {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.03, metalness: 0, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.03, metalness: 0, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }); m.defines.VEIL_PREMULT = '';
   m.onBeforeCompile = s => {
     s.vertexShader = dentVertex(s.vertexShader.replace('#include <common>', '#include <common>\n' + DENT));
     s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `float vgF = .04 + .96 * pow(1. - saturate(dot(normal, normalize(vViewPosition))), 5.);
@@ -106,9 +107,11 @@ function glassMaterial() {
 
 /** М'яка тінь-пляма під машиною: тримає її на дорозі, коли справжніх тіней немає або небо хмарне */
 function blobMaterial() {
-  return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, uniforms: { uK: { value: 0.62 } },
-    vertexShader: 'varying vec2 vQ; varying vec2 vS; void main(){ vQ = position.xz; vS = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[2].xyz)); gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.); }',
-    fragmentShader: 'varying vec2 vQ; varying vec2 vS; uniform float uK; void main(){ vec2 d = max(abs(vQ) * vS - (vS * .5 - .55), 0.); float a = 1. - smoothstep(0., .55, length(d)); if (a < .004) discard; gl_FragColor = vec4(0., 0., 0., a * a * uK); }' });
+  return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, uniforms: { ...VEIL, uK: { value: 0.62 } },
+    vertexShader: 'varying vec2 vQ; varying vec2 vS; varying vec3 vW; void main(){ vQ = position.xz; vS = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[2].xyz)); vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.); vW = w.xyz - cameraPosition; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: `varying vec2 vQ; varying vec2 vS; varying vec3 vW; uniform float uK;
+${VEIL_GL}
+void main(){ vec2 d = max(abs(vQ) * vS - (vS * .5 - .55), 0.); float a = 1. - smoothstep(0., .55, length(d)); if (a < .004) discard; if (uVeil.x > 0.) a *= sqrt(veilT(vW, length(vW))); gl_FragColor = vec4(0., 0., 0., a * a * uK); }` });
 }
 
 /** Глибина для карти тіней, коли в одному наборі два силуети: вершини чужого (kindV ≠ aKind) стягнуто в точку */

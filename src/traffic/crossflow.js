@@ -31,11 +31,13 @@ export function createCrossflow(j, { seed = 1, rate = 5, most = 8, lane, make = 
   }
   /** Хто попереду на моєму шляху: будь-який кузов, що його зачіпає. gap, v – за ким їхати; cross – скільки метрів до того, хто саме перетинає шлях; slow – прискорення, щоб прибути туди після нього; zip, zv – за ким стати на злитті */
   function leader(c, out) {
-    out.gap = out.cross = out.zip = out.slow = 1e9; out.zv = 0; out.v = 0; out.who = null; const p = c.path, end = Math.min(p.n - 1, Math.ceil(c.d + 12 + c.v * 4));
+    out.gap = out.cross = out.zip = out.slow = out.hold = 1e9; out.zv = 0; out.v = 0; out.who = null; const p = c.path, end = Math.min(p.n - 1, Math.ceil(c.d + 12 + c.v * 4));
     for (const q of all) {
       if (q === c) continue; if (q.path.id === p.id || q.path.from === p.from && q.d < Math.min(p.stop, q.path.stop)) { const g = q.d - q.len - c.d; if (q.d > c.d && g < out.gap) { out.gap = g; out.v = q.v; out.who = q; } continue; }
       const m = J.clash(p, q.path); let ord = J.order(c, q), ahead = J.leads(p, c.d, q.path, q.d); if (ahead !== null && ord && (Math.abs(q.d - m.b0 - c.d + m.a0) < 12 || ord > 0 && q.d <= m.b0 + 1)) ahead = ord < 0;   // став перед спільною ділянкою й пропускає мене – не попереду if (c.d > p.stop && ahead === false) continue;
       if (ahead && c.d > p.stop && c.d < m.a0 + 6 && (q.go || q.d > q.path.stop) && q.d > m.b0 - 45) { const g = q.d - m.b0 - q.len - (c.d - m.a0); if (g < out.zip) { out.zip = g; out.zv = q.v; } }   // зливаємося: він ближчий до спільної ділянки, тож їхати вже за ним   // на злитті він позаду: поступається він
+      // автопоїзд вирішив влитися після q (або хтось – після автопоїзда), а під'їхав раніше, ніж розраховував: чекає перед спільною ділянкою, доки мине його хвіст; далі веде zip. Гравець знає про це ще за 8 м до лінії, щоб не розганятися
+      if ((c.firm || q.firm) && m?.merge && ord < 0 && c.d < m.a0 - 1 && c.d > p.stop - (c.firm ? 8 : 0) && q.v > 0.5 && q.d - q.len < m.b0 + 1) out.hold = Math.min(out.hold, Math.max(0, m.a0 - (q.firm ? 5 : 1) - c.d));   // причіп на дузі йде ширше за шлях тягача: перед ним місця більше
       if (m && !m.merge && (c.go || c.d > p.stop)) {   // перетинаємося, і я вже рушаю: порядок уже вирішено, а як ні – перший той, хто ближчий за часом
         const long = q.len > 12.5, raw = m.a0 - c.d, D = raw - (long ? TAIL : 0), mine = D / Math.max(c.v, 1), its = (m.b0 - q.d) / Math.max(q.v, 1), rest = m.b1 + 1 + q.len - q.d, T = rest / Math.max(q.v, 0.5) + 0.3;
         // гравець рушив раніше, ніж я сподівався, а я ще можу спокійно стати: пропускаю його
@@ -74,6 +76,7 @@ export function createCrossflow(j, { seed = 1, rate = 5, most = 8, lane, make = 
     v0 = Math.max(v0, c.v / (1 + (snow ? 1 : 2) / K.a) ** 0.25); J.place(p, c.d, P); c.nx = P.x; c.nz = P.z; leader(c, A); const most = snow ? 3 : 7.5; let acc = Math.min(idm(c.v, v0, 1e9, 0, K, most), idm(c.v, 99, A.gap, c.v - A.v, K, most));
     if (A.zip < 1e8) acc = Math.min(acc, Math.max(snow ? -1.5 : -3, idm(c.v, 99, Math.max(0.5, A.zip), c.v - A.zv, K, most)));
     if (A.slow < 1e8) acc = Math.min(acc, Math.max(-most, A.slow));
+    if (A.hold < 1e8) acc = Math.min(acc, Math.max(-most, idm(c.v, 99, Math.max(0.4, A.hold + 1.2), c.v, K, most)));
     if (A.cross < 1e8) { const need = c.v * c.v / (2 * Math.max(0.3, A.cross - A.room)); acc = Math.min(acc, A.cross < A.near ? -Math.min(most, Math.max(1, need)) : need > 0.9 ? -Math.min(most, need) : c.v < 0.5 ? 0 : 0.3); }
     if (c.must > t) c.go = true; c.red = !c.go && c.d < p.stop + 0.3 && (J.light(p.from, t) ?? 'green') !== 'green'; c.why = A.gap < 14 ? A.who : A.cross < 6 ? A.xwho : null;
     const s = c.must > t ? null : shut(c) ?? J.gate(c, all, t); c.wait = s !== null && s < 3 && c.v < 0.5; if (s !== null && s < 90) acc = Math.min(acc, idm(c.v, 99, Math.max(0.4, s + 1.2), c.v, K, most));
@@ -86,7 +89,7 @@ export function createCrossflow(j, { seed = 1, rate = 5, most = 8, lane, make = 
   return {
     J, cars, add,
     /** Чи їхати чужому учасникові: див. gate у junction.js; разом із «зачекай, доки автопоїзд мине дугу» */
-    gate: (me, t) => { const a = shut(me) ?? J.gate(me, all, t), b = J.aside(me, all); return a === null ? b : b === null ? a : Math.min(a, b); },
+    gate: (me, t) => { const a = shut(me) ?? J.gate(me, all, t), b = J.aside(me, all, t); return a === null ? b : b === null ? a : Math.min(a, b); },
     /** Хто попереду чужого учасника на його шляху: { gap, v } */
     ahead(me) { J.place(me.path, me.d, P); me.nx = P.x; me.nz = P.z; leader(me, A); if (A.cross < A.gap && A.cv < 1) { A.gap = A.cross; A.v = 0; } if (me.d > me.path.stop) { const g = clip(me); if (g < A.gap) { A.gap = Math.max(0.5, g - 0.5); A.v = 0; } } return A; },   // хто став упоперек шляху, той теж попереду
     /** Перехрестя щойно оживає: на бічних плечах уже хтось їде */

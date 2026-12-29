@@ -1,17 +1,19 @@
-// Замовлення поза історіями (шість побічних, штаби для рам, фланці): на кожне є слова і для вдалої, і для невдалої здачі, говорить той, хто там справді є, продовження сюжету не обіцяють
+// Замовлення поза історіями (шість побічних, штаби для рам, фланці, два для Києва): на кожне є слова і для вдалої, і для невдалої здачі, говорить той, хто там справді є, продовження сюжету не обіцяють
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { ORDERS, SIDE } from '../src/core/orders.js';
+import { ORDERS, SIDE, KYIV } from '../src/core/orders.js';
 import { nextUp } from '../src/core/next.js';
 import { newSave } from '../src/core/save.js';
 import { STORY, SECOND, ERRANDS, REJECTED } from '../src/story/script.js';
 import { stopLines, planLeg, episodeOf, townOf } from '../src/story/logic.js';
-const REST = ORDERS.filter(o => ![...STORY, ...SECOND].includes(o.id)), HOST = { poltava: ['taras'], kharkiv: ['hnat'], dnipro: [] }, LANG = ['uk', 'en', 'de'], grown = () => { const s = newSave(); s.done = [...STORY, ...SECOND]; return s; };
+/** Київські беремо й тоді, коли карта ще закрита (trial) і в ORDERS їх немає: слова мають бути готові наперед */
+const REST = [...new Set([...ORDERS, ...KYIV])].filter(o => ![...STORY, ...SECOND].includes(o.id)), HOST = { poltava: ['taras'], kharkiv: ['hnat'], dnipro: [], kyiv: [] }, LANG = ['uk', 'en', 'de'], grown = () => { const s = newSave(); s.done = [...STORY, ...SECOND]; return s; };
 const ctx = (o, s, accepted = true) => ({ ep: episodeOf(o.id, s.done), order: o.id, to: townOf(o.to), accepted, seen: s.story?.seen ?? [] });
 /** Хто не в цьому дворі, той лише рацією; Оля завжди рацією */
 const inPlace = (l, to) => HOST[to].includes(l.who) ? !l.radio : l.radio === true;
 test('поза історіями: вдала здача – одна-дві свої репліки, раз за гру', () => {
-  assert.equal(SIDE.length, 6); assert.deepEqual(REST.filter(o => !SIDE.includes(o)).map(o => o.id), ['framebars', 'flange40x']); const used = new Set();
-  for (const o of REST) { const s = grown(), c = ctx(o, s), got = stopLines('handover', c, s); assert.equal(c.ep, 0, o.id); assert.ok(got.length >= 1 && got.length <= 2, o.id);
+  assert.equal(SIDE.length, 6); assert.deepEqual(REST.filter(o => !SIDE.includes(o) && !KYIV.includes(o)).map(o => o.id), ['framebars', 'flange40x']); const used = new Set();
+  for (const o of REST) { const s = grown(); if (KYIV.includes(o)) s.story = { seen: ['y1', 'y2', 'y3'] };   // супровід першого київського рейсу – у story.kyiv.test.js
+    const c = ctx(o, s), got = stopLines('handover', c, s); assert.equal(c.ep, 0, o.id); assert.ok(got.length >= 1 && got.length <= 2, o.id);
     for (const l of got) { used.add(l.id); assert.equal(l.order, o.id); assert.ok(inPlace(l, c.to), `${l.id} ${c.to}`); for (const k of LANG) assert.ok(l.text[k] && [...l.text[k]].length <= 105, `${l.id} ${k} ${[...l.text[k]].length}`); }
     assert.ok(!got.some(l => l.id.startsWith('hook')), 'гачка немає'); for (const at of ['before', 'after']) assert.deepEqual(stopLines(at, c, s), []); for (const leg of ['toMetal', 'toForge', 'toCustomer']) assert.deepEqual(planLeg(leg, c), []);
     s.story.seen.push(...got.map(l => l.id)); assert.deepEqual(stopLines('handover', c, s), [], 'вдруге мовчимо'); }

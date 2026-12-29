@@ -35,11 +35,12 @@ export const passes = r => !r || (!r.scrap && r.quality >= 50);
 
 /** Частка шляху для ділянок без прив'язки до місця. calm – посеред тиші: від кузні до пагорба далеко, а з Полтави він одразу, тож дорогою до Харкова вона в другій половині */
 const span = (slot, to) => ({ early: [0, 0.32], late: [0.52, 0.76], calm: to === 'kharkiv' ? [0.55, 0.76] : [0.3, 0.5] })[slot];
-/** Репліки перегону з ділянками. then – другий перегін: якщо перший закороткий для рації або його не було (після перерви рейс починається вже з металом), репліка прозвучить там. ok: false – партія не вдалася, тож про здачу мовчимо до наступної спроби. Дві на одну ділянку: про пагорб лишається, про метал іде на вільну */
+/** Репліки перегону з ділянками. then – другий перегін: якщо перший закороткий для рації або його не було (після перерви чи з іншої карти рейс починається вже з металом), репліка прозвучить там. ok: false – партія не вдалася, тож про здачу мовчимо до наступної спроби. Дві на одну ділянку: про пагорб лишається, про метал іде на вільну */
 export function planLeg(leg, c) {
   const list = [...ROAD, ...KYIV.ride].filter(l => (l.leg === leg || l.then === leg) && fits(l, c) && !c.seen.includes(l.id) && (c.ok !== false || l.slot === 'hill')).sort((a, b) => (b.ep !== undefined) - (a.ep !== undefined)), out = [], busy = new Set();
+  const spare = { early: list.some(l => l.leg !== leg) ? ['calm', 'late'] : ['late'], late: ['early'] };   // чужа репліка з пропущеного перегону стає першою, своя рання – посередині: інакше третя, про сюжет, загубилася б
   for (const line of list) {
-    const other = { early: 'late', late: 'early' }[line.slot], slot = !busy.has(line.slot) ? line.slot : other && !busy.has(other) ? other : null;
+    const slot = [line.slot, ...(spare[line.slot] ?? [])].find(q => !busy.has(q));
     if (slot) { busy.add(slot); out.push({ line, slot }); }
   }
   return out;
@@ -85,14 +86,15 @@ const townAhead = (st, save, c) => SPOTS.find(t => { const dx = t.x - c.x, dz = 
 /** Місця Києва – з даних карти (regions/kyiv.js). at: { x, z, heading } → чи про місце можна говорити просто зараз */
 const KY = id => kyiv.places.find(p => p.id === id).at, toward = ([x, z], c) => { const dx = x - c.x, dz = z - c.z, d = Math.hypot(dx, dz) || 1; return { d, cos: -(dx * Math.sin(c.heading) + dz * Math.cos(c.heading)) / d, side: dx * Math.cos(c.heading) - dz * Math.sin(c.heading) > 0 ? 'right' : 'left' }; };
 const beside = ({ from: [a, b], to: [c, d] }, p) => { const x = c - a, z = d - b, t = Math.max(0, Math.min(1, ((p.x - a) * x + (p.z - b) * z) / (x * x + z * z))); return Math.hypot(p.x - a - t * x, p.z - b - t * z); }, water = c => c.z - kyiv.river.z(c.x) - kyiv.river.half(c.x);   // water – м від урізу правого берега
+/** Де місце справді видно з кабіни (звірено знімками 29.12.2026): ванти – з 310 м, доти їх закривають дерева проспекту; Лавру – на повороті за Південним мостом, поки вона прямо попереду: далі її закриває сама панель рації, а потім схил */
 const PLACE = {
   pines: c => kyiv.pines.some(p => Math.hypot(p.near[0] - c.x, p.near[1] - c.z) < 190), towers: c => kyiv.avenues.some(a => beside(a, c) < 60),
-  south: c => { const q = toward(KY('kyiv_south'), c); return q.d > 250 && q.d < 700 && q.cos > 0.9; }, lavra: c => { const q = toward(KY('kyiv_lavra'), c); return water(c) > 0 && q.d > 180 && q.d < 560 && q.cos > 0.5; }, bank: c => water(c) > 0 && water(c) < 110 && c.x < 700 && c.x > -900
+  south: c => { const q = toward(KY('kyiv_south'), c); return q.d > 130 && q.d < 310 && q.cos > 0.9; }, lavra: c => { const q = toward(KY('kyiv_lavra'), c); return water(c) > 0 && q.d > 590 && q.d < 650 && q.cos > 0.8; }, bank: c => water(c) > 0 && water(c) < 110 && c.x < 700 && c.x > -900
 };
 /** Дорожня репліка Києва: та, що мовчала найдовше, або null */
 const kyivNow = (st, save, c) => { if (c.region !== 'kyiv') return null; const line = KYIV.road.filter(l => PLACE[l.at](c) && fresh(st, l.id) && (l.who !== 'nina' || knowsNina(st, save))).sort((a, b) => (st.road[a.id] ?? 0) - (st.road[b.id] ?? 0))[0]; return line ? { line, side: toward(KY('kyiv_lavra'), c).side } : null; };
 /** Перед знаком «КИЇВ» */
-const atSign = c => { if (c.region !== 'kyiv') return false; const q = toward(KY('kyiv_sign'), c); return q.d > 60 && q.d < 450 && q.cos > 0.6; };
+const atSign = c => { if (c.region !== 'kyiv') return false; const q = toward(KY('kyiv_sign'), c); return q.d > 110 && q.d < 215 && q.cos > 0.6; };   // раніше літер ще не видно за лісом і вигином
 /** Чи ми на ділянці біля міста. ahead(назва) → { d – метрів до середини міста за ходом, half } або null, якщо на цій карті його немає; early – за скільки метрів до ділянки вважати, що вона вже скоро */
 const BY_TOWN = {
   entry: ['Кременчук', (near, far, early) => near < 900 + early && near > 100], avenue: ['Кременчук', (near, far, early) => near < early && far > 0],   // near – до ближнього краю міста, far – до дальнього
@@ -146,13 +148,13 @@ export function createRadio(save, { hill = HILL, rnd = Math.random } = {}) {
   // Ділянка hill – 340–140 м до вітряка: раніше його закривають хати Валок і дерева
   const inSlot = slot => {
     if (total < 1500 || now.left < 450 || total - now.left < 450) return false; if (BY_TOWN[slot]) return atTown(slot, now.ahead) && (slot !== 'shore' || !!now.sea); if (slot === 'sign') return atSign(now); const k = 1 - now.left / total;
-    const part = span(slot, now.to); if (part) return k > part[0] && k < part[1];
+    const part = span(slot, now.leg === 'toCustomer' ? now.to : ''); if (part) return k > part[0] && k < part[1];
     if (slot === 'hill') return past === null && dist > 140 && dist < 340; return past !== null && past > 900 && past < 1800;
   };
   /** Скоро ділянка сюжетної репліки: містечко мовчить, щоб не забрати в неї паузу */
   const soon = () => plan.some(({ line, slot }) => {
     if (st.seen.includes(line.id)) return false; if (BY_TOWN[slot]) return atTown(slot, now.ahead, CLEAR); if (slot === 'sign') return now.region === 'kyiv' && total - now.left < 1200; const m = total - now.left; if (slot === 'hill') return past === null && dist < 340 + CLEAR;
-    if (slot === 'past') return past !== null && past < 1800 && (!line.after || st.seen.includes(line.after)); const [a, b] = span(slot, now.to); return m > Math.max(450, a * total) - CLEAR && m < b * total;
+    if (slot === 'past') return past !== null && past < 1800 && (!line.after || st.seen.includes(line.after)); const [a, b] = span(slot, now.leg === 'toCustomer' ? now.to : ''); return m > Math.max(450, a * total) - CLEAR && m < b * total;
   });
   let now = null, dist = Infinity, back = null;
   const moment = (line, slot, c) => { back = { st: { road: st.road, [slot]: st[slot] }, since, daily, spoke }; st.road = { ...st.road, [line.id]: st.rides }; st[slot] = slot === 'sit' ? { ...st.sit, said: st.sit.n } : c.seed; since = 0; spoke = odo; return { line, side }; };
@@ -161,7 +163,7 @@ export function createRadio(save, { hill = HILL, rnd = Math.random } = {}) {
     undo() { if (!back) return; Object.assign(st, back.st); since = back.since; daily = back.daily; spoke = back.spoke; back = null; },
     step(dt, c) {
       now = c; live.step(dt, c); since += dt; odo += Math.abs(c.speed) * dt; newRide(st, c.seed); const k = `${c.seed}:${c.leg}:${c.order}`;
-      if (k !== key) { if (c.leg !== 'toForge') spoke = -Infinity; key = k; total = 0; past = null; plan = planLeg(c.leg, { ...c, seen: st.seen }); daily = st.day !== c.seed && ((!c.ep && c.leg !== 'toMetal') || (c.leg === 'toForge' && !plan.length)); }
+      if (k !== key) { if (c.leg !== 'toForge' || !key.startsWith(`${c.seed}:`)) spoke = -Infinity; key = k; total = 0; past = null; plan = planLeg(c.leg, { ...c, seen: st.seen }); daily = st.day !== c.seed && ((!c.ep && c.leg !== 'toMetal') || (c.leg === 'toForge' && !plan.length)); }
       if (c.region !== land) { land = c.region; total = 0; past = null; }
       if (!Number.isFinite(c.left)) return null; total = Math.max(total, c.left);
       const dx = hill.x - c.x, dz = hill.z - c.z, fx = -Math.sin(c.heading), fz = -Math.cos(c.heading); dist = c.home === false ? Infinity : Math.hypot(dx, dz);

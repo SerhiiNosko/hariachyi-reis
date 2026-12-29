@@ -15,11 +15,15 @@ class Strip {
   }
 }
 const slopeAt = [0.405, 0.2, 0.02, 0, 0.02, 0.2, 0.405];
+/** Поперечник полотна: [зміщення від осі, бік, ухил, чи з'єднувати з наступним стовпчиком, внутрішня смуга]. SPLIT – де є 2 + 2: зовнішні половини розсунуто, між ними дві внутрішні смуги, у них зсув іде від лінії між попутними смугами до осі */
+const COLS = LATS.map((l, j) => [l, Math.sign(l), slopeAt[j], j < 6, false]);
+const SPLIT = [...COLS.slice(0, 3), [0, -1, 0, false, false], [0, 1, 0, true, false], ...COLS.slice(4), [0, -1, 0, true, true], [1, -1, 0, false, true], [1, 1, 0, true, true], [0, 1, 0, false, true]];
 
 /** Тип осьової лінії на пікеті: 0 – 1.5 переривчаста, 1 – 1.1 суцільна, 2 – немає (перехрестя), 3 – 1.6 наближення до суцільної */
 export function markAt(roads, s) {
   const { ring, noPass, L } = roads, i = Math.floor((((s % L) + L) % L) / ring.ds);
   for (const c of roads.controls) { if (c.hub) continue; const d = Math.abs(roads.wrapD(s, c.s)); if (d < (c.kind === 'light' ? 26 : c.kind === 'crosswalk' ? 4 : 19)) return 2; }
+  if (roads.edgeAt(s) > 4.3) return 0;      // 2 + 2: переривчаста між попутними смугами
   if (noPass[i % ring.n]) return 1;
   for (let q = 1, m = Math.round(54 / ring.ds); q <= m; q += 3) if (noPass[(i + q) % ring.n] || noPass[(i - q + ring.n) % ring.n]) return 3;
   return 0;
@@ -60,19 +64,20 @@ export function buildRoadGeometries(roads) {
   const exitAt = (s, side) => { let b = null, d = 24; for (const t of roads.exits) if (t.side === side) { const q = Math.abs(roads.wrapD(t.s, s)); if (q < d) { d = q; b = t; } } return b ? [s * dash + roads.wrapD(b.s, s) * dash, b.k, 1] : [0, 0, 0]; };
   const list = [...cuts].sort((a, b) => a - b);
   for (let q = 0; q + 1 < list.length; q++) {
-    const i0 = list[q], i1 = list[q + 1]; if (holes.some(v => i0 >= v[0] && i1 <= v[1])) continue; const deck = !!roads.bridgeAt((i0 + i1) / 2 * ring.ds), st = new Strip(); let SEC = 2; for (let i = i0; i < i1; i++) if (Math.abs(ring.k[i % ring.n]) > 1 / 58) SEC = 1;   // круті повороти – удвічі дрібніша сітка
+    const i0 = list[q], i1 = list[q + 1]; if (holes.some(v => i0 >= v[0] && i1 <= v[1])) continue; const deck = !!roads.bridgeAt((i0 + i1) / 2 * ring.ds), st = new Strip(); let split = false; for (let i = i0; i <= i1; i++) if (roads.edgeAt(i * ring.ds) > 0) split = true; const C = split ? SPLIT : COLS, M = C.length; let SEC = 2; for (let i = i0; i < i1; i++) if (Math.abs(ring.k[i % ring.n]) > 1 / 58) SEC = 1;   // круті повороти – удвічі дрібніша сітка
     for (let i = i0; i <= i1; i += SEC) {
       const k = i % ring.n, h = ring.h[k], c = Math.cos(h), s = Math.sin(h), grade = (ring.y[(k + 1) % ring.n] - ring.y[(k + ring.n - 1) % ring.n]) / (2 * ring.ds), mark = markAt(roads, (i + SEC / 2) * ring.ds);
       const ex = deck ? null : [exitAt(i * ring.ds, -1), exitAt(i * ring.ds, 1)]; if (ex) st.e ??= [];
-      for (let j = 0; j < 7; j++) {
-        if (ex) st.e.push(...ex[j < 3 ? 0 : 1]);
-        const lat = deck ? Math.max(-SHOULDER, Math.min(SHOULDER, LATS[j])) : LATS[j], m = deck ? 0 : slopeAt[j] * Math.sign(lat);
-        st.v(ring.x[k] + c * lat, ring.y[k] - (deck ? 0 : drop(lat)), ring.z[k] - s * lat, c * m + s * grade, 1, -s * m + c * grade, lat, i * ring.ds * dash, mark, deck ? 1 : 0);
+      const W = split ? roads.edgeAt(i * ring.ds) : 0;
+      for (let j = 0; j < M; j++) {
+        const [l, sg, slope, , inner] = C[j]; if (ex) st.e.push(...(inner ? [0, 0, 0] : ex[sg < 0 ? 0 : 1]));
+        const lat = inner ? -sg * (W > 4.3 ? W : Math.min(W, 3.2)) * l : deck ? Math.max(-SHOULDER, Math.min(SHOULDER, l)) : l, x = inner ? sg * W * (1 - l) : lat + sg * W, m = deck ? 0 : slope * sg;
+        st.v(ring.x[k] + c * x, ring.y[k] - (deck || inner ? 0 : drop(lat)), ring.z[k] - s * x, c * m + s * grade, 1, -s * m + c * grade, lat, i * ring.ds * dash, mark, deck ? 1 : 0);
       }
-      if (i > i0) { const b = st.p.length / 3 - 7, a = b - 7; for (let j = deck ? 1 : 0; j < (deck ? 5 : 6); j++) { st.tri(a + j, a + j + 1, b + j); st.tri(b + j, a + j + 1, b + j + 1); } }
+      if (i > i0) { const b = st.p.length / 3 - M, a = b - M; for (let j = 0; j < M; j++) { if (!C[j][3] || deck && (Math.abs(C[j][0]) === TOE || C[j + 1][0] === TOE)) continue; st.tri(a + j, a + j + 1, b + j); st.tri(b + j, a + j + 1, b + j + 1); } }
     }
     // торці полотна на мосту: узбіччя перед ним на 8 см нижче, щілину закриває вертикальна кромка
-    if (deck) for (const i of [i0, i1]) { const k = i % ring.n, h = ring.h[k], c = Math.cos(h), s = Math.sin(h), e = i === i0 ? 1 : -1, V = (l, y) => st.v(ring.x[k] + c * l, ring.y[k] + y, ring.z[k] - s * l, s * e, 0.6, c * e, l, i * ring.ds * dash, 2, 1); let q = null; for (const l of [-SHOULDER, -ASPHALT, ASPHALT, SHOULDER]) { const a = V(l, 0), b = V(l, -0.35); if (q) { const f = e > 0 ? [q[0], a, q[1], q[1], a, b] : [a, q[0], b, b, q[0], q[1]]; st.i.push(f[0], f[2], f[1], f[3], f[5], f[4]); } q = [a, b]; } }
+    if (deck) for (const i of [i0, i1]) { const k = i % ring.n, h = ring.h[k], c = Math.cos(h), s = Math.sin(h), e = i === i0 ? 1 : -1, W = roads.edgeAt(i * ring.ds), V = (l, y) => st.v(ring.x[k] + c * (l + Math.sign(l) * W), ring.y[k] + y, ring.z[k] - s * (l + Math.sign(l) * W), s * e, 0.6, c * e, l, i * ring.ds * dash, 2, 1); let q = null; for (const l of [-SHOULDER, -ASPHALT, ASPHALT, SHOULDER]) { const a = V(l, 0), b = V(l, -0.35); if (q) { const f = e > 0 ? [q[0], a, q[1], q[1], a, b] : [a, q[0], b, b, q[0], q[1]]; st.i.push(f[0], f[2], f[1], f[3], f[5], f[4]); } q = [a, b]; } }
     out.push(st.geometry());
   }
   // береги тротуарів, зупинок і яток: рівно та сама функція, що в roads.stripHeight
@@ -100,7 +105,7 @@ export function buildRoadGeometries(roads) {
   for (const h of roads.hubs) out.push(buildHub(roads, h));
   // під'їзди й другорядні дороги із закругленнями
   for (const site of roads.branches) {
-    const st = new Strip(), FC = ASPHALT + FILLET, city = roads.inStreet(site.s) ? 0.25 : 0, end = site.len + (site.end?.tail ?? 0), V = (u, b, lat, slope, kind) => { const on = b > site.len && site.end, w = on ? roads.armAt(site, b, u) : site.world(u, b), g = Math.sign(u) * slope, U = on ? [Math.cos(w.heading), -Math.sin(w.heading)] : site.U; return st.v(w.x, site.at(b) - drop(lat), w.z, U[0] * g, 1, U[1] * g, u, b, site.yard ? 2 : end * (site.hub ? 1.6 : 1), kind + city); };        // плече вузла йде далі за край карти, тож асфальт на ньому не обривається
+    const st = new Strip(), FC = ASPHALT + FILLET, city = roads.inStreet(site.s) ? 0.25 : 0, end = site.len + (site.end?.tail ?? 0), V = (u, b, lat, slope, kind) => { const on = b > site.len && site.end, w = on ? roads.armAt(site, b, u) : site.world(u, b), g = Math.sign(u) * slope, U = on ? [Math.cos(w.heading), -Math.sin(w.heading)] : site.U; return st.v(w.x, site.at(b) - drop(lat), w.z, U[0] * g, 1, U[1] * g, u, b, site.yard ? 2 : end * (site.hub || site.end?.tail ? 1.6 : 1), kind + city); };        // плече вузла йде далі за край карти, тож асфальт на ньому не обривається
     const hub = site.hub, from = hub ? hub.tan : FC; if (!hub) { const a = V(-ASPHALT, ASPHALT, 0, 0, 2), b = V(ASPHALT, ASPHALT, 0, 0, 2), c = V(ASPHALT, FC, 0, 0, 2), d = V(-ASPHALT, FC, 0, 0, 2); st.tri(a, b, c); st.tri(a, c, d); }
     if (site.pave) for (const sg of [-1, 1]) {      // берег тротуару вздовж міського плеча: той самий профіль, що й у смуг кільця
       const F = roads.hubFlat, Q = { flat: F }, lats = [SHOULDER, 6.35, 7.3, 8.3, 9.2, F, TOE, F + 1.7, F + roads.stripEnd], { from: b0, to: b1 } = site.pave, steps = []; let last = null; for (let b = b0; b < b1 - 0.01; b += 6) steps.push(b); for (let i = 0; i <= 10; i++) steps.push(b1 + roads.taper * i / 10);

@@ -53,3 +53,11 @@ test('після невдачі повзунок пропонує останнє
   assert.equal(calmer([40], 15), 8); assert.equal(calmer([40, 33], 12), 7); assert.equal(calmer([40, 30], 10), 8); assert.equal(calmer([40, 32], 8), 6); assert.equal(calmer([40], 1), 1);
   for (let T = TERMS.heat.min; T <= 1250; T += 10) for (let d = 1; d <= 28; d++) { const { hs, bad } = clicker(T, d); assert.ok(done(job, hs) && bad.length <= 4, `${T} °C від ${d} мм: ${hs} після невдач ${bad}`); }
 });
+
+// Ребра жорсткості 10 × 250 × 800 для київських балок
+const rib = normalizeJob({ id: 'rib', material: 'st3', ops: ['roll'], spec: { h0: 40, b0: 236, L0: 930, h1: 10, b1: 250, L1: 800, count: 560 } });
+test('ребра: стартові 1100 °C по 8 мм зупиняють двигун, гарячіше або обережніше – чисто; із сляба рівно чотири', () => {
+  const EIGHT = [40, 32, 24, 16, 10], SOFT = [40, 31, 22, 15, 10];
+  for (const T of [1100, 1150]) { const r = rollResult(rib, T, EIGHT); assert.equal(r.fail.key, 'rlStall'); assert.equal(r.fail.pass, 3); }
+  for (const [T, hs] of [[1200, EIGHT], [1150, SOFT], [1100, [40, 33, 27, 21, 15, 10]]]) { const r = rollResult(rib, T, hs); assert.equal(r.quality, 100); assert.equal(cuts(rib, r).n, 4); assert.ok(lengthOf(rib, r) < 3900); }   // довша штаба вперлася б у піч
+});

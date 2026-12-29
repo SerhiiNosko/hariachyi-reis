@@ -5,6 +5,11 @@ import { rejected } from '../../logic.js';
 
 export const OPS = ['strip', 'stands', 'thread', 'trial', 'batch'];
 export const CHOICE = { strip: [98, 106, 120], stands: [3, 6, 12], over: [0, 1.5, 6] };
+/** Варіанти для інших розмірів, ключ – стінка × полиця × товщина. 100 × 50 × 3: полиця вища, тож шести клітей замало; радіус майже дорівнює товщині, тож знайомі 1,5° уже зайві */
+const CHOICES = { '100x50x3': { strip: [180, 188, 200], stands: [6, 8, 10], over: [0, 1.5, 6] } };
+export const choiceOf = ({ web, flange, s }) => CHOICES[`${web}x${flange}x${s}`] ?? CHOICE;
+/** Радіус згину малий проти товщини: метал пружинить слабко, і порада про перегин інша */
+export const tight = ({ r, s }) => r / s < 2;
 /** НАВЧАЛЬНЕ НАБЛИЖЕННЯ, звірити викладачеві: бали за партію, пущену без проби, коли режим виявився правильним */
 export const NO_TRIAL = 10;
 /** Швидкість лінії, м/хв: docs/research/new_shops.md, розділ 5 (звичайні профілі – 15–90) */
@@ -24,7 +29,7 @@ export { rejected };
 export function run(job, { strip, stands, over }) {
   const p = job.spec, q = simulateRollForming({ material: job.material, s: p.s, web: p.web, flange: p.flange, r: p.r, dist: p.dist, tol: p.tol, stands, over, strip }), flange = p.flange + (strip - q.need) / 2;
   const vars = { step: deg(90 / stands), alpha: q.alpha.toFixed(1), final: q.final.toFixed(1), flange: flange.toFixed(1), want: p.flange, best: q.best, over: String(over) };
-  const defects = q.defects.map(d => { const key = d.key === 'strip' ? (strip < q.need ? 'short' : 'long') : d.key; return { key, penalty: d.penalty, scrap: d.scrap, vars, text: DEFECT[key] }; });
+  const defects = q.defects.map(d => { const key = d.key === 'strip' ? (strip < q.need ? 'short' : 'long') : d.key; return { key, penalty: d.penalty, scrap: d.scrap, vars, text: DEFECT[key === 'closed' && tight(p) ? 'closedTight' : key] }; });
   return { ...q, flange, defects, waves: q.alpha > WAVE.good + 1e-9 && q.defects.some(d => d.key === 'wave') };
 }
 /** Куди повертатися: strip – інший рулон, stands – переналаштувати кліті */

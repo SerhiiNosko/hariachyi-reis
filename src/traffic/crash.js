@@ -183,7 +183,7 @@ export function createCrash(net, { cars, rest = [], ground = null, solids = null
     const h = a.h + (b.h - a.h) * c.go; c.w = (h - c.heading) / dt; c.heading = h; const x = a.x + (b.x - a.x) * c.go, z = a.z + (b.z - a.z) * c.go; c.vx = (x - c.x) / dt; c.vz = (z - c.z) / dt; c.x = x; c.z = z; return false;
   }
   function backToLane(c) {   // знову на рейки: залишок кута згасає разом із поворотом
-    lay(c); net.at(c.s, Q0); const v = Math.hypot(c.vx, c.vz); c.yaw = c.py = -c.dir * turnTo(c.heading - Q0.heading - (c.dir < 0 ? Math.PI : 0)); c.k = c.body; c.body = null; c.free = ''; c.mode = 'join'; c.v = v; c.ps = c.s; c.pl = c.lat; c.limp = c.dv > HARD; c.roll = 0; c.blink = c.limp ? 2 : -1; c.passT = 9; c.stop = -1; c.dwell = 0;
+    lay(c); net.at(c.s, Q0); const v = Math.hypot(c.vx, c.vz); c.yaw = c.py = -c.dir * turnTo(c.heading - Q0.heading - (c.dir < 0 ? Math.PI : 0)); c.yr = 0; c.k = c.body; c.body = null; c.free = ''; c.mode = 'join'; c.v = v; c.ps = c.s; c.pl = c.lat; c.limp = c.dv > HARD; c.roll = 0; c.blink = c.limp ? 2 : -1; c.passT = 9; c.stop = -1; c.dwell = 0;
   }
   const drop = i => { loose[i] = loose[loose.length - 1]; loose.pop(); };
   /** Чи займає машина смуги */

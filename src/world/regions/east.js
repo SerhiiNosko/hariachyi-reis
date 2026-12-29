@@ -1,6 +1,7 @@
 // Регіон «Схід»: Слобожанщина й Подніпров'я. Самі дані, рушій спільний (layout.js). Кільце проходить сайти в порядку таблиці; `via` – точки перегону до наступного сайта, `road` – назва цієї дороги.
 // Додати місто = додати рядок у sites (точка й напрямок примикання, side: 1 – праворуч, −1 – ліворуч) і за потреби збільшити half.
 // `near` – точка біля осі дороги: сам об'єкт стає на найближчий пікет кільця. Між сусідніми примиканнями – ≥ 180 м уздовж дороги.
+import KYIV from './kyiv.js';
 import { trace } from '../axis.js';
 import { fbm, noise2 } from '../noise.js';
 import { LOPAN, SQUARE, VIA, osm } from './kharkiv.js';
@@ -30,45 +31,47 @@ export default {
     { id: 'x_berestyn', kind: 'X', at: [2830, 5], ends: { ahead: 'ban', back: 'gate' }, to: { ahead: N('Лозова', 'Lozova', 'Losowa'), back: N('Сахновщина', 'Sakhnovshchyna', 'Sachnowschtschyna') } },
     { id: 'x_kharkiv', kind: 'X', at: [2171.4, -1125], light: true, ends: { ahead: 'ban', back: 'ban' }, to: { ahead: N('Мерефа', 'Merefa', 'Merefa'), back: N('Зміїв', 'Zmiiv', 'Smijiw') } },
     { id: 'x_valky', kind: 'X', at: [-1040, -1985], light: true, ends: { ahead: 'gate', back: 'gate' }, to: { ahead: N('Коломак', 'Kolomak', 'Kolomak'), back: N('Нова Водолага', 'Nova Vodolaha', 'Nowa Wodolaha') } },
-    { id: 'kolo_poltava', kind: 'round', at: [-2142, -1345], ends: { right: 'ban', left: 'ban' }, to: { right: N('Київ', 'Kyiv', 'Kyjiw'), left: N('Суми', 'Sumy', 'Sumy') } },
+    { id: 'kolo_poltava', kind: 'round', at: [-2142, -1345], ends: { right: KYIV.trial ? 'ban' : null, left: 'ban' },      // поки Київ закрито, праворуч – знак 3.3 і місце для розвороту
+      to: { right: N('Київ', 'Kyiv', 'Kyjiw'), left: N('Суми', 'Sumy', 'Sumy') } },
     { id: 'x_poltava', kind: 'X', at: [-2026, -662], light: true, ends: { back: 'gate' }, to: { ahead: N('Кременчук', 'Kremenchuk', 'Krementschuk'), back: N('Карлівка', 'Karlivka', 'Karliwka') } },
     { id: 'x_tsarychanka', kind: 'X', at: [-2950, 220], ends: { ahead: 'gate', back: 'gate' }, to: { ahead: N('Китайгород', 'Kytaihorod', 'Kytajhorod'), back: N('Магдалинівка', 'Mahdalynivka', 'Mahdalyniwka') } },
     { id: 'kolo_dnipro', kind: 'round', at: [-560, 1880], arms: { right: 'dnipro_south', left: 'dnipro_port' }, ends: { right: 'ban', left: 'gate' }, to: { right: N('Кривий Ріг', 'Kryvyi Rih', 'Krywyj Rih'), left: N('Порт', 'Port', 'Hafen') } }
   ],
   // виїзди до інших регіонів (src/core/exits.js): at – плече вузла або бічна дорога, near – двір, біля міста якого виїзд
-  exits: [{ id: 'to_kremenchuk', at: 'x_poltava:ahead', to: 'kremenchuk', near: 'poltava_agro', label: N('Виїзд на Кременчук', 'Road to Kremenchuk', 'Straße nach Krementschuk'), go: N('Їхати до Кременчука', 'Drive to Kremenchuk', 'Nach Krementschuk fahren') }],
+  exits: [{ id: 'to_kremenchuk', at: 'x_poltava:ahead', to: 'kremenchuk', near: 'poltava_agro', label: N('Виїзд на Кременчук', 'Road to Kremenchuk', 'Straße nach Krementschuk'), go: N('Їхати до Кременчука', 'Drive to Kremenchuk', 'Nach Krementschuk fahren') },
+    { id: 'to_kyiv', at: 'kolo_poltava:right', to: 'kyiv', near: 'poltava_profile', label: N('Виїзд на Київ', 'Road to Kyiv', 'Straße nach Kyjiw'), go: N('Їхати до Києва', 'Drive to Kyiv', 'Nach Kyjiw fahren') }],
   // містечка, крізь які йде траса: порядок і сусідство справжні, відстані стиснуто. marks – прикмети, за якими містечко впізнають (towns.js), джерела – docs/review/world_towns.md
   villages: [
-    { near: [1496.9, 442.1], half: 230, name: N('Самар', 'Samar', 'Samar'), marks: [
+    { near: [1496.9, 442.1], half: 230, fair: [177, 1], name: N('Самар', 'Samar', 'Samar'), marks: [
       { kind: 'shops', near: [1401, 455], lat: 20, list: [{ look: 'pink', w: 17, sign: 'ТКАНИНИ' }, { look: 'mint', w: 13, sign: 'АПТЕКА' }, { look: 'lilac', w: 18 }] },
       { kind: 'bell', at: [1553, 512], face: [1552, 440] }] },
-    { near: [2808.4, 0.3], half: 235, name: N('Берестин', 'Berestyn', 'Berestyn'), marks: [
+    { near: [2808.4, 0.3], half: 235, fair: [172, 1], name: N('Берестин', 'Berestyn', 'Berestyn'), marks: [
       { kind: 'tower', at: [2877.2, 31.5], face: [2830, 8] }, { kind: 'uprava', near: [2841.2, -58.2], lat: 32.5 },
       { kind: 'shops', near: [2663, 1.9], lat: 20, list: [{ look: 'bank', w: 19, sign: 'КВІТИ' }, { look: 'ochre', w: 15, sign: 'ПЕКАРНЯ' }, { look: 'dark', w: 17, sign: 'КНИГАРНЯ' }] }] },
-    { near: [-1036.6, -1999.6], half: 260, name: N('Валки', 'Valky', 'Walky'), church: true, cafe: true, marks: [
+    { near: [-1036.6, -1999.6], half: 260, fair: [-208, 1], name: N('Валки', 'Valky', 'Walky'), church: true, cafe: true, marks: [
       { kind: 'bazar', near: [-1040, -2060.1], lat: -21, gap: 5, signs: ['ХЛІБ', null, 'ПОСУД', null, 'НАСІННЯ'] },
       { kind: 'stalls', near: [-1040, -2042], lat: 14.6, list: [['pots', '#b5452f', 'ГЛЕЧИКИ'], ['plums', '#3f7d58', 'СЛИВИ'], ['toys', '#c08a2c', 'СВИЩИКИ'], ['plums', '#3a6d9c', null]] },
       { kind: 'orchard', near: [-1040.1, -2098], lat: 17, len: 112, step: 8, rows: 3 }] },
-    { near: [-2033.4, -2439.8], half: 235, name: N('Чутове', 'Chutove', 'Tschutowe'), marks: [{ kind: 'paddock', near: [-1926, -2497], lat: 34, w: 64, d: 30, stable: 6 }] },
-    { near: [-2945.2, 229.3], half: 250, name: N('Царичанка', 'Tsarychanka', 'Zarytschanka'), marks: [
+    { near: [-2033.4, -2439.8], half: 235, fair: [172, 1], name: N('Чутове', 'Chutove', 'Tschutowe'), marks: [{ kind: 'paddock', near: [-1926, -2497], lat: 34, w: 64, d: 30, stable: 6 }] },
+    { near: [-2945.2, 229.3], half: 250, fair: [182, 1], name: N('Царичанка', 'Tsarychanka', 'Zarytschanka'), marks: [
       { kind: 'station', near: [-2861, 221], lat: -27 }, { kind: 'church', at: [-2992, 184], face: [-2945, 224] }] },
-    { near: [-1768.5, 663.6], half: 250, name: N('Петриківка', 'Petrykivka', 'Petrykiwka'), marks: [
+    { near: [-1768.5, 663.6], half: 250, fair: [182, 1], name: N('Петриківка', 'Petrykivka', 'Petrykiwka'), marks: [
       { kind: 'mural', near: [-1950, 611], lat: 12.8, n: 20 }, { kind: 'khata', near: [-1811, 661], lat: -22 }] }
   ],
   // другорядні дороги: arms – боки (1 – праворуч, −1 – ліворуч), light – перехрестя зі світлофором, walk – перехід
   sides: [
-    { id: 'samar', near: [1516.8, 441], arms: [-1], len: 150 },
-    { id: 'pereshchepyne', near: [2323.5, 258.5], arms: [1], len: 170, to: N('Перещепине', 'Pereshchepyne', 'Pereschtschepyne') },
-    { id: 'farm', near: [2611.8, -791.1], arms: [1], len: 130 },
-    { id: 'kharkiv_rymarska', near: osm([-1096, 46]), arms: [1, -1], len: 120, light: true, walk: true },   // Сумська × Римарська і Скрипника
-    { id: 'liubotyn', near: [-129.5, -1707.3], arms: [1], len: 170, to: N('Люботин', 'Liubotyn', 'Ljubotyn') },
+    { id: 'samar', near: [1516.8, 441], arms: [-1], end: { kind: 'gate', b: 170 } },
+    { id: 'pereshchepyne', near: [2323.5, 258.5], arms: [1], end: 'ban', to: N('Перещепине', 'Pereshchepyne', 'Pereschtschepyne') },
+    { id: 'farm', near: [2611.8, -791.1], arms: [1], end: 'yard' },
+    { id: 'kharkiv_rymarska', near: osm([-1096, 46]), arms: [1, -1], len: 120, light: true, walk: true, noTrucks: true },   // Сумська × Римарська і Скрипника
+    { id: 'liubotyn', near: [-129.5, -1707.3], arms: [1], end: 'ban', to: N('Люботин', 'Liubotyn', 'Ljubotyn') },
     { id: 'korchma', near: [-1141.8, -2397.7], arms: [1], len: 50, lot: [[-46, -12, 20, 34], [-14, -4, 22, 31]] },                                                               // стоянка корчми
-    { id: 'chutove', near: [-2033.4, -2439.8], arms: [1, -1], len: 150 },
-    { id: 'elevator', near: [-2314.3, -2104.3], arms: [1], len: 130 },
+    { id: 'chutove', near: [-2033.4, -2439.8], arms: [1, -1], end: { kind: 'gate', b: 170 } },
+    { id: 'elevator', near: [-2314.3, -2104.3], arms: [1], end: 'yard' },
     { id: 'halushka', near: [-2335, -1887.9], arms: [1], len: 74, lot: [[-58, -13, 22, 62], [-16, -4, 27, 37]], park: { b: 25.2, u: -54.4, step: 2.75, n: 13, cars: [1, 2, 5, 8, 9, 12] } },                                                                      // під'їзд до закладу «Галушка-Драйв»
-    { id: 'kobeliaky', near: [-2450.1, -325.1], arms: [1], len: 170, to: N('Кобеляки', 'Kobeliaky', 'Kobeljaky') },
-    { id: 'petrykivka', near: [-1768.5, 663.6], arms: [1, -1], len: 150 },
-    { id: 'quarry', near: [-1363.6, 661.4], arms: [-1], len: 130 }
+    { id: 'kobeliaky', near: [-2450.1, -325.1], arms: [1], end: 'ban', to: N('Кобеляки', 'Kobeliaky', 'Kobeljaky') },
+    { id: 'petrykivka', near: [-1768.5, 663.6], arms: [1, -1], end: { kind: 'gate', b: 170 } },
+    { id: 'quarry', near: [-1363.6, 661.4], arms: [-1], end: 'yard' }
   ],
   // ── природа. relief – пагорби до того, як у них врізано річки й дороги, м ──
   relief: (x, z) => 3 + 15 * noise2(x / 1500 + 3.1, z / 1500 - 1.7, 1) + 7.5 * noise2(x / 620, z / 620, 2) + 1.4 * fbm(x / 170, z / 170, 2, 3),

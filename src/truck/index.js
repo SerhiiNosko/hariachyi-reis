@@ -87,7 +87,7 @@ export function createTruck({ scene, world, quality, audioCtx = null }) {
       const v = Math.abs(sim.v); ctx.loose = loose && sim.cargoKg > 0; if (ctx.loose && v > 0.5) ctx.loosePh += dt * (1.2 + 0.17 * v);
       model.update(pose, sim, state, dt, ctx); audio.update(dt, sim, state, ctx);
       for (let i = 0; i < sim.nEvents; i++) impact(sim.events[i]);
-      if (dents.steam) { world3(0, dents.list.find(q => !q.p && q.d > 0.14)?.x * 0.5 || 0, 1.18, -5.0); fx.steam(dt, at.x, at.y, at.z, -Math.sin(sim.psi) * sim.v, -Math.cos(sim.psi) * sim.v, cameras.mode === 'cabin'); } fx.update(dt);
+      if (dents.steam) { world3(0, dents.list.find(q => !q.p && q.d > 0.14)?.x * 0.5 || 0, 1.18, -5.0); fx.steam(dt, at.x, at.y, at.z, -Math.sin(sim.psi) * sim.v, -Math.cos(sim.psi) * sim.v, cameras.mode === 'cabin' || cameras.mode === 'hood'); } fx.update(dt);
     },
     setCargo(cargo) { sim.cargoKg = cargo ? Math.min(MASS.maxCargo, Math.max(0, cargo.massKg || 0)) : 0; sim.stress = 0; model.setCargo(cargo); ctx.cargo = cargo?.kind ?? null; state.massKg = totalMass(sim); state.cargoStress = 0; },
     nextCamera() { cameras.next(); }, updateCamera(camera, dt) { cameras.update(camera, dt, pose, state); fx.look(camera); },

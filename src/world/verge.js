@@ -17,11 +17,12 @@ const freeAt = ({ roads, land, terrain }, taken, s, side, lat, half, r) => {
 };
 
 /** Купа: нерівний конус із шару щебеню або піску */
-function heap(b, x, y, z, R, H, col, seed) {
+/** stones – скільки окремих каменів розсипано довкола */
+export function heap(b, x, y, z, R, H, col, seed, stones = 44) {
   const N = 18, K = 6, id = []; const rad = (i, k) => R * (k / K) * (0.86 + 0.28 * hash2(i % N, 3, seed)) * (1 + 0.16 * (hash2(i % N, k, seed + 1) - 0.5)), up = (i, k) => k === K ? -0.25 : H * (1 - (k / K) ** 1.25) * (0.86 + 0.28 * hash2(i % N, k, seed + 2));
   for (let k = 0; k <= K; k++) for (let i = 0; i <= N; i++) { const a = i / N * 2 * Math.PI, c = Math.cos(a), s = Math.sin(a), r = rad(i, k), g = H / R * 0.9, tone = 0.74 + 0.5 * hash2(i % N, k, seed + 4); id.push(b.vert(x + c * r, y + (k ? up(i, k) : H * 0.96), z - s * r, c * g, 1, -s * g, i / N * 5, k * 0.8, col.map(v => v * tone), { tex: T.concrete, rough: 1 })); }
   for (let k = 0; k < K; k++) for (let i = 0; i < N; i++) { const q = k * (N + 1) + i; b.idx.push(id[q], id[q + N + 1], id[q + N + 2], id[q], id[q + N + 2], id[q + 1]); }
-  for (let i = 0; i < 44; i++) { const a = hash2(i, 1, seed) * 6.283, r = R * (0.8 + 0.6 * hash2(i, 2, seed) ** 2), q = 0.05 + 0.09 * hash2(i, 5, seed); b.box(x + Math.cos(a) * r, y - 0.03, z - Math.sin(a) * r, q, q * 0.8, q * 1.2, '#8d8980', { tex: T.concrete, rough: 1 }); }
+  for (let i = 0; i < stones; i++) { const a = hash2(i, 1, seed) * 6.283, r = R * (0.8 + 0.6 * hash2(i, 2, seed) ** 2), q = 0.05 + 0.09 * hash2(i, 5, seed); b.box(x + Math.cos(a) * r, y - 0.03, z - Math.sin(a) * r, q, q * 0.8, q * 1.2, '#8d8980', { tex: T.concrete, rough: 1 }); }
 }
 
 /** taken – зайняті місця (дерев там не садимо). Повертає, що поставлено: { boards, heaps } */

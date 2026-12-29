@@ -1,6 +1,6 @@
 // Перехрестя й кола в потоці (src/traffic/nodes.js) на справжніх дорогах. Поки network.junctions немає, перевіряти нічого.
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { net } from '../dev/audit/ride.mjs'; import { createTrafficSim, KINDS, SLOW_ONES, LANE_C } from '../src/traffic/sim.js'; import { obbHit } from '../src/truck/collide.js'; import { createJunction } from '../src/traffic/junction.js'; import { createCrossflow } from '../src/traffic/crossflow.js';
+import { net } from '../dev/audit/ride.mjs'; import { createTrafficSim, KINDS, SLOW_ONES, LANE_C } from '../src/traffic/sim.js'; import { obbHit } from '../src/truck/collide.js'; import { axes, createJunction } from '../src/traffic/junction.js'; import { createCrossflow } from '../src/traffic/crossflow.js';
 const J = net.junctions ?? [], skip = !J.length && 'у цьому світі немає перехресть', box = (c, o) => { const k = c.body ?? c.k; return Object.assign(o, { x: c.x, z: c.z, heading: c.heading, hw: k.hw, hl: k.hl }); };
 const free = sim => { for (const c of sim.cars) if (c.mode !== 'cross') { c.active = false; c.rest = 1e9; } };
 test('на кожному вузлі машини розминаються без дотиків і їдуть з бічних плечей', { skip }, () => {
@@ -33,13 +33,15 @@ test('без маршруту намір видно з того, куди пов
     const T3 = stand(), s3 = createTrafficSim(net, { count: 1, seed: 2 }); T3.at(s3, j, main, side.stop - 25, { dir }); assert.equal(T3.at(s3, j, side, side.out + 20, { on: false, to: a.id, back: true }), null, `${who}: назустріч`);
   }
 });
-// Обидва бічні плечі мають зелене водночас, а шляхи перетинаються під кутом
-test('на зелене бічного плеча всі поступаються автопоїзду гравця, а він їх не чекає', { skip }, () => {
-  let n = 0; for (const j of J.filter(j => j.light)) { const X = createJunction({ ...j, off: 0 }), [a, b] = j.arms.filter(q => !q.ring), t = 29;
-    for (const [mine, his] of [[a, b], [b, a]]) for (const to of j.arms) for (const go of j.arms) { if (to === mine || go === his) continue; const p = X.path(mine.id, to.id), q = X.path(his.id, go.id), m = X.clash(q, p); if (!m) continue;
-      const me = { id: 'player', firm: true, path: p, d: p.stop - 0.5, v: 0, len: 16, w: 2.5, a: 0.5, side: 1.1, held: 0 }, c = { id: 3, path: q, d: q.stop - 0.5, v: 0, len: 4.4, w: 1.8, a: 1.6, side: 1.6, held: 0 }, all = [me, c], who = `${p.id} проти ${q.id}`;
-      assert.equal(X.gate(me, all, t), null, `${who}: гравець їде`); assert.notEqual(X.gate(c, all, t), null, `${who}: машина чекає`); assert.equal(c.by, me); n++; } }
-  assert.ok(n > 20, `пар ${n}`);
+// Дві фази: зелене разом мають лише плечі одне навпроти одного. g – фаза плеча, при off = 0 її зелене починається на 25·g с
+const greenOf = (j, id) => axes(j).get(id) * 25 + 6;
+test('на своє зелене прямо й праворуч автопоїзд їде одразу, ліворуч пропускає зустрічного; сусідні вулиці стоять на червоному', { skip }, () => {
+  let n = 0, left = 0, red = 0; for (const j of J.filter(j => j.light)) { const X = createJunction({ ...j, off: 0 }), G = axes(j);
+    for (const mine of j.arms) for (const to of j.arms) for (const his of j.arms) for (const go of j.arms) { if (to === mine || his === mine || go === his) continue; const p = X.path(mine.id, to.id), q = X.path(his.id, go.id); if (!X.clash(q, p)) continue; const t = greenOf(j, mine.id), same = G.get(mine.id) === G.get(his.id), who = `${p.id} проти ${q.id}`;
+      const me = { id: 'player', firm: true, path: p, d: p.stop - 0.5, v: 0, len: 16, w: 2.5, a: 0.5, side: 1.1, held: 0 }, c = { id: 3, path: q, d: q.stop - 0.5, v: 0, len: 4.4, w: 1.8, a: 1.6, side: 1.6, held: 0 }, all = [me, c], mineGo = X.gate(me, all, t);
+      if (!same) { assert.notEqual(X.gate(c, all, t), null, `${who}: у нього червоне`); assert.equal(mineGo, null, `${who}: гравець не чекає того, хто на червоному`); red++; }
+      else if (p.left && !q.left) { let held = 0; for (let far = 5; far <= 150; far += 5) { me.go = c.go = false; Object.assign(c, { d: q.stop - far, v: 10 }); if (X.gate(me, all, t) !== null) held++; } assert.ok(held >= 4, `${who}: ліворуч пропускає зустрічного, зупинив ${held} разів`); left++; } else { assert.equal(mineGo, null, `${who}: гравець їде`); n++; } } }
+  assert.ok(n >= 5 && left >= 5 && red >= 20, `їде ${n}, пропускає ${left}, червоних ${red}`);
 });
 test('автопоїзд на бічному плечі – учасник: потік знає, звідки й куди він їде', { skip }, () => {
   for (const { j, a } of lit) { const X = createJunction(j); for (const r of j.arms.filter(q => q.id !== a.id)) { const p = X.path(a.id, r.id), sim = createTrafficSim(net, { count: 1, seed: 2 }), T = stand(); T.pl.via = { from: a.id, to: r.id }; const g = T.at(sim, j, p, p.stop - 12, { on: false }); assert.equal(g?.from, a.id); assert.equal(g.to, r.id); assert.equal(g.inside, false); assert.equal(T.at(sim, j, p, p.stop + 3, { on: false }).inside, true);
@@ -52,7 +54,7 @@ test('гравець стоїть біля лінії й не рушає: за �
 });
 test('фургон не рушає з плеча, доки на нього повертає автопоїзд: причіп замітає ширше за шлях тягача', { skip }, () => {
   let n = 0; for (const { j, a, side } of lit) if (!side.straight) { const X = createJunction({ ...j, off: 0 }), go = j.arms.find(q => q.ring && q.id !== side.from), p = X.path(a.id, go.id), c = { id: 3, path: p, d: p.stop - 0.5, v: 0, len: 5.8, w: 2, a: 1.4, side: 1.6, held: 0 }, me = { id: 'player', firm: true, path: side, d: side.out - 2, v: 4, len: 16, w: 2.5, a: 0.5, side: 1.1, go: true, held: 0 };
-    assert.notEqual(X.gate(c, [me, c], 29), null, `${p.id}: причіп ще на дузі`); Object.assign(me, { d: side.out + 40 }); c.go = false; assert.equal(X.gate(c, [me, c], 29), null, `${p.id}: хвіст минув`); n++; }
+    assert.notEqual(X.gate(c, [me, c], greenOf(j, a.id)), null, `${p.id}: причіп ще на дузі`); Object.assign(me, { d: side.out + 40 }); c.go = false; assert.equal(X.gate(c, [me, c], greenOf(j, a.id)), null, `${p.id}: хвіст минув`); n++; }
   assert.ok(n >= 8, `випадків ${n}`);
 });
 test('у смугу, якою до вузла мчить обгінник, з плеча не виїжджають', { skip }, () => {
@@ -72,9 +74,10 @@ test('хто довго чекає, того пропускає потік, ал
       for (let d = 18; d <= 60; d += 3) { const car = run({ id: 2, path: main, d: main.stop - d }), me = run({ id: 'player', firm: true, path: main, d: main.stop - d }); b.go = false; assert.equal(X.gate(b, [car, b], 5), null, `${j.id} ${a.id}, ${d} м: машина пропускає`); b.go = false; if (X.gate(b, [me, b], 5) !== null) waits++; b.go = false; X.gate(me, [me, b], 5); assert.notEqual(me.by, b, `${j.id} ${a.id}, ${d} м: гравець їде`); } n++; } } assert.ok(waits > 5, `перед гравцем чекають: ${waits}`);
   assert.ok(n >= 6, `випадків ${n}`);
 });
-test('на спільному зеленому бічних плечей перед тим, хто прочекав усю чергу, стають інші', { skip }, () => {
-  let n = 0; for (const j of J.filter(q => q.light)) { const X = createJunction({ ...j, off: 0 }), [a, b] = j.arms.filter(q => !q.ring), out = j.arms.find(q => q.ring === 'out').id; if (!b) continue; for (const [u, v] of [[a, b], [b, a]]) { const p = X.path(u.id, out), q = X.path(v.id, u.id); if (!X.clash(q, p)) continue; const old = { id: 1, path: p, d: p.stop - 1, v: 0, len: 4.4, a: 1.5, side: 1.6, held: 40, stood: 40, wait: true, go: false }, young = { id: 2, path: q, d: q.stop - 1, v: 0, len: 4.4, a: 1.5, side: 1.6, held: 20, stood: 20, wait: true, go: false }; assert.equal(X.gate(old, [old, young], 29), null, `${j.id} ${u.id}: рушає той, хто чекав довше`); n++; } }
-  assert.ok(n >= 4, `випадків ${n}`);
+test('на спільному зеленому тому, хто повертає ліворуч і прочекав усю чергу, дає рушити зустрічний, який стоїть менше', { skip }, () => {
+  let n = 0; for (const j of J.filter(q => q.light)) { const X = createJunction({ ...j, off: 0 }), G = axes(j); for (const u of j.arms) for (const to of j.arms) for (const v of j.arms) { if (to === u || v === u || G.get(u.id) !== G.get(v.id)) continue; const p = X.path(u.id, to.id), q = X.path(v.id, u.id); if (!p.left || !X.clash(q, p)) continue; const t = greenOf(j, u.id), car = (id, path, stood) => ({ id, path, d: path.stop - 1, v: 0, len: 4.4, a: 1.5, side: 1.6, held: stood, stood, wait: true, go: false });
+      const old = car(1, p, 40), young = car(2, q, 20); assert.equal(X.gate(old, [old, young], t), null, `${p.id}: рушає той, хто чекав довше`); let held = 0; for (let far = 5; far <= 80; far += 5) { const fresh = car(1, p, 5); if (X.gate(fresh, [fresh, { ...car(2, q, 0), d: q.stop - far, v: 10, wait: false }], t) !== null) held++; } assert.ok(held >= 3, `${p.id}: щойно під'їхав – пропускає, стояв ${held} разів`); n++; } }
+  assert.ok(n >= 8, `випадків ${n}`);
 });
 test('хто не встиг обігнати чергу й став на зустрічній, того впускають назад у смугу', { skip }, () => {
   const j = J.find(q => q.kind !== 'round'), id = r => j.arms.find(q => q.ring === r).id, X = createCrossflow({ ...j, off: 0 }, { seed: 1, rate: 0, most: 99 }), p = X.J.path(id('in'), id('out')), P = X.J.place(p, p.stop - 40, {}), c = X.add(p.from, p.to, 'car', p.stop - 75, 8), f = X.add(p.from, p.to, 'car', p.stop - 30, 6), hole = { x: P.x, z: P.z, heading: P.heading, hl: 6.2, hw: 0.9, v: 0, lets: true }, start = f.d;

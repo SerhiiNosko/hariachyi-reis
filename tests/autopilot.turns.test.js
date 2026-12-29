@@ -5,7 +5,7 @@ import { road, noTraffic } from '../dev/turns/road.mjs';
 import { ride, COURSE } from '../dev/turns/ride.mjs';
 import { createTurnBack, crossClear } from '../src/core/turnback.js';
 import { plainArm, netOf, quiet, turnOn } from '../dev/turns/armback.mjs';
-import { giveWay, armStop, scanOff, scan, createAutopilot, exitArm, enterArm } from '../src/core/autopilot.js';
+import { leftTurn, giveWay, armStop, scanOff, scan, createAutopilot, exitArm, enterArm } from '../src/core/autopilot.js';
 
 const both = (c, o = {}) => [1, -1].map(dir => ride(c, { dir, from: dir > 0 ? 20 : c.net.L - 20, to: dir > 0 ? c.net.L - 20 : 20, ...o }));
 
@@ -68,12 +68,15 @@ test('виїзд із двору: дорогу видно ще від воріт
   const ask = (lat, h = out) => { const p = at(lat); return giveWay(net, sim, Math.abs(lat) < 12 ? net.project(p.x, p.z) : null, h, {}, p); };
   assert.equal(ask(24), null, 'порожня дорога'); car(200, 14); assert.ok(Math.abs(ask(24) - (24 - 9.2 + 2.5)) < 0.3, `відстань до лінії ${ask(24)}`); assert.equal(ask(24, out + Math.PI), null, 'їде у двір'); assert.equal(giveWay(net, sim, null, out), null, 'без місця тягача – як раніше');
   car(270, 20); assert.equal(ask(26), null, 'проїде раніше, ніж тягач буде біля дороги'); car(270, 20, -1); assert.equal(ask(26), null, 'зустрічна вже минула ворота');
+  car(230, 30 / 3.6); assert.equal(ask(8.7), null, 'сухо: за 50 м на 30 км/год машина встигає'); sim.snow = true; assert.ok(ask(8.7) > 0, 'на снігу за 50 м не встигає: чекаємо'); car(210, 30 / 3.6); assert.equal(ask(8.7), null, 'за 70 м встигає й на снігу'); sim.snow = false;
 });
 
 // ── бічне плече перехрестя: вузол у нулі, плече йде від нього вздовж +z, тягач їде до центра (курс 0), траса – вздовж x ──
 const CROSS = { id: 'x', kind: 'X', light: 'x', s: 500, x: 0, z: 0, arms: [{ id: 'x:in', ring: 'in', a: Math.PI / 2, stop: 30 }, { id: 'x:ahead', ring: null, a: Math.PI, stop: 16.5 }] };
 const armNet = (light = 'x') => ({ junctions: [{ ...CROSS, light }], controls: [{ id: 'x', kind: light ? 'light' : 'junction', s: 500, half: 30 }], at: (s, o = {}) => Object.assign(o, { x: s - 500, z: 0, heading: -Math.PI / 2, limitKmh: 30 }), project: (x, z) => (Math.abs(z) < 12 ? { s: x + 500, lat: z } : null) });
-const armSim = (time, cars = []) => ({ time, cars, walks: [], lights: [{ id: 'x', s: 500, half: 30, off: 0, state: time % 43 < 24 ? 'green' : time % 43 < 27 ? 'yellow' : 'red' }], wrap: d => d });
+// світлофор: траса має один стан в обидва боки, плече – зелене, поки на трасі червоне. Двофазний – нижче, two()
+const faces = time => (who, dt = 0) => { const t = (((time + dt) % 43) + 43) % 43; return typeof who === 'number' ? (t < 24 ? 'green' : t < 27 ? 'yellow' : 'red') : t < 27 ? 'red' : t < 39 ? 'green' : t < 42 ? 'yellow' : 'red'; };
+const armSim = (time, cars = []) => ({ time, cars, walks: [], lights: [{ id: 'x', s: 500, half: 30, stateFor: faces(time) }], wrap: d => d });
 const box = (z, speed) => ({ x: 1.9, z, hl: 3, hw: 1.25, speed }), armCar = (s, v, dir = 1) => ({ active: true, s, v, dir, lat: 1.9 * dir, k: { hl: 2.2, hw: 0.9 } });
 
 test('плече зі світлофором: головній зелене чи жовте – тягач стає перед лінією, головній червоне – їде', () => {
@@ -88,7 +91,7 @@ test('плече без світлофора: хто під\'їжджає гол
   const net = armNet(null), at = cars => armStop(net, armSim(5, cars), box(16.5 + 3 + 2.5, 0), 0).stop; assert.ok(at([armCar(440, 9)]) > 0); assert.equal(at([]), null); assert.equal(at([armCar(200, 9)]), null);
 });
 test('рушив від лінії або проминув її – посеред перехрестя не стає', () => {
-  const net = armNet(), sim = armSim(28); assert.equal(armStop(net, sim, box(16.5 + 3 + 2.5, 0), 0).stop, null); sim.lights[0].state = 'green'; sim.time = 50; assert.equal(armStop(net, sim, box(16.5 + 3 + 1, 2), 0).stop, null);
+  const net = armNet(), sim = armSim(28); assert.equal(armStop(net, sim, box(16.5 + 3 + 2.5, 0), 0).stop, null); sim.lights[0].stateFor = faces(50); sim.time = 50; assert.equal(armStop(net, sim, box(16.5 + 3 + 1, 2), 0).stop, null);
   const road = () => ({ limitKmh: 30 }); assert.equal(scanOff(armNet(), armSim(5), box(14, 5), 0, road).stop, null);
   assert.equal(armStop(armNet(), armSim(5), box(40, 7), Math.PI), null, 'їде геть від перехрестя');
 });
@@ -125,12 +128,19 @@ test('перед лівим поворотом: далекого зустріч�
   const pl = (d, v) => ({ on: true, s: 200 - 3 - d, lat: 1.9, dir: 1, v, front: 3, rear: 12, hw: 1.25 }), stop = (d, v, a, u = 12) => scan(net, { ...armSim(5, [armCar(200 + a, u, -1)]), lights: [] }, pl(d, v), route).stop;
   const near = stop(20, 6, 120); assert.ok(near > 10 && near < 25, `здалеку чекає: ${near}`); assert.equal(stop(1.5, 5, 125), null, 'пізно й далеко – їде'); assert.ok(stop(1.5, 5, 60) !== null, 'близько – стає');
 });
+test('перед лівим поворотом: повільна довга машина минула кабіну, але стоїть поруч із причепом – чекаємо, бо причіп зрізає поворот', () => {
+  // рейс svitlovodsk_boats → to_east, сухо, сід 2: причіп торкнувся борту вантажівки, що їхала колоною 1,6 м/с
+  const net = { junctions: [], controls: [], at: (s, o = {}) => Object.assign(o, { x: s, z: 0, heading: -Math.PI / 2, limitKmh: 50, k: 0 }), project: (x, z) => (Math.abs(z) < 12 ? { s: x, lat: z } : null) };
+  const points = []; for (let x = 0; x <= 200; x += 5) points.push(x, 1.9); for (let i = 1; i <= 6; i++) points.push(200 + 2 * i, 1.9 - 3 * i); const route = { points: Float32Array.from(points) }, me = { on: true, s: 195.5, lat: 1.9, dir: 1, v: 0, front: 3, rear: 12, hw: 1.25 };
+  const cross = leftTurn(net, route).x, stop = (tail, v, hl = 5) => scan(net, { ...armSim(5, [{ ...armCar(cross + tail - hl, v, -1), k: { ...armCar(0, 0).k, hl } }]), lights: [] }, me, route).stop;   // tail – де її корма відносно місця, де шляхи перетинаються
+  for (const v of [0, 1.6]) for (const tail of [-1, -4, -8]) assert.ok(stop(tail, v) !== null, `корма за ${-tail} м, ${v} м/с: рано`); assert.equal(stop(-11, 1.6), null, 'минула й причіп – їдемо'); assert.equal(stop(-4, 12), null, 'швидка вже далеко, доки причіп зрізає');
+});
 
 // Перехрестя зі світлофором на прямій трасі: центр s = 200, намальовані лінії за 25 м; маршрут звертає ліворуч на плече x:left
 const HUB = { id: 'x', s: 200, x: 200, z: 0, light: 'x', arms: [{ id: 'x:in', ring: 'in', stop: 25, at: d => ({ x: 200 - d, z: 0 }) }, { id: 'x:out', ring: 'out', stop: 25, at: d => ({ x: 200 + d, z: 0 }) }, { id: 'x:left', ring: null, stop: 16.5, len: 140, at: d => ({ x: 212, z: -d }) }] };
 const hubNet = { junctions: [HUB], controls: [], at: (s, o = {}) => Object.assign(o, { x: s, z: 0, heading: -Math.PI / 2, limitKmh: 50, k: 0 }), project: (x, z) => (Math.abs(z) < 12 ? { s: x, lat: z } : null) };
 const points = (...p) => ({ points: Float32Array.from(p.flat()) }), straight = to => Array.from({ length: to / 5 + 1 }, (_, i) => [5 * i, 1.9]), toArm = points(...straight(200), ...Array.from({ length: 40 }, (_, i) => [Math.min(213.9, 202 + 2 * i), 1.9 - 3 * (i + 1)])), onward = points(...straight(400));
-const hubSim = (time, cars = [], more = {}) => ({ ...armSim(time, cars), lights: [{ id: 'x', s: 200, half: 25, off: 0, state: time % 43 < 24 ? 'green' : time % 43 < 27 ? 'yellow' : 'red' }], ...more }), nose = (s, v) => ({ on: true, s: s - 3, lat: 1.9, dir: 1, v, front: 3, rear: 12, hw: 1.25 });
+const hubSim = (time, cars = [], more = {}) => ({ ...armSim(time, cars), lights: [{ id: 'x', s: 200, half: 25, stateFor: faces(time) }], ...more }), nose = (s, v) => ({ on: true, s: s - 3, lat: 1.9, dir: 1, v, front: 3, rear: 12, hw: 1.25 });
 const stopAt = (time, me, cars, route = toArm, more) => scan(hubNet, hubSim(time, cars, more), me, route).stop;
 
 test('ліворуч на плече: зустрічні йдуть, а зеленому ще довго – чекає перед своєю лінією, під кінець зеленого виїжджає на перехрестя', () => {
@@ -167,6 +177,25 @@ test('виїзд із плеча: на своє зелене порядок ка
   const see = (time, gate) => scanOff(armNet(), { ...armSim(time), gate: () => gate }, box(45, 4), 0, () => ({ limitKmh: 50 })), node = (stop, from = 'x:ahead', leader = null) => ({ id: 'x', stop, leader, inside: false, round: false, from });
   assert.equal(see(28, node(null)).stop, null); assert.equal(see(28, node(6)).stop, 6); assert.equal(see(28, node(6, 'x:in')).stop, null); assert.ok(see(5, node(null)).stop > 0, 'світло плеча червоне');
   assert.deepEqual(see(28, node(null, 'x:ahead', { gap: 7, v: 3 })).leader, { gap: 7, v: 3 });
+});
+test('дві фази: дивиться на світло свого напрямку; з плеча на своє зелене прямо не чекає потоку, який стоїть чи їде на трасі', () => {
+  // x_poltava, плече ahead, 46 с на своєму зеленому: разом із ним зелене мав сусідній напрямок траси, і фура чесно його пропускала
+  const two = (one, other) => [{ id: 'x', s: 500, half: 30, stateFor: who => (who === 1 || who === 'x:ahead' ? one : other) }], road = () => ({ limitKmh: 50 }), node = { id: 'x', stop: null, leader: null, inside: false, round: false, from: 'x:ahead' };
+  const flow = [armCar(480, 4), armCar(520, 3, -1), armCar(462, 9)], off = (one, gate = node) => scanOff(armNet(), { ...armSim(28, flow), lights: two(one, 'red'), gate: () => gate }, box(16.5 + 3 + 2.5, 0), 0, road).stop;
+  assert.equal(off('green'), null, 'своє зелене'); assert.ok(off('red') > 0); assert.ok(off('yellow') > 0); assert.equal(off('green', { ...node, stop: 2 }), 2, 'ліворуч або хтось ще на вузлі: каже вузол');
+  const on = (dir, one, other, more = {}) => scan({ ...armNet(), junctions: [] }, { ...armSim(28), lights: two(one, other).map(l => ({ ...l, ...more })) }, { on: true, s: 500 - dir * 60, lat: 1.9 * dir, dir, v: 8, front: 3, rear: 12, hw: 1.25 }).stop;
+  assert.equal(on(1, 'green', 'red'), null); assert.ok(on(-1, 'green', 'red') > 20); assert.ok(on(1, 'red', 'green') > 20); assert.equal(on(-1, 'red', 'green'), null); assert.equal(on(1, 'red', 'red', { dir: -1 }), null, 'світло біля робіт для зустрічних'); assert.ok(on(1, 'red', 'red', { dir: 1 }) > 20);
+});
+test('обганяє нас, але вже повільніший: він вернеться перед нами – пригальмувати завчасно; хто швидший, той не заважає', () => {
+  const net = { ...armNet(), junctions: [] }, pl = { on: true, s: 300, lat: 1.9, dir: 1, v: 13, front: 3, rear: 12, hw: 1.25 }, see = v => scan(net, { ...armSim(5, [{ ...armCar(332, v), mode: 'pass', lat: -1.9 }, armCar(336, 13)]), lights: [] }, pl).leader;
+  assert.ok(Math.abs(see(8.5).v - 8.5) < 0.01); assert.equal(see(20).v, 13);
+});
+test('уже повертає ліворуч: далекий зустрічний, що пригальмує спокійно, посеред повороту не зупиняє; близький зупиняє', () => {
+  const net = { junctions: [], controls: [], at: (s, o = {}) => Object.assign(o, { x: s, z: 0, heading: -Math.PI / 2, limitKmh: 50, k: 0 }), project: (x, z) => (Math.abs(z) < 12 ? { s: x, lat: z } : null) };
+  const p = []; for (let x = 0; x <= 200; x += 5) p.push(x, 1.9); for (let i = 1; i <= 6; i++) p.push(200 + 2 * i, 1.9 - 3 * i); const route = { points: Float32Array.from(p) };
+  const me = (d, v) => ({ on: true, s: 200 - 3 - d, lat: 1.9, dir: 1, v, front: 3, rear: 12, hw: 1.25 }), see = (d, v, a) => scan(net, { ...armSim(5, a === null ? [] : [armCar(200 + a, 9.2, -1)]), lights: [] }, me(d, v), route).stop;
+  see(1, 0.5, null); assert.equal(see(0, 3, 48), null, 'за 48 м на 33 км/год: пригальмує'); see(20, 3, null);
+  scan(net, { ...armSim(5), lights: [], lets: true }, me(1, 0.5), route); assert.equal(see(0, 3, 48), null, 'рушив, бо пропустили'); assert.ok(see(0, 3, 30) !== null, 'за 30 м – ні');
 });
 test('exitArm: id плеча, лише коли маршрут на ньому кінчається', () => {
   assert.equal(exitArm(hubNet, toArm), 'x:left'); assert.equal(exitArm(hubNet, onward), null); assert.equal(exitArm(hubNet, null), null);

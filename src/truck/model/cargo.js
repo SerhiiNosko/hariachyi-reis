@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { DIM, MASS } from '../config.js';
 import { Kit, snowy, rng, AGE } from './kit.js';
 import { BAR, BED, barLoad, hull, rims } from './bars.js';
-import { CHANNEL, COIL, PLATE, coilLoad, plateLoad, profileLoad } from './strip.js';
+import { COIL, PLATE, coilLoad, plateLoad, profileLoad } from './strip.js';
 
 const STRAP = 0xd9761a, GUARD = 0x2f5f94, RUBBER = 0x17181a, WIRE = 0x4a4642, EDGE = 1.2;
 const F = DIM.tr.floorY, clampI = (v, a, b) => Math.max(a, Math.min(b, Math.round(v)));
@@ -15,16 +15,16 @@ function forgingGeometry() { return new THREE.LatheGeometry([[0, 0], [0.21, 0], 
 function palletKit() { const k = new Kit(); for (let i = 0; i < 6; i++) k.box('w', 0xd8c09a, 0.12, 0.022, 0.8, -0.5 + i * 0.2, 0.133, 0); for (const x of [-0.5, 0, 0.5]) { k.box('w', 0xc4aa82, 0.12, 0.1, 0.78, x, 0.061, 0); } return k.geometry('w'); }
 
 /** Рулон: торці з витками, зовнішній виток, вічко. Вісь – x, центр – у нулі. */
-function coilGeometry(r, seg) {
-  const k = new Kit(), w = COIL.w; for (const s of [-1, 1]) { const g = new THREE.RingGeometry(COIL.bore, r, seg, 1), p = g.attributes.position, u = g.attributes.uv; for (let i = 0; i < p.count; i++) u.setXY(i, (Math.hypot(p.getX(i), p.getY(i)) - COIL.bore) / (r - COIL.bore), 0.5); k.add('m', g.rotateY(s * Math.PI / 2), 0xffffff, { at: [s * w / 2, 0, 0], uv: 'keep' }); }
+function coilGeometry(r, w, seg) {
+  const k = new Kit(); for (const s of [-1, 1]) { const g = new THREE.RingGeometry(COIL.bore, r, seg, 1), p = g.attributes.position, u = g.attributes.uv; for (let i = 0; i < p.count; i++) u.setXY(i, (Math.hypot(p.getX(i), p.getY(i)) - COIL.bore) / (r - COIL.bore), 0.5); k.add('m', g.rotateY(s * Math.PI / 2), 0xffffff, { at: [s * w / 2, 0, 0], uv: 'keep' }); }
   const flat = (g, c) => { const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, 0.5, 0.5); k.add('m', g.rotateZ(Math.PI / 2), c, { uv: 'keep' }); }; flat(new THREE.CylinderGeometry(r, r, w, seg, 1, true), 0xffffff);
   const b = new THREE.CylinderGeometry(COIL.bore, COIL.bore, w, seg, 1, true), ix = b.index.array; for (let i = 0; i < ix.length; i += 3) { const a = ix[i]; ix[i] = ix[i + 1]; ix[i + 1] = a; } const n = b.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i)); flat(b, 0x8c8c8c); return k.geometry('m');
 }
 /** Витки на торці: тонкі світлі й темні кільця, де-не-де виток виступає. Без canvas, щоб працювало й у тестах. */
 function layers() { const n = 256, d = new Uint8Array(n * 4), r = rng(29); for (let i = 0; i < n; i++) { const v = i % 2 ? 176 + r() * 60 : 96 + r() * 50, q = Math.min(255, v * (r() < 0.05 ? 0.55 : 1)); d.set([q, q, q * 1.01, 255], i * 4); } const t = new THREE.DataTexture(d, n, 1); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t; }
 /** Швелер полицями догори, центр перерізу – у нулі. full = false – лише торці (внутрішні штуки пакета). */
-function channelGeometry(full) {
-  const { h, b, s, len } = CHANNEL, S2 = new THREE.Shape([[0, 0], [h, 0], [h, b], [h - s, b], [h - s, s], [s, s], [s, b], [0, b]].map(p => new THREE.Vector2(p[0] - h / 2, p[1] - b / 2))); if (full) return new THREE.ExtrudeGeometry(S2, { depth: len, bevelEnabled: false }).translate(0, 0, -len / 2);
+function channelGeometry({ h, b, s, len }, full) {
+  const S2 = new THREE.Shape([[0, 0], [h, 0], [h, b], [h - s, b], [h - s, s], [s, s], [s, b], [0, b]].map(p => new THREE.Vector2(p[0] - h / 2, p[1] - b / 2))); if (full) return new THREE.ExtrudeGeometry(S2, { depth: len, bevelEnabled: false }).translate(0, 0, -len / 2);
   const k = new Kit(); k.add('m', new THREE.ShapeGeometry(S2), 0xffffff, { at: [0, 0, len / 2] }); k.add('m', new THREE.ShapeGeometry(S2), 0xffffff, { at: [0, 0, -len / 2], rot: [0, Math.PI, 0] }); return k.geometry('m');
 }
 
@@ -106,8 +106,8 @@ export function createCargo(mats, quality, parent) {
         straps(load.straps, load.top, load.half, path); return;
       }
       if (cargo.kind === 'coils') {                              // рулони штаби: пачки на ложементах, вісь поперек кузова, ремінь крізь вічко й два поверху
-        const load = coilLoad({ massKg: Math.min(MASS.maxCargo, Math.max(1, cargo.massKg || 0)), count: n }), { r: R, y, base, packs } = load, k = new Kit(), sn = Math.sin(COIL.angle), cs = Math.cos(COIL.angle), tg = sn / cs, zc = R * sn, yc = y - R * cs, foot = zc - (yc - base) / tg;
-        inst(coilGeometry(R, hi ? 72 : quality.id === 'low' ? 24 : 40), coil, packs.flatMap(p => p.xs.map(x => [x, F + y, p.z, 0, r() * 6])), [0.58, 0.05, 0.62, 0.25]);
+        const load = coilLoad({ massKg: Math.min(MASS.maxCargo, Math.max(1, cargo.massKg || 0)), count: n, spec: cargo.spec }), { r: R, y, base, packs } = load, k = new Kit(), sn = Math.sin(COIL.angle), cs = Math.cos(COIL.angle), tg = sn / cs, zc = R * sn, yc = y - R * cs, foot = zc - (yc - base) / tg;
+        inst(coilGeometry(R, load.w, hi ? 72 : quality.id === 'low' ? 24 : 40), coil, packs.flatMap(p => p.xs.map(x => [x, F + y, p.z, 0, r() * 6])), [0.58, 0.05, 0.62, 0.25]);
         for (const p of packs) {
           const L = Math.max(1.0, 2 * p.half + 0.24), Z = zc + 0.10;
           for (const s of [-1, 1]) { k.extrude('w', 0xcab08a, [[foot, base], [zc + 0.10, base], [zc + 0.10, yc + 0.07 * tg], [zc + 0.07, yc + 0.07 * tg]].map(([a, b]) => [-s * a, b]), L, { rot: [0, Math.PI / 2, 0], at: [0, F, p.z] }); k.box('w', RUBBER, 0.14, BED.mat, 2 * Z, s * (L / 2 - 0.12), F + BED.mat / 2, p.z); k.box('w', 0xb99b6c, 0.12, BED.beam + BED.mat, 2 * Z, s * (L / 2 - 0.12), F + BED.mat * 1.5 + BED.beam / 2, p.z); }
@@ -119,21 +119,21 @@ export function createCargo(mats, quality, parent) {
         straps(load.straps, load.top, load.half); return;
       }
       if (cargo.kind === 'profiles') {                           // пакети швелерів: пари полицями одна в одній, на брусках, під ременями
-        const load = profileLoad({ massKg: Math.min(MASS.maxCargo, Math.max(1, cargo.massKg || 0)) }), edge = [], core = [], k = new Kit(), hw = load.w / 2, L = CHANNEL.len;
+        const load = profileLoad({ massKg: Math.min(MASS.maxCargo, Math.max(1, cargo.massKg || 0)), spec: cargo.spec }), it = load.item, edge = [], core = [], k = new Kit(), hw = load.w / 2, L = it.len, f = L / 2.5;
         for (const p of load.packs) {
-          const dz = p.at.length > 60 ? 0.012 : 0; for (const [x, y, up, out] of p.at) (out ? edge : core).push([p.x + x + CHANNEL.h / 2, F + load.base + y + CHANNEL.b / 2, p.z + (r() - 0.5) * dz, up ? Math.PI : 0, up ? Math.PI : 0]);
+          const dz = p.at.length > 60 ? 0.012 : 0; for (const [x, y, up, out] of p.at) (out ? edge : core).push([p.x + x + it.h / 2, F + load.base + y + it.b / 2, p.z + (r() - 0.5) * dz, up ? Math.PI : 0, up ? Math.PI : 0]);
           if (core.length) k.box('w', 0x0c0d0e, load.w - 0.14, Math.max(0.01, p.h - 0.10), L - 0.16, p.x, F + load.base + p.h / 2 - 0.02, p.z);   // темна середина: крізь торці кузова не видно
-          const loop = [[p.x - hw - 0.002, load.base], [p.x - hw - 0.002, load.base + p.h], [p.x + hw + 0.002, load.base + p.h], [p.x + hw + 0.002, load.base], [p.x - hw - 0.002, load.base]]; for (const z of [-1.08, -0.36, 0.36, 1.08]) band(k, 'w', WIRE, loop, p.z + z, 0.020, 0.004, 0.002);
+          const loop = [[p.x - hw - 0.002, load.base], [p.x - hw - 0.002, load.base + p.h], [p.x + hw + 0.002, load.base + p.h], [p.x + hw + 0.002, load.base], [p.x - hw - 0.002, load.base]]; for (const z of [-1.08, -0.36, 0.36, 1.08]) band(k, 'w', WIRE, loop, p.z + z * f, 0.020, 0.004, 0.002);
         }
-        const tone = [0.58, 0.05, 0.17, 0.7], outer = inst(channelGeometry(true), steel, edge, tone); if (core.length) outer.castShadow = inst(channelGeometry(false), steel, core, tone).castShadow = false;   // тінь кидає суцільна середина пакета, а не дві тисячі штук
+        const tone = [0.58, 0.05, 0.17, 0.7], outer = inst(channelGeometry(it, true), steel, edge, tone); if (core.length) outer.castShadow = inst(channelGeometry(it, false), steel, core, tone).castShadow = false;   // тінь кидає суцільна середина пакета, а не дві тисячі штук
         const wide = 2 * load.half + 0.1; for (const z of load.beams) { k.box('w', RUBBER, wide, BED.mat, 0.14, 0, F + BED.mat / 2, z); k.box('w', 0xcab08a, wide + 0.04, BED.beam, 0.1, 0, F + BED.mat + BED.beam / 2, z); k.box('w', RUBBER, wide, BED.mat, 0.12, 0, F + BED.mat * 1.5 + BED.beam, z); }
         const m = new THREE.Mesh(k.geometry('w'), wood); m.castShadow = m.receiveShadow = true; group.add(m); res.push(m); straps(load.straps, load.top, load.half + 0.004); return;
       }
       if (PLATE[cargo.kind]) {                                   // сляби й штаби: стоси на брусках, штаби ще й обв'язані стрічкою
-        const { t, w, len, tie } = PLATE[cargo.kind], load = plateLoad({ kind: cargo.kind, massKg: Math.min(MASS.maxCargo, Math.max(1, cargo.massKg || 0)) }), list = [], k = new Kit(), g = new Kit(!hi), hw = load.w / 2, dz = tie ? 0.005 : 0.014, wide = 2 * load.half + 0.1;
+        const load = plateLoad({ kind: cargo.kind, massKg: Math.min(MASS.maxCargo, Math.max(1, cargo.massKg || 0)), spec: cargo.spec }), { t, w, len, tie } = load.item, list = [], k = new Kit(), g = new Kit(!hi), hw = load.w / 2, dz = tie ? 0.005 : 0.014, wide = 2 * load.half + 0.1;
         for (const p of load.packs) {
           for (const [x, y] of p.at) list.push([p.x + x + (r() - 0.5) * (tie ? 0.002 : 0.006), F + load.base + y, p.z + (r() - 0.5) * dz, tie ? 0 : (r() - 0.5) * 0.004]);
-          if (tie) { const a = p.x - hw - 0.003, b = p.x + hw + 0.003, y1 = load.base + p.h + 0.001, loop = [[a, load.base], [a, y1], [b, y1], [b, load.base], [a, load.base]]; for (const z of [-0.36, 0.12, 0.36]) band(k, 'w', WIRE, loop, p.z + z, 0.032, 0.002, 0.001); }
+          if (tie) { const a = p.x - hw - 0.003, b = p.x + hw + 0.003, y1 = load.base + p.h + 0.001, loop = [[a, load.base], [a, y1], [b, y1], [b, load.base], [a, load.base]]; for (const z of [-0.36, 0.12, 0.36]) band(k, 'w', WIRE, loop, p.z + z * load.k, 0.032, 0.002, 0.001); }
         }
         g.rbox('m', 0xffffff, w, t, len, 0.005, 0, 0, 0); inst(g.geometry('m'), steel, list, [0.6, 0.04, tie ? 0.19 : 0.15, 0.7]);
         for (const z of load.beams) { k.box('w', RUBBER, wide, BED.mat, 0.14, 0, F + BED.mat / 2, z); k.box('w', 0xcab08a, wide + 0.04, BED.beam, 0.1, 0, F + BED.mat + BED.beam / 2, z); k.box('w', RUBBER, wide, BED.mat, 0.12, 0, F + BED.mat * 1.5 + BED.beam, z); }

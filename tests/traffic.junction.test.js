@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { createJunction, GAP, mainLight, sideLight } from '../src/traffic/junction.js'; import { createCrossflow, TYPES } from '../src/traffic/crossflow.js';
+import { createJunction, GAP, LIGHT, armLight, axes } from '../src/traffic/junction.js'; import { createCrossflow, TYPES } from '../src/traffic/crossflow.js'; import { REGIONS, createLayout } from '../src/world/layout.js';
 const D = Math.PI / 180, DT = 1 / 30, arm = (id, deg, main = false, o = {}) => ({ id, a: deg * D, main, len: 130, limitKmh: 50, ...o });
 // курс 0 – північ (−z), 90 – захід (−x), 270 – схід (+x), як у грі; головна з півдня повертає ліворуч на захід
 const TURN = (o = {}) => ({ id: 'x', kind: 'X', x: 0, z: 0, r: 30, arms: [arm('S', 180, true), arm('W', 90, true), arm('N', 0), arm('E', 270)], ...o });
@@ -34,8 +34,10 @@ test('черговість: головна, права рука, лівий по
   yes(J, 'N>S', 'E>W');                                               // обидва на бічних: хто праворуч
   yes(P, 'W>E', 'E>S'); yes(P, 'E>W', 'W>N'); yes(P, 'S>N', 'W>E');   // зустрічний прямо – перед тим, хто ліворуч
 });
-test('світлофор: зелений бічних – лише поки в головної червоний', () => {
-  for (let p = 0; p < 43; p += 0.25) assert.ok(mainLight(p) === 'red' || sideLight(p) === 'red', `обидва не червоні на ${p}`); assert.equal(sideLight(30), 'green'); assert.equal(sideLight(27.5), 'red'); assert.equal(sideLight(42.5), 'red');
+test('світлофор: сусідні плечі ніколи не мають зеленого разом, протилежні мають одне світло, між фазами всім червоне', () => {
+  for (const j of [TURN({ light: true }), PLAIN({ light: true })]) { const g = axes(j), of = id => g.get(id); assert.equal(of('S'), of('N')); assert.equal(of('W'), of('E')); assert.notEqual(of('S'), of('W')); }
+  let clear = 0; for (let t = 0; t < 50; t += 0.25) { const a = armLight(t, 0, 0), b = armLight(t, 0, 1); assert.ok(a === 'red' || b === 'red', `обидва не червоні на ${t}`); clear += a === b ? 0.25 : 0; }
+  assert.equal(clear, 2 * LIGHT.clear); assert.equal(armLight(0, 0, 0), 'green'); assert.equal(armLight(0, 0, 1), 'red');
 });
 test('бічний чекає, доки головною хтось їде, і рушає, щойно вільно', () => {
   const X = createCrossflow(TURN()), side = X.add('N', 'S', 'car', 80, 8), main = X.add('S', 'W', 'car', 60, 11), c = X.J.clash(side.path, main.path); let first = ''; run(X, 30, { spawn: false, each: () => { if (first) return; if (side.d > c.a0) first = main.d - main.len > c.b1 ? 'main' : 'side'; } }); assert.equal(first, 'main'); assert.equal(X.cars.length, 0, 'хтось не проїхав');
@@ -56,7 +58,8 @@ const truck = (J, from, to, d, v = 8) => ({ id: 'T', path: J.path(from, to), d, 
 function haul(X, me, t, r) {
   const s = X.gate(me, t), J = X.J, cap = J.caps(me.path, 1.1, 16.5, 0.9)[Math.min(me.path.n - 1, Math.ceil(me.d))]; let a = Math.max(-1.5, Math.min(0.7, 0.8 * (Math.min(me.top, cap) - me.v)));
   if (s !== null) { const room = Math.max(0.05, s - 0.4), need = me.v * me.v / (2 * room); if (need > 0.7) a = -need; else a = Math.min(a, 0.3 * room - 0.3); r.most = Math.max(r.most, need > 0.7 ? need : 0); }
-  if (r.was === null && s !== null && me.v * me.v / 2.2 > s + 0.5) r.flip = `t ${t.toFixed(1)}: ${s.toFixed(1)} м при ${me.v.toFixed(1)} м/с`; r.was = s; r.stop = s !== null && me.v < 0.1 ? r.stop + DT : 0; r.wait = Math.max(r.wait, r.stop); me.v = Math.max(0, me.v + a * DT); me.d += me.v * DT; me.acc = a;
+  if (r.was === null && s !== null && me.v * me.v / 2.2 > s + 0.5) r.flip = `t ${t.toFixed(1)}: ${s.toFixed(1)} м при ${me.v.toFixed(1)} м/с`; r.was = s; r.stop = s !== null && me.v < 0.1 ? r.stop + DT : 0; me.wait = s !== null && s < 4 && me.v < 0.5; me.stood = me.go ? 0 : (me.stood ?? 0) + (me.wait ? DT : 0);   // як у грі (nodes.js): за цим зустрічні бачать, що він довго чекає
+   r.wait = Math.max(r.wait, r.stop); me.v = Math.max(0, me.v + a * DT); me.d += me.v * DT; me.acc = a;
 }
 for (const [name, j, from, to] of [['X, головною ліворуч', TURN, 'S', 'W'], ['X, головною праворуч', TURN, 'W', 'S'], ['X зі світлофором', () => TURN({ light: true }), 'S', 'W'], ['кільце прямо', ROUND, 'S', 'N'], ['кільце, розворот', ROUND, 'S', 'S']]) test(`автопоїзд: ${name} – без дотиків, відповідь стала, чекає недовго`, () => {
   for (let seed = 1; seed <= 6; seed++) { const X = createCrossflow(j(), { seed, rate: 8, most: 12 }); run(X, 25); const me = truck(X.J, from, to, 18), r = { was: undefined, most: 0, stop: 0, wait: 0, flip: '' }; let t = 25; const outer = [me], hits = [];
@@ -78,4 +81,21 @@ test('дуга головної: довгий зустрічний уже гал
   }
   assert.ok(gave > 100); assert.equal(blinks, 0, 'гравець починав гальмувати, хоч йому вже поступилися');
   const me = { firm: true, path: p, len: 17, v: 7, d: p.arc0 - 45 }, bus = { id: 26, path: o, len: 13, w: 2.5, v: 12, d: line - 20, go: false }; assert.ok(J.aside(me, [me, bus]) > 0, 'хто справді не встигне стати, того пропускають');
+});
+test('на своєму червоному місце, де чекати, не стрибає ближче, коли довгий назустріч рушає на своє зелене', () => {
+  const j = TURN({ light: true }), J = createJunction(j), g = axes(j); let seen = 0;
+  for (const [a, b] of [['S', 'W'], ['W', 'S']]) { const p = J.path(a, b), o = J.path(b, a); let t = 0; while (!(armLight(t, 0, g.get(a)) === 'red' && armLight(t, 0, g.get(b)) === 'green')) t += 0.25;
+    for (const len of [12.5, 13, 16]) { const me = { id: 'player', firm: true, path: p, len: 17, v: 3, d: p.arc0 - 20 - 14 }, spot = v => { const s = J.aside(me, [me, { id: 26, path: o, len, w: 2.5, v, d: o.stop - 1, go: v > 0 }], t); return s === null ? 1e9 : s; }; const at = [0, 0.5, 1, 1.5, 2.5].map(spot); assert.ok(Math.max(...at) - Math.min(...at) < 0.1, `${p.id}: місце стрибає ${at.map(x => x.toFixed(0))}`); if (at[0] < 1e8) seen++; } }
+  assert.ok(seen > 0, 'правило мало спрацювати');
+});
+test('машина повертає плавно: на кожному шляху кожного вузла кут змінюється не швидше, ніж вимагає дуга', () => {
+  const at = {}, all = [TURN(), TEE(), PLAIN(), TURN({ light: true }), ROUND(), ...Object.keys(REGIONS).flatMap(id => createLayout(id).roads.network.junctions ?? [])]; let n = 0;
+  for (const j of all) { const J = createJunction(j); for (const a of j.arms) for (const b of j.arms) { const p = a === b && j.kind !== 'round' ? null : J.path(a.id, b.id); if (!p) continue; n++; let was = null;
+    for (let d = 0; d < p.len; d += 0.1) { const h = J.place(p, d, at).heading; if (was !== null) { const i = Math.floor(d), k = Math.max(...[-2, -1, 0, 1, 2, 3].map(q => Math.abs(p.ks[Math.min(p.n - 1, Math.max(0, i + q))]))), step = Math.abs(Math.atan2(Math.sin(h - was), Math.cos(h - was))); assert.ok(step < 0.1 * k * 1.5 + 0.002, `${j.id} ${p.id} за ${d.toFixed(1)} м: ${(step / D).toFixed(2)}° за 0,1 м при кривині ${k.toFixed(3)}`); } was = h; } } }
+  assert.ok(n > 60);
+});
+test('кузов у потоці не смикається: ні на трасі, ні коли вузол бере машину з траси', async () => {
+  const { createTrafficSim } = await import('../src/traffic/sim.js'); const T = a => Math.atan2(Math.sin(a), Math.cos(a)), dt = 1 / 60; let turned = 0, taken = 0;
+  for (const [id, seed] of [['kolo_dnipro', 1], ['x_kharkiv', 2]]) { const net = createLayout('east').roads.network, j = net.junctions.find(q => q.id === id), sim = createTrafficSim(net, { count: 28, seed, tractors: 1, slow: ['tractor'], patrol: true }), mem = new Map(); for (let i = 0; i < 100 / dt; i++) { sim.update(dt, j.s, null); for (const c of sim.cars) { const m = mem.get(c); if (!c.active || c.body || c.v < 1) { mem.delete(c); continue; } if (m && Math.hypot(c.x - m.x, c.z - m.z) < 2) { const d = Math.abs(T(c.heading - m.h)) * 180 / Math.PI; assert.ok(d < 0.8, `${id}, ${c.kind} на ${(i * dt).toFixed(1)} с, ${m.mode} → ${c.mode}: ${d.toFixed(2)}° за кадр`); if (d > 0.2) turned++; if (m.mode === 'lane' && c.mode === 'cross') taken++; } mem.set(c, { x: c.x, z: c.z, h: c.heading, mode: c.mode }); } } }
+  assert.ok(turned > 100 && taken > 10, `поворотів ${turned}, узято вузлом ${taken}`);
 });

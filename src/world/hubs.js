@@ -9,6 +9,8 @@ export const ARM = 160;                                   // довжина бі
  */
 export const TURN = { half: 35, taper: 14, pave: 12.8, bend: 75, tail: 50 };
 const endOf = (kind, round, side = 1) => { const b = round ? 160 : 130; return { ...TURN, kind, b, side, stop: b + 56, len: b + 66 }; };
+/** Те саме для бічних доріг (sides[].end: 'gate' | 'ban' | 'yard' або { kind, b, side }). 'yard' – під'їзд до ферми, елеватора, кар'єру: за майданчиком зачинені ворота, а дорога йде за них прямо */
+export const sideEnd = q => { const { kind, b = 115, side = 1 } = q.kind ? q : { kind: q }, yard = kind === 'yard'; return { ...TURN, kind, b, side, stop: b + 56, len: b + (yard ? 116 : 66), ...(yard ? { tail: 0 } : {}) }; };
 export const ROUND = { island: 11.9, apron: 13.6, edge: 21, rc: 17, entry: 24 };   // клумба, низька смуга для причепа, край асфальту, вісь смуги, радіус в'їзду (docs/review/turns.md)
 const HALF_W = 4.25, LANE_C = 1.875, FIL = 12, FLARE = 5.2, RF = 22;               // півширина полотна, вісь смуги, заокруглення кутів, півширина плеча біля кола, дуга його краю
 /** Розширення смуг на дузі радіуса R: [усередині, зовні], м. Виміряно автопоїздом (docs/review/turns.md, таблиця 1) */

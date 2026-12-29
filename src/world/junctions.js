@@ -1,10 +1,11 @@
 // Обстановка вузлів (hubs.js): розмітка, знаки пріоритету, покажчики напрямків, світлофори, ліхтарі, острівець кола. Викликає roadside.js, той самий набір інструментів.
+import { lin } from './build.js';
 import { hash2 } from './noise.js';
 import { mark, since } from './knock.js';
 import { ROUND } from './hubs.js';
 import { T } from './surfaces.js';
 
-/** tools: sign(s, dir, faces, lat, size), stand(x, z, h, faces, size), head(x, y, z, h, id, cross), band, lampAt(x, z, h), legCity(s, dir) */
+/** tools: sign(s, dir, faces, lat, size), stand(x, z, h, faces, size), head(x, y, z, h, id, cross) – id плеча, з якого цей світлофор видно ('x_poltava:in'), band, lampAt(x, z, h), legCity(s, dir) */
 export function furnishJunctions(ctx, { sign, spot, stand, head, lampAt, legCity }) {
   const { roads, terrain, props, decals, signs, atlas, colliders, knock } = ctx, F = atlas.face, q = {}, conc = { tex: T.concrete, rough: 0.95, scale: 3 }, ground = (x, z) => terrain.heightAt(x, z);
   for (const h of roads.hubs) {
@@ -37,7 +38,7 @@ export function furnishJunctions(ctx, { sign, spot, stand, head, lampAt, legCity
         if (h.light) sign(spot(h.s - dir * h.half, dir, [128, 105, 150]), dir, [[F.lightAhead()]]);
         sign(spot(h.s - dir * h.half, dir, h.light ? [40, 32, 24] : [108, 130, 150]), dir, [[F.priority('S', left ? 'W' : 'E', others), 0.8], [F.main(), 0.8]]);
         if (!h.light) sign(h.mid - dir * (st + 4), dir, [[F.priority('S', left ? 'W' : 'E', others), 0.8], [F.main(), 0.8]], 7.6 + W(s, dir) - 3.72);
-        else for (const e of [dir, -dir]) { const p = roads.at(s - dir * 1.2, e * (h.width(s, e) + 2.75), {}); head(p.x, ground(p.x, p.z), p.z, dir > 0 ? p.h : p.h + Math.PI, h.id, false); }
+        else for (const e of [dir, -dir]) { const p = roads.at(s - dir * 1.2, e * (h.width(s, e) + 2.75), {}); head(p.x, ground(p.x, p.z), p.z, dir > 0 ? p.h : p.h + Math.PI, `${h.id}:${dir > 0 ? 'in' : 'out'}`, false); }
       }
       for (const f of arms) {
         const fn = arm(f), stop = h.legs.find(t => t.id === f.id).stop, u = -3.72;     // смуга того, хто під'їжджає, – ліворуч від осі плеча (u < 0)
@@ -45,7 +46,7 @@ export function furnishJunctions(ctx, { sign, spot, stand, head, lampAt, legCity
         // для того, хто на бічному плечі: де головна (знизу – він сам)
         const main = h.legs.filter(t => t.ring).map(t => { const c = t.d[0] * f.V[0] + t.d[1] * f.V[1], r = t.d[0] * f.U[0] + t.d[1] * f.U[1]; return c < -0.7 ? 'N' : r > 0 ? 'W' : 'E'; }), rest = arms.filter(g => g !== f).map(g => { const c = g.V[0] * f.V[0] + g.V[1] * f.V[1], r = g.V[0] * f.U[0] + g.V[1] * f.U[1]; return c < -0.7 ? 'N' : r > 0 ? 'W' : 'E'; });
         const w = f.world(-7.7, h.light ? 24 : 21); stand(w.x, w.z, f.heading + Math.PI, [[F.priority(main[0], main[1], ['S', ...rest]), 0.8], [F.giveWay(), 0.9]]);
-        if (h.light) { cross(fn, stop, u, -0.1); zebra(fn, 12.6, 4.6); for (const e of [-1, 1]) { const p = f.world(e * 7.1, stop + 1.2); head(p.x, ground(p.x, p.z), p.z, f.heading + Math.PI, h.id, true); } } else teeth(fn, stop, u, -0.2, 1);
+        if (h.light) { cross(fn, stop, u, -0.1); zebra(fn, 12.6, 4.6); for (const e of [-1, 1]) { const p = f.world(e * 7.1, stop + 1.2); head(p.x, ground(p.x, p.z), p.z, f.heading + Math.PI, f.id, false); } } else teeth(fn, stop, u, -0.2, 1);
       }
       // ліхтарі: на зовнішньому розі й усередині дуги
       const o = [h.legs[2].d[0] + h.legs[3]?.d[0], h.legs[2].d[1] + h.legs[3]?.d[1]], l = Math.hypot(...o); if (l) for (const [r, e] of [[21, 1], [h.R * 0.41 + 8.6, -1]]) { const x = h.x + o[0] / l * r * e, z = h.z + o[1] / l * r * e; lampAt(x, z, Math.atan2(o[0] * e, o[1] * e) - Math.PI / 2); }
@@ -73,12 +74,18 @@ export function furnishJunctions(ctx, { sign, spot, stand, head, lampAt, legCity
       // низька смуга для причепа – бруківка на рівні 6 см, бордюр клумби
       const E = ROUND.apron, I = ROUND.island; arc(I, 0.066, E - 0.25, 0.066, '#9a6b57', { tex: T.paving, rough: 0.9, scale: 2 }); arc(E - 0.25, 0.066, E - 0.02, 0.012, '#d6d2c8', conc);
       arc(I - 0.22, 0.235, I + 0.03, 0.235, '#d2cfc7', conc); arc(I + 0.03, 0.235, I + 0.04, 0.05, '#c4c1b8', conc);
-      // клумба: шість пелюсток навколо горбка; колір кожної латки трохи свій, щоб читалося як квіти, а не як фарба
-      const top = r => 0.2 + 0.5 * (1 - (r / I) ** 2), PR = [0, 0.7, 1, 1, 0.7, 0], PA = 12;
-      const petal = (r0, r1, a0, a1, hex, ht) => { const base = [1, 3, 5].map(q => parseInt(hex.slice(q, q + 2), 16)), V = (i, k) => { const t = i / PA, w = Math.sqrt(Math.sin(Math.PI * t)), m = (r0 + r1) / 2, r = m + (r1 - r0) * (k / 5 - 0.5) * (0.35 + 0.65 * w), a = a0 + (a1 - a0) * t; return [h.x + Math.cos(a) * r, y + top(r) - 0.06 + (ht + 0.06) * PR[k] * Math.min(1, w * 1.6), h.z + Math.sin(a) * r]; };
-        for (let k = 0; k < 5; k++) for (let i = 0; i < PA; i++) { const g = 0.8 + 0.34 * hash2(i + a0 * 40 | 0, k, 77), col = '#' + base.map(v => Math.min(255, v * g | 0).toString(16).padStart(2, '0')).join(''); b.quad(V(i, k), V(i + 1, k), V(i + 1, k + 1), V(i, k + 1), col, { rough: 0.95 }); } };
-      for (let i = 0; i < 6; i++) { const a = i / 6 * 2 * Math.PI; petal(5.4, 8.6, a - 0.42, a + 0.42, i % 2 ? '#b23a34' : '#d9a93a', 0.26); petal(3.5, 4.9, a + 0.2, a + 0.85, '#e4dccb', 0.22); }
-      b.push(h.x, y + 0.62, h.z, 0).lathe(0, 0, 0, [[2.6, -0.2], [2.6, 0.42], [2.45, 0.5], [2.2, 0.5], [2.2, 0.4], [0, 0.55]], 28, '#cfcac0', conc).lathe(0, 0.36, 0, [[2.15, 0], [1.9, 0.34], [1.1, 0.55], [0, 0.62]], 20, '#7d9a4c', { rough: 0.95 }).pop();
+      // клумба: шість пелюсток навколо горбка. Пелюстка – низька подушка листя, на ній дрібні квіти по 35–40 см із просвітами зелені: великих граней зблизька немає
+      const top = r => 0.2 + 0.5 * (1 - (r / I) ** 2), soft = { rough: 0.95 }, leaf = lin('#3c5a2a'), fan = (n, at) => { for (let k = 0; k < n; k++) b.idx.push(at, at + 1 + k, at + 1 + (k + 1) % n); };
+      const petal = (r0, r1, a0, a1, hex, H) => {
+        const m = (r0 + r1) / 2, am = (a0 + a1) / 2, len = (a1 - a0) * m / 2, wide = (r1 - r0) / 2, c = lin(hex), P = (u, v) => C(m + v * wide, am + u * len / m), lift = (u, v) => H * (1 - 0.75 * (u * u + v * v)), up = (x, z) => y + top(Math.hypot(x - h.x, z - h.z)), at = b.count, n = 10;
+        { const [x, z] = P(0, 0); b.vert(x, up(x, z) + H, z, 0, 1, 0, 0, 0, leaf, soft); for (let k = 0; k < n; k++) { const q = k / n * 2 * Math.PI, [X, Z] = P(Math.cos(q) * 1.05, Math.sin(q) * 1.05); b.vert(X, up(X, Z) - 0.04, Z, (X - x) * 0.25, 1, (Z - z) * 0.25, 0, 0, leaf, soft); } const s = P(1, 0), e = P(0, 1), w = (s[0] - x) * (e[1] - z) - (s[1] - z) * (e[0] - x) < 0; for (let k = 0; k < n; k++) { const A = at + 1 + k, B = at + 1 + (k + 1) % n; w ? b.idx.push(at, A, B) : b.idx.push(at, B, A); } }
+        const nu = Math.round(2 * len / 0.56), nv = Math.round(2 * wide / 0.5); for (let i = 0; i < nu; i++) for (let k = 0; k < nv; k++) {
+          const q = hash2(i + a0 * 40 | 0, k, 77), q2 = hash2(k, i + a0 * 40 | 0, 78), u = (i + 0.5 + (k % 2 ? 0.25 : -0.25) + (q - 0.5) * 0.35) / nu * 2 - 1, v = (k + 0.5 + (q2 - 0.5) * 0.35) / nv * 2 - 1; if (u * u + v * v > 0.92) continue;
+          const [x, z] = P(u, v), Y = up(x, z) + lift(u, v), R = 0.18 + 0.05 * q2, l = 0.72 + 0.5 * q, o = b.vert(x, Y + 0.1 + 0.05 * q, z, 0, 1, 0, 0, 0, c.map(s => s * l * 1.1), soft); for (let g = 0; g < 4; g++) { const a = (g + q) * Math.PI / 2, d = Math.cos(a), e = -Math.sin(a); b.vert(x + d * R, Y - 0.01, z + e * R, d * 0.6, 1, e * 0.6, 0, 0, c.map(s => s * l * 0.62), soft); } fan(4, o);
+        }
+      };
+      for (let i = 0; i < 6; i++) { const a = i / 6 * 2 * Math.PI; petal(5.4, 8.6, a - 0.42, a + 0.42, i % 2 ? '#c93a34' : '#e6b43a', 0.22); petal(3.5, 4.9, a + 0.2, a + 0.85, '#f2ebde', 0.18); }
+      b.push(h.x, y + 0.62, h.z, 0).lathe(0, 0, 0, [[2.6, -0.2], [2.6, 0.42], [2.45, 0.5], [2.2, 0.5], [2.2, 0.4], [0, 0.55]], 24, '#cfcac0', conc).lathe(0, 0.36, 0, [[2.15, 0], [1.9, 0.34], [1.1, 0.55], [0, 0.62]], 18, '#7d9a4c', { rough: 0.95 }).pop();
       for (let i = 0; i < 6; i++) { const [x, z] = C(1.2, i / 6 * 2 * Math.PI + 0.4); b.push(x, y + 1.3, z, i).lathe(0, 0, 0, [[0.34, 0], [0.42, 0.35], [0.26, 0.95], [0.05, 1.6], [0, 1.62]], 8, i % 2 ? '#3f6b3a' : '#4a7741', { rough: 0.95 }).pop(); }
       colliders.add(h.x, h.z, 2.5, 2.5, 0, 'barrier'); }
   }

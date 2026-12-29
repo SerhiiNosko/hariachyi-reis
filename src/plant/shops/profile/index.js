@@ -18,14 +18,17 @@ import { waveAmp } from '../../../campus/rfshape.js';
 import { createLine, AX, RACK } from './line.js';
 import { NAMES, P } from './texts.js';
 import { createNotes } from '../../notes.js';
-import { OPS, CHOICE, SPEED, normalizeJob, layout, run, repairs, batchResult, crash, batchHours, deg, rejected } from './logic.js';
+import { OPS, choiceOf, SPEED, normalizeJob, layout, run, repairs, batchResult, crash, batchHours, deg, rejected } from './logic.js';
 import { drawFlower, drawCheck, profileSvg, stripSvg } from './figures.js';
 
 const HALL = { hw: 7.5, z0: -9, z1: 13 }, LANE = [-0.75, 1.9], WAIT = 4.76, OUT = -0.12, TRIAL = 1.05, ZE = -2.72;   // WAIT – кінець штаби перед першою кліттю, OUT – за правильною головою, ZE – де лягає кінець проби
 export function createProfileShop({ renderer, quality, uiRoot, audioCtx = null, bus }) {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 1, 0.05, 80), kit = createMaterials(quality), env = shedEnvironment(renderer); scene.environment = env.texture; scene.environmentIntensity = 0.7;
   const shed = createShed(scene, kit, quality, { ...HALL, eave: 6, accent: 0x2b7a78, lane: LANE, props }), worker = createWorker(scene, kit, quality), audio = createAudio(audioCtx, { room: 0.1 });
-  const base = normalizeJob({ material: 'st3' }), line = createLine(scene, kit, { ...base.spec, strips: CHOICE.strip });
+  const lineFor = q => createLine(scene, kit, { ...q, strips: choiceOf(q).strip }), sizeOf = q => [q.web, q.flange, q.s, q.r].join('x');
+  let line = lineFor(normalizeJob({ material: 'st3' }).spec), size = sizeOf(normalizeJob({}).spec), CHOICE = choiceOf({}); const later = [...line.later];
+  /** Інший переріз – інші рулони, напрямні ролики, шаблон і касета: лінію складаємо заново */
+  function fitLine() { CHOICE = choiceOf(job.spec); const k = sizeOf(job.spec); if (k === size) return; size = k; line.dispose(); line = lineFor(job.spec); later.splice(0, later.length, ...line.later); }
   let job = null, flow = null, sel = null, res = null, tried = false, spoiled = 0, trials = 0, sent = false, finished = null, threaded = null, running = 0, runT = 0, onStep = null;
   const free = () => ({ strip: null, stands: null, over: null });
 
@@ -180,7 +183,7 @@ export function createProfileShop({ renderer, quality, uiRoot, audioCtx = null, 
   const lane = x => Math.max(LANE[0] + 0.25, Math.min(LANE[1] - 0.2, x));
   const shell = createShell({ renderer, uiRoot, scene, camera, worker, audio, ui, stations: S, bounds: HALL, gate: { x: 0.4, z: HALL.z1 - 1.4 }, target: () => (flow && !flow.finished ? flow.current : null), finished: () => !!flow?.finished, foreign: op => ui.card(op), name: op => NAMES.station[op],
     path: (w, s) => [{ x: lane(w.x), z: w.z }, { x: lane(s.stand.x), z: s.stand.z }, { x: s.stand.x, z: s.stand.z }], atExit() { if (flow.finished) return final(batchResult(res, tried)); save(); bus?.emit('plant:exit'); },
-    walls: [{ x: AX.x - 0.2, z: 1.3, hx: 0.75, hz: 7.6 }, { x: AX.x + RACK[0].x, z: 9.0, hx: 0.55, hz: 1.9 }, { x: AX.x + 0.66, z: -2.8, hx: 0.34, hz: 1.35 }, { x: AX.x + AX.deskX, z: AX.desk, hx: 0.24, hz: 0.36 }, { x: 5.6, z: 2.6, hx: 0.85, hz: 5.3 }] });
+    walls: [{ x: AX.x - 0.2, z: 1.3, hx: 0.75, hz: 7.6 }, { x: AX.x + RACK[0].x, z: 9.0, hx: 0.55, hz: 1.9 }, { x: AX.x + 0.66, z: -3.05, hx: 0.34, hz: 1.6 }, { x: AX.x + AX.deskX, z: AX.desk, hx: 0.24, hz: 0.36 }, { x: 5.6, z: 2.6, hx: 0.85, hz: 5.3 }] });
   // пробіл для поштовхів: тримати, а не натискати
   const keys = new Set(), kd = e => { if (e.code === 'Space' && TH.live && !shell.paused()) { e.preventDefault(); keys.add('Space'); } }, ku = e => { if (e.code === 'Space') { if (keys.delete('Space')) e.preventDefault(); } }; addEventListener('keydown', kd, true); addEventListener('keyup', ku, true);
 
@@ -189,19 +192,19 @@ export function createProfileShop({ renderer, quality, uiRoot, audioCtx = null, 
     worker.setEars(['thread', 'trial', 'batch'].includes((a ?? shell.near)?.op)); worker.reach(...(a && a.op !== 'trial' ? [[-0.2, -0.24, -0.4], [0.2, -0.24, -0.4]] : [null, null])); worker.update(dt, v); shell.step(v); shell.stationsUpdate(dt, input); notes.tick(dt); ui.tickFact(dt); line.railIn.visible = !(a === TH && TH.head > 3.4); line.update(dt); shell.lod(); shed.update(dt, a ? shell.look : worker.root.position); shell.camera(dt);
     shell.guide(); if (!shell.active) { ui.setGoal(flow.finished ? L(UI.goExit) : ''); }
   }
-  const warm = prepare({ renderer, scene, camera, quality, more: line.later }); ui.hold(warm.done);
+  const warm = prepare({ renderer, scene, camera, quality, more: later }); ui.hold(warm.done);
   return {
     scene, camera, update,
     enter({ job: j, resume, onStep: cb = null, notes: tell = true, seen = null }) {
       onStep = cb; const same = job && flow && !sent && job.id === j.id && resume !== null; notes.start({ notes: tell, seen, fresh: !same }); if (same) { shell.start(); ui.setTools(P.sheet); ui.setRoute(flow.steps, flow.index); return; }
-      job = normalizeJob(j); flow = createFlow({ ops: OPS }); sel = free(); res = null; tried = false; spoiled = trials = 0; sent = false; finished = null; threaded = null; line.mounted = null; line.hideStrip(); line.configure(null); line.piece.visible = false; if (line.stack) line.stack.count = 0; line.screen('', '');
+      job = normalizeJob(j); fitLine(); flow = createFlow({ ops: OPS }); sel = free(); res = null; tried = false; spoiled = trials = 0; sent = false; finished = null; threaded = null; line.mounted = null; line.hideStrip(); line.configure(null); line.piece.visible = false; if (line.stack) line.stack.count = 0; line.screen('', '');
       const back = fits(resume, 'profile', job, OPS); if (back) restore(resume);
       shell.start(); ui.setTools(P.sheet); ui.setRoute(flow.steps, flow.index); update(0.001, NONE); if (!back) return drawing(true);
       if (flow.finished) final(batchResult(res, tried)); else shell.go(flow.current);
     },
     leave() { tl = null; shell.stop(); ui.closeFact(); keys.clear(); },
     setNotes(v) { notes.on = v; if (!v) ui.closeFact(); },
-    debug: { job: () => job, get state() { return { active: shell.active?.op ?? null, target: flow?.current ?? null, sel: { ...sel }, res, tried, trials, spoiled, busy: !!tl, steps: flow?.steps }; }, go: op => shell.go(op), open: op => shell.openStation(shell.find(op)), stations: S, worker, ui, scene, line, shell },
+    debug: { job: () => job, get state() { return { active: shell.active?.op ?? null, target: flow?.current ?? null, sel: { ...sel }, res, tried, trials, spoiled, busy: !!tl, steps: flow?.steps }; }, go: op => shell.go(op), open: op => shell.openStation(shell.find(op)), stations: S, worker, ui, scene, get line() { return line; }, shell },
     dispose() { this.leave(); warm.stop(); removeEventListener('keydown', kd, true); removeEventListener('keyup', ku, true); shell.dispose(); worker.dispose(); line.dispose(); shed.dispose(); audio.dispose(); ui.dispose(); env.dispose(); kit.dispose(); }
   };
 }

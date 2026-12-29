@@ -1,13 +1,13 @@
-// Камери вантажівки: ззаду, кабіна, капот, бампер, спереду, збоку-кіно. Усі фільтри – exp(−k·dt), тож плавність не залежить від частоти кадрів.
+// Камери вантажівки: ззаду, кабіна, над передком, спереду, збоку-кіно. Усі фільтри – exp(−k·dt), тож плавність не залежить від частоти кадрів.
 import * as THREE from 'three';
 import { TRACTOR_BOX, DIM } from './config.js';
 
-export const CAMERA_MODES = ['chase', 'cabin', 'hood', 'bumper', 'front', 'cine'];
-/** Око водія й точка капота в системі тягача (задня вісь – нуль). Кермо ліворуч. */
+export const CAMERA_MODES = ['chase', 'cabin', 'hood', 'front', 'cine'];
+/** Око водія й точка над передком у системі тягача (задня вісь – нуль). Кермо ліворуч. */
 export const EYE = new THREE.Vector3(-0.56, 2.50, -3.62);
-const HOOD = new THREE.Vector3(0, 2.05, -5.28), NOSE = DIM.wheelbase + DIM.frontOverhang;
-/** Камера бампера: збоку від кабіни, за рогом бампера й перед колесом, тож колеса й арки не видно; turn – на стільки повернута до кабіни */
-const BUMPER = { x: -1.9, y: 0.74, z: -4.25, turn: 0.1 };
+/** Над передком: посередині, за площиною скла; ближня площина відтинає стійки й дах, тож видно лише дорогу й панель унизу кадру */
+const OVER = { y: 2.36, z: -4.00, pitch: 0.10, near: 0.76, fov: 58 };   // нижчий варіант: { y: 2.20, z: -4.20, pitch: 0.05, near: 0.62, fov: 58 }
+const HOOD = new THREE.Vector3(0, OVER.y, OVER.z), NOSE = DIM.wheelbase + DIM.frontOverhang;
 /** Камера спереду: ліворуч перед бампером, у межах своєї смуги (зустрічні минають її). Якщо там перешкода, під'їжджає до дверей: near – найближче місце */
 const FRONT = { x: -1.95, z: -NOSE - 4.9, y: 1.3, near: { x: -2.15, z: -4.4 }, fov: 46 };
 
@@ -21,7 +21,7 @@ export function createCameras({ truck, world }) {
   const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
   // поштовх від удару: камера коротко їде до перешкоди, як голова водія, і повертається; f, z – частота, Гц, і згасання
-  const jolt = { x: 0, z: 0, vx: 0, vz: 0, n: 0, vn: 0, t: 9, k: 0 }, W = 2 * Math.PI * 2.4, Z = 0.42, V1 = W * Math.exp(Z / Math.sqrt(1 - Z * Z) * Math.acos(Z)), REACH = { cabin: 0.12, hood: 0.10, bumper: 0.10, front: 0.10, chase: 0.38, cine: 0.10 }, NOD = { cabin: 0.055, hood: 0.02, bumper: 0.02, front: 0.008, chase: 0.008, cine: 0.004 };
+  const jolt = { x: 0, z: 0, vx: 0, vz: 0, n: 0, vn: 0, t: 9, k: 0 }, W = 2 * Math.PI * 2.4, Z = 0.42, V1 = W * Math.exp(Z / Math.sqrt(1 - Z * Z) * Math.acos(Z)), REACH = { cabin: 0.12, hood: 0.10, front: 0.10, chase: 0.38, cine: 0.10 }, NOD = { cabin: 0.055, hood: 0.02, front: 0.008, chase: 0.008, cine: 0.004 };
   function shake(cam, dt, name) {
     if (jolt.t > 2) return; jolt.t += dt; const h = Math.min(dt, 0.05) / 4; for (let i = 0; i < 4; i++) for (const [a, v] of [['x', 'vx'], ['z', 'vz'], ['n', 'vn']]) { jolt[v] -= (W * W * jolt[a] + 2 * Z * W * jolt[v]) * h; jolt[a] += jolt[v] * h; }
     const r = REACH[name], b = Math.sin(jolt.t * 74) * Math.exp(-jolt.t * 11) * jolt.k * r * 0.22; cam.position.x += jolt.x * r; cam.position.z += jolt.z * r; cam.position.y += b; cam.rotateX(-jolt.n * NOD[name]);
@@ -72,14 +72,14 @@ export function createCameras({ truck, world }) {
     cam.position.copy(pos); cam.up.copy(UP); cam.lookAt(target);
   }
 
-  function inside(cam, dt, p, st, point, node, fov, near, turn = 0) {
+  function inside(cam, dt, p, st, point, node, fov, near, free = 1, pitch = 0.05) {
     node.updateWorldMatrix(true, false);
     cam.position.copy(point).applyMatrix4(node.matrixWorld);
     const sp = Math.abs(st.speed);
-    look = ease(fresh ? 0 : look, THREE.MathUtils.clamp(p.delta * 0.55, -0.3, 0.3) * Math.min(1, 0.35 + sp / 12), 3.2, dt);
-    sway = ease(fresh ? 0 : sway, -p.leanT * 0.4, 4, dt);
+    look = free * ease(fresh ? 0 : look, THREE.MathUtils.clamp(p.delta * 0.55, -0.3, 0.3) * Math.min(1, 0.35 + sp / 12), 3.2, dt);
+    sway = free * ease(fresh ? 0 : sway, -p.leanT * 0.4, 4, dt);
     // голова частково гасить нахили кабіни
-    e.set(userPitch - (point === EYE ? 0.2 : 0.05), look + userYaw - turn - (point === EYE ? 0.05 : 0), sway, 'YXZ'); q.setFromEuler(e);
+    e.set(userPitch - (point === EYE ? 0.2 : pitch), look + userYaw - (point === EYE ? 0.05 : 0), sway, 'YXZ'); q.setFromEuler(e);
     m.extractRotation(node.matrixWorld); cam.quaternion.setFromRotationMatrix(m).multiply(q);
     // у кабіні й на капоті кут трохи ширшає зі швидкістю: дорога по боках біжить швидше
     { const w = LIVE * THREE.MathUtils.smoothstep(sp, 7, 24) * 3; wide = fresh ? w : ease(wide, w, 1.2, dt); } setLens(cam, fov + wide, near);
@@ -93,12 +93,7 @@ export function createCameras({ truck, world }) {
     const n = world.collidersNear ? world.collidersNear((x0 + x1) / 2, (z0 + z1) / 2, 9, hits) : 0; let best = 1;
     for (let i = 0; i < n; i++) { const b = hits[i]; if (b.kind === 'low' || (high && b.kind !== 'building' && b.kind !== 'tree' && b.hl < 2.8)) continue; const t = entry(b, x0, z0, x1, z1, pad); if (t < best) best = t; } return best;
   }
-  /** Камера бампера: стіна чи машина впритул збоку – підсунутися до кабіни, а не в стіну */
-  const low = new THREE.Vector3(BUMPER.x, BUMPER.y, BUMPER.z), IN = -DIM.halfWidth - 0.12;
-  function bumper(cam, dt, p, st) {
-    const s = Math.sin(p.psi), c = Math.cos(p.psi), rx = st.x + s * TRACTOR_BOX.c, rz = st.z + c * TRACTOR_BOX.c, at = x => [rx + c * x + s * BUMPER.z, rz - s * x + c * BUMPER.z], t = free(...at(IN), ...at(BUMPER.x), 0.25);
-    gap = fresh ? t : ease(gap, t, t < gap ? 12 : 1.5, dt); low.x = IN + (BUMPER.x - IN) * gap; low.z = BUMPER.z - 0.7 * (1 - gap); inside(cam, dt, p, st, low, truck.chassis, cam.aspect < 1.5 ? 70 : 60, near0, BUMPER.turn);
-  }
+  const IN = -DIM.halfWidth - 0.12;
   /** Камера спереду: дивиться назад на весь автопоїзд. Напрям і кут огляду – такі, щоб у кадр увійшли кабіна й хвіст причепа, тож у повороті ніщо не вилазить */
   function front(cam, dt, p, st) {
     const s0 = Math.sin(p.psi), c0 = Math.cos(p.psi), rx = st.x + s0 * TRACTOR_BOX.c, rz = st.z + c0 * TRACTOR_BOX.c, at = (x, z) => [rx + c0 * x + s0 * z, rz - s0 * x + c0 * z], N = FRONT.near, way = ([m, h]) => free(...at(N.x * m, N.z), ...at(FRONT.x * m, FRONT.z), 0.3, !!h);
@@ -215,7 +210,7 @@ export function createCameras({ truck, world }) {
   return {
     get mode() { return CAMERA_MODES[mode]; },
     next() { mode = (mode + 1) % CAMERA_MODES.length; fresh = true; userYaw = userPitch = 0; },
-    set(name) { const i = CAMERA_MODES.indexOf(name); if (i >= 0) { mode = i; fresh = true; } },
+    set(name) { const i = CAMERA_MODES.indexOf(name === 'bumper' ? 'hood' : name);   /* колишня бічна камера */ if (i >= 0) { mode = i; fresh = true; } },
     /** Озирнутися (миша або правий стік): радіани від прямого погляду. */
     look(y, p) { userYaw = THREE.MathUtils.clamp(y, -2.6, 2.6); userPitch = THREE.MathUtils.clamp(p, -0.7, 0.5); },
     cut() { fresh = true; },
@@ -224,8 +219,7 @@ export function createCameras({ truck, world }) {
       const name = CAMERA_MODES[mode];
       if (name === 'chase') chase(cam, dt, pose, st);
       else if (name === 'cabin') inside(cam, dt, pose, st, EYE, truck.cab, cam.aspect < 1.5 ? 72 : 65, 0.08);
-      else if (name === 'hood') inside(cam, dt, pose, st, HOOD, truck.chassis, 58, near0);
-      else if (name === 'bumper') bumper(cam, dt, pose, st);
+      else if (name === 'hood') inside(cam, dt, pose, st, HOOD, truck.cab, OVER.fov, OVER.near, 0, OVER.pitch);
       else if (name === 'front') front(cam, dt, pose, st);
       else cinema(cam, dt, pose, st);
       shake(cam, dt, name); fresh = false;

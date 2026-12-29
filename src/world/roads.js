@@ -4,7 +4,8 @@ import { clamp, lerp, smoothstep } from './noise.js';
 import { createRivers } from './river.js';
 import { CT, FX, FY, ST, TRACK, createFields } from './fields.js';
 import { layHoles } from './holes.js';
-import { ROUND, createHubs } from './hubs.js';
+import { ROUND, createHubs, sideEnd } from './hubs.js';
+import { createLanes, planLanes } from './lanes.js';
 import EAST from './regions/east.js';
 
 export const LANE = 3.75;                 // ширина смуги, м
@@ -128,7 +129,11 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
   // ── швидкий пошук найближчої точки кільця ──
   const CELL = 50, G0 = -map.half, GN = Math.ceil(2 * map.half / CELL), head = new Int32Array(GN * GN).fill(-1), next = new Int32Array(n).fill(-1), STEP = 4;
   for (let i = 0; i < n; i += STEP) { const c = ((ring.z[i] - G0) / CELL | 0) * GN + ((ring.x[i] - G0) / CELL | 0); next[i] = head[c]; head[c] = i; }
-  const hit = { s: 0, lat: 0, dist: 0, x: 0, z: 0, h: 0, y: 0 };
+  // ── 2 + 2 смуги: полотно розсунуто від осі на edgeOf(s) м у кожен бік ──
+  // Уся решта світу рахує відступи так, наче дорога скрізь 1 + 1: at(s, lat) ставить річ на edgeOf(s) далі, а nearestRing на стільки ж зменшує dist і lat (усе між половинами – 0).
+  // Справжні відступи від осі: hit.off, axisAt, network (at, project, lane) і nearestRoad.
+  let spans = [], lane = createLanes(spans, L); const LN = {}, edgeOf = s => (spans.length ? lane(s, 1, LN).edge : 0);
+  const hit = { s: 0, lat: 0, dist: 0, off: 0, x: 0, z: 0, h: 0, y: 0 };
   function nearestRing(x, z, maxD = 1e9) {
     const gx = clamp(Math.floor((x - G0) / CELL), 0, GN - 1), gz = clamp(Math.floor((z - G0) / CELL), 0, GN - 1);
     let bd = maxD < 1e8 ? (maxD + 8) ** 2 : 1e18, bi = -1;
@@ -152,7 +157,7 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
     }
     const i = Math.floor(bs) % n, t = bs - Math.floor(bs), h = lerp(ring.h[i], ring.h[i + 1], t);
     hit.s = bs * ds; hit.x = bx; hit.z = bz; hit.h = h; hit.dist = Math.sqrt(best); hit.y = lerp(ring.y[i], ring.y[(i + 1) % n], t);
-    hit.lat = Math.sign((x - bx) * Math.cos(h) - (z - bz) * Math.sin(h)) * hit.dist;
+    const sg = Math.sign((x - bx) * Math.cos(h) - (z - bz) * Math.sin(h)); hit.off = sg * hit.dist; if (spans.length) hit.dist = Math.max(0, hit.dist - edgeOf(hit.s)); hit.lat = sg * hit.dist;
     return hit;
   }
 
@@ -205,7 +210,7 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
   const turnGap = (x, z) => { let g = 1e9; for (let i = 0; i < sides.length; i++) { const f = sides[i], e = f.end; if (!e) continue; const dx = x - f.o.x, dz = z - f.o.z, u = dx * f.U[0] + dz * f.U[1], b = dx * f.V[0] + dz * f.V[1], b0 = e.b - e.half - e.taper; if (b < b0 - 45 || b > f.len + e.tail + 45 || Math.abs(u) > 80) continue; const p = b > f.len && onBend(f, u, b); g = Math.min(g, p ? Math.abs(p.u) - ASPHALT : b > f.len ? (() => { const q = armAt(f, f.len + e.tail, 0, endPt); return Math.hypot(x - q.x, z - q.z) - ASPHALT; })() : Math.hypot(Math.max(0, Math.abs(u) - armEdge(f, b)), Math.max(0, b0 - b)) || Math.abs(u) - armEdge(f, b)); } return g; }, endPt = {};
   const nearBranch = (s, d, side = 0) => pockets.some(q => Math.abs(wrapD(s, q.s)) < q.half + q.taper + Math.min(d, 20) - 6) || branches.some(f => (!side || f.side === side || f.hub) && Math.abs(wrapD(s, f.s)) < d + (f.hub ? f.hub.half - 20 : 0));
   const crossings = map.sides.map(d => ({ ...d, s: nearestRing(...d.near).s }));
-  const sides = crossings.flatMap(d => d.arms.map(k => Object.assign(frame(d.s, k), { id: d.id, len: d.len, light: d.light, lot: d.lot ?? null, park: d.park ?? null, crossing: d })));
+  const sides = crossings.flatMap(d => d.arms.map(k => Object.assign(frame(d.s, k), { id: d.id, ...(d.end ? (e => ({ end: e, len: e.len }))(sideEnd(d.end)) : { len: d.len }), noTrucks: !!d.noTrucks, light: d.light, lot: d.lot ?? null, park: d.park ?? null, crossing: d })));
   for (const h of hubs) for (const a of h.arms) sides.push(armOf(h, a));
   const branches = [...sites, ...sides];
   /** Відстань до майданчика біля бічної дороги (lot – прямокутники [u0, u1, b0, b1] в її координатах): < 0 – на ньому, 1e9 – немає */
@@ -232,7 +237,7 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
   // ── зони обмежень ──
   const zones = [];
   for (const s of sites) { if (!s.main) continue; const [a, b] = map.sites[s.idx].town ?? [-520, 520]; zones.push({ s: mod(s.s + (a + b) / 2, L), half: (b - a) / 2, limit: 50, kind: 'town', name: s.city, site: s, ends: map.sites[s.idx].ends ?? [true, true] }); }
-  for (const v of map.villages) zones.push({ s: nearestRing(...v.near).s, half: v.half, limit: 50, kind: 'town', village: true, name: v.name, church: v.church, cafe: v.cafe });
+  for (const v of map.villages) zones.push({ s: nearestRing(...v.near).s, half: v.half, limit: 50, kind: 'town', village: true, name: v.name, church: v.church, cafe: v.cafe, fair: v.fair });
   // ділянки між двома точками осі: town – центр міста (знаки «місто» лише там, де ends), інакше просто інше обмеження
   for (const z of map.zones ?? []) { const a = nearestRing(...z.from).s, l = mod(nearestRing(...z.to).s - a, L); zones.push({ s: mod(a + l / 2, L), half: l / 2, limit: z.limit, kind: z.town ? 'town' : 'speed', centre: !!z.town, name: z.name, ends: z.ends ?? [true, true] }); }
   const urban = s => zones.some(z => z.kind === 'town' && Math.abs(wrapD(s, z.s)) < z.half);
@@ -260,6 +265,8 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
   for (const s of sites) controls.push({ id: 'gate:' + s.id, s: s.s, kind: 'junction', half: 20 });
   map.walks.forEach((w, i) => controls.push({ id: 'walk:' + i, s: nearestRing(...w.near).s, kind: 'crosswalk', half: 4 }));
   controls.sort((a, b) => a.s - b.s);
+  spans = planLanes(map.lanes, { L, sAt: (x, z) => nearestRing(x, z).s, blocks: [...controls, ...branches.map(f => ({ id: f.id, s: f.s, half: 20 })), ...pockets.map(q => ({ id: q.id, s: q.s, half: 60 }))] }); lane = createLanes(spans, L);
+  const long = spans.map(q => ({ s: mod((q.s0 + q.s1) / 2, L), half: (q.s1 - q.s0) / 2 }));
   /** Обгін заборонено: криві, перевали з малою видимістю, мости, перехрестя, переходи, села */
   const noPass = (() => {
     const f = new Uint8Array(n), mark = (s, half) => { for (let q = -Math.ceil(half / ds); q <= Math.ceil(half / ds); q++) f[mod(Math.round(s / ds) + q, n)] = 1; }, D = Math.round(170 / ds);
@@ -268,15 +275,17 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
       const y0 = ring.y[i] + 1.2, y1 = ring.y[(i + D) % n] + 1.2; let blind = false; for (let q = 8; q < D; q += 8) if (ring.y[(i + q) % n] > lerp(y0, y1, q / D)) { blind = true; break; }
       if (blind) for (let q = 0; q <= D; q += 1) f[(i + q) % n] = 1;
     }
-    for (const b of bridges) mark(b.s, b.half + 12); for (const c of controls) mark(c.s, c.hub ? c.half + 40 : c.kind === 'junction' ? 60 : 80);
+    for (const q of long) mark(q.s, q.half); for (const b of bridges) mark(b.s, b.half + 12); for (const c of controls) mark(c.s, c.hub ? c.half + 40 : c.kind === 'junction' ? 60 : 80);
     // короткі розриви (< 90 м) між заборонами – теж суцільна
     let last = -1; for (let i = 0; i < 2 * n; i++) if (f[i % n]) { if (last >= 0 && i - last > 1 && (i - last) * ds < 90) for (let q = last; q < i; q++) f[q % n] = 1; last = i; }
     return f;
   })();
   const network = {
     length: L, controls,
-    at(s, out = {}) { at(s, 0, out); out.heading = out.h; out.limitKmh = limitAt(s); out.village = zones.some(z => z.kind === 'town' && inZone(z, s)); out.noPass = !!noPass[Math.floor(mod(s, L) / ds) % n]; const w = hubAt(s); out.right = w ? w.width(s, 1) : ASPHALT; out.left = w ? w.width(s, -1) : ASPHALT; return out; },
-    project(x, z, out = {}) { const r = nearestRing(x, z, 26); if (!r || r.dist > 12 && !(r.dist < 25 && hubAt(r.s)?.round)) return null; out.s = r.s; out.lat = r.lat; return out; }
+    at(s, out = {}) { at(s, 0, out); out.heading = out.h; out.limitKmh = limitAt(s); out.village = zones.some(z => z.kind === 'town' && inZone(z, s)); out.noPass = !!noPass[Math.floor(mod(s, L) / ds) % n]; const w = hubAt(s); const e = edgeOf(s); out.right = w ? w.width(s, 1) : ASPHALT + e; out.left = w ? w.width(s, -1) : ASPHALT + e; return out; },
+    project(x, z, out = {}) { const r = nearestRing(x, z, 26); if (!r || r.dist > 12 && !(r.dist < 25 && hubAt(r.s)?.round)) return null; out.s = r.s; out.lat = r.off; return out; },
+    /** Середини смуг на пікеті s у напрямку dir: src/world/lanes.js */
+    lane: (s, dir, out) => lane(s, dir, out), lanes: spans
   };
 
   // ── узбічні смуги: міські тротуари, майданчики зупинок і яток. pave – край мощення, flat – край рівного берега, далі пологий укіс ──
@@ -299,9 +308,11 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
   network.stops = wayside.filter(w => w.id.startsWith('stop_')).map(w => ({ s: w.s, side: w.side }));   // автобуси стають на узбіччі: центр 4,95 м, бік 6,2 м від осі
   network.towns = zones.filter(z => z.kind === 'town').map(z => ({ s: z.s, half: z.half, village: !!z.village, name: z.name }));   // у містах (village: false) – тротуари й машини на узбіччі
   network.bridges = bridges.map(b => ({ s: b.s, half: b.half }));
-  network.holes = layHoles({ L, wrapD, zones, bridges, controls, branches: branches.map(f => f.hub ? { s: f.s, half: f.hub.half } : f), stops: network.stops, slabs: map.slabs && { s: nearestRing(...map.slabs.near).s, half: map.slabs.half } });   // ями: { s, lat, r, depth } за зростанням s
+  network.holes = layHoles({ L, wrapD, zones, bridges: [...bridges, ...long], controls, branches: branches.map(f => f.hub ? { s: f.s, half: f.hub.half } : f), stops: network.stops, slabs: map.slabs && { s: nearestRing(...map.slabs.near).s, half: map.slabs.half } });   // ями: { s, lat, r, depth } за зростанням s
   /** Осі бічних доріг і дворів для карти: points = [x, z, …], w – ширина, м */
   network.sides = branches.flatMap(f => { const line = (w, ...q) => ({ points: q.flatMap(([u, b]) => { const p = f.world(u, b); return [p.x, p.z]; }), w }); const axis = line(2 * ASPHALT, [0, 0], [0, f.len]); if (f.end?.tail) axis.points.push(...[0.34, 0.67, 1].flatMap(k => { const p = armAt(f, f.len + k * f.end.tail); return [p.x, p.z]; })); return [axis, ...(f.yard ? [line(YARD.v1 - YARD.v0, [YARD.u0, (YARD.v0 + YARD.v1) / 2], [YARD.u1, (YARD.v0 + YARD.v1) / 2])] : [])]; });
+  // розворотні майданчики на бічних дорогах, форма – як у junctions[].arms[] із turn: s – де дорога відходить від траси, side – бік, at(d) – точка на осі за d метрів від траси, heading – від неї
+  network.sideTurns = sides.filter(f => !f.hub && f.end).map(f => { const { b, half, taper, pave, tail } = f.end; return { id: `${f.id}:${f.side}`, side: f.side, s: f.s, len: f.len + tail, turn: { b, half, taper, pave }, at(d, out = {}) { armAt(f, d, 0, out); out.y = f.at(d); return out; } }; });
   network.park = sides.flatMap(f => (f.park?.cars ?? []).map(i => ({ ...f.world(f.park.u + i * f.park.step, f.park.b), heading: f.heading + (i % 3 ? Math.PI : 0) })));   // машини на стоянках закладів: { x, z, heading }
   for (const z of zones) if (z.kind === 'town' && !z.village) for (const side of [1, -1]) strips.push({ s: z.s, side, half: z.half - 6, pave: 8.55, flat: 9.6, kind: 'walk' });
   for (const w of wayside) if (w.id.startsWith('stop_')) strips.push({ s: w.s, side: w.side, half: 5, pave: 11.2, flat: 11.6, kind: 'stop' }); else if (w.id === 'stall_melons') strips.push({ s: w.s, side: w.side, half: 9, pave: 0, flat: 10.8, kind: 'gravel' });
@@ -420,7 +431,7 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
       if (b > (f.hub ? f.hub.tan : FC) && b <= f.len && Math.abs(u) < 40) { const w = f.world(0, b); out.x = w.x; out.z = w.z; out.heading = f.heading; out.lateral = u; out.dist = Math.abs(u); out.limitKmh = f.yard ? 30 : 50; out.roadId = (f.yard ? 'spur:' : 'side:') + f.id; return out; }
     }
     const r = nearestRing(x, z);
-    out.x = r.x; out.z = r.z; out.heading = r.h; out.lateral = r.lat; out.dist = r.dist; out.limitKmh = limitAt(r.s); out.roadId = legAt(r.s); out.s = r.s; return out;
+    out.x = r.x; out.z = r.z; out.heading = r.h; out.lateral = r.off; out.dist = Math.abs(r.off); out.limitKmh = limitAt(r.s); out.roadId = legAt(r.s); out.s = r.s; return out;
   }
 
   // ── маршрут правою смугою ──
@@ -429,7 +440,7 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
     for (const st of sites) { const { u, b } = local(st, q.x, q.z); if (inYard(u, b, 6) || (b > FC && b <= SPUR + 6 && Math.abs(u) < 30)) return { st, t: YARD_PATH.nearest(u, b).t }; }
     return { s: nearestRing(q.x, q.z).s };
   }
-  const lanePoint = (s, lat) => { const f = mod(s, L) / ds, i = Math.floor(f) % n, j = (i + 1) % n, t = f - Math.floor(f), h = lerp(ring.h[i], ring.h[i + 1], t); return [lerp(ring.x[i], ring.x[j], t) + Math.cos(h) * lat, lerp(ring.z[i], ring.z[j], t) - Math.sin(h) * lat]; };
+  const lanePoint = (s, l0) => { const lat = l0 + Math.sign(l0) * edgeOf(s), f = mod(s, L) / ds, i = Math.floor(f) % n, j = (i + 1) % n, t = f - Math.floor(f), h = lerp(ring.h[i], ring.h[i + 1], t); return [lerp(ring.x[i], ring.x[j], t) + Math.cos(h) * lat, lerp(ring.z[i], ring.z[j], t) - Math.sin(h) * lat]; };
   function assemble(a, b, dir) {
     const pts = [], put = (st, list) => { for (const [u, v] of list) { const w = st.world(u, v); pts.push([w.x, w.z]); } }, full = p => p.slice(0, p.length);
     let s0 = a.s, s1 = b.s;
@@ -464,11 +475,13 @@ export function createRoads(base = () => 0, map = EAST, rivers = createRivers(ma
   }
 
   /** Точка кільця на s зі зміщенням lat; пише в out */
-  function at(s, lat, out) {
+  function at(s, lat, out) { return axisAt(s, lat && spans.length ? lat + Math.sign(lat) * edgeOf(s) : lat, out); }
+  /** Те саме, але lat – справжня відстань від осі, хоч яка тут ширина */
+  function axisAt(s, lat, out) {
     const f = mod(s, L) / ds, i = Math.floor(f) % n, j = (i + 1) % n, t = f - Math.floor(f), h = lerp(ring.h[i], ring.h[i + 1], t);
     out.x = lerp(ring.x[i], ring.x[j], t) + Math.cos(h) * lat; out.z = lerp(ring.z[i], ring.z[j], t) - Math.sin(h) * lat; out.y = lerp(ring.y[i], ring.y[j], t); out.h = h; out.k = ring.k[i]; return out;
   }
   /** Те саме, що surfaceKind, але в місті край дороги – асфальт: на кільці, на перехрестях і бічних вулицях */
   const groundKind = (x, z) => { const k = surfaceKind(x, z); if (k !== 'shoulder') return k; const r = nearestRing(x, z, 14); if (r && inStreet(r.s) && (r.dist <= SHOULDER || !walkAt(r.s, r.lat))) return 'asphalt'; if (hubs.some(h => h.city && h.near(x, z, 8) && h.edge(x, z) <= 2.1)) return 'asphalt'; return branches.some(f => { if (!inStreet(f.s)) return false; const { u, b } = local(f, x, z); return Math.abs(u) <= SHOULDER && b > SHOULDER && b < f.len; }) ? 'asphalt' : k; };
-  return { ring, hubs, hubAt, hubTop, hubGap, turnGap, armEdge, armAt, onBend, hubWalk, hubEnd, armW, hubFlat: HUB_FLAT, pockets, pocketAt, pocketW, nearBranch, sites, sides, lotEdge, branches, crossings, controls, network, noPass, zones, bridges, bridgeAt, plazas, plazaAt, plazaLocal, campusAt, reserve, wide, reserved, widen, plazaSkirt: SKIRT, plazaFall: FALL, walkEdge: WALK, paveY: PAVE, L, at, nearestRing, nearestRoad, route, ribbonHeight, walkAt, strips, stripW, bermAt, stripEnd: END, taper: TAPER, wayside, influence, surfaceKind: groundKind, streets, inStreet, asphalt: ASPHALT, limitAt, legAt, local, inYard, wrapD, yardPath: YARD_PATH, fc: FC, map, base, rivers, fields, exits, onExit };
+  return { ring, hubs, hubAt, hubTop, hubGap, turnGap, armEdge, armAt, onBend, hubWalk, hubEnd, armW, hubFlat: HUB_FLAT, pockets, pocketAt, pocketW, nearBranch, sites, sides, lotEdge, branches, crossings, controls, network, noPass, zones, bridges, bridgeAt, spans, edgeAt: edgeOf, axisAt, plazas, plazaAt, plazaLocal, campusAt, reserve, wide, reserved, widen, plazaSkirt: SKIRT, plazaFall: FALL, walkEdge: WALK, paveY: PAVE, L, at, nearestRing, nearestRoad, route, ribbonHeight, walkAt, strips, stripW, bermAt, stripEnd: END, taper: TAPER, wayside, influence, surfaceKind: groundKind, streets, inStreet, asphalt: ASPHALT, limitAt, legAt, local, inYard, wrapD, yardPath: YARD_PATH, fc: FC, map, base, rivers, fields, exits, onExit };
 }

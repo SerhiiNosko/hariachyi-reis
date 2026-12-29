@@ -2,7 +2,7 @@
 // Деталі предмета лежать у спільних сітках; тут – лише проміжки їхніх вершин. Поки ударів немає, сітки не чіпаємо: кадр не дорожчає.
 import { hash2 } from './noise.js';
 const C = 12, KEY = (i, j) => (i + 4096) * 8192 + j + 4096, MIN = 0.3;        // повільніше 0,3 м/с предмет не падає
-export const MASS = { post: 3, sign: 18, board: 60, fence: 25, bush: 10 };
+export const MASS = { post: 3, sign: 18, board: 60, fence: 25, bush: 10, cone: 2 };
 
 /** Проміжок вершин: від позначки mark() до цієї миті */
 export const mark = (...srcs) => srcs.map(src => ({ src, from: src.count }));
@@ -44,7 +44,9 @@ export function createKnock({ heightAt }) {
   }
   const send = (a, from, n) => { a.addUpdateRange?.(from, n); a.needsUpdate = true; };
   return {
-    items, add, get down() { return fallen.length; }, on(f) { subs.push(f); return () => { const i = subs.indexOf(f); if (i >= 0) subs.splice(i, 1); }; },
+    items, add, /** Прибрати предмет назавжди (тимчасові знаки й конуси) */
+    remove(t) { for (const a of [items, live, fallen]) { const i = a.indexOf(t); if (i >= 0) a.splice(i, 1); } for (const a of cells.values()) { const i = a.indexOf(t); if (i >= 0) a.splice(i, 1); } },
+    get down() { return fallen.length; }, on(f) { subs.push(f); return () => { const i = subs.indexOf(f); if (i >= 0) subs.splice(i, 1); }; },
     /** Предмети поблизу, що ще стоять (для перевірок) */
     near(x, z, r, out) { let n = 0; for (const t of items) if (!t.down && Math.hypot(t.x - x, t.z - z) < r + t.half + t.r) out[n++] = t; return n; },
     /** box, trailer – коробки машини { x, z, heading, hw, hl, speed }; швидкість причепа – як у тягача */

@@ -15,8 +15,8 @@ function drive(save, radio, id, leg, { ep = episodeOf(id, save.done), seed = 1, 
   }
   return out;
 }
-/** Дві репліки на перегін. Третя – лише дорогою до замовника: та, що перериває довгу тишу, або знайомство з Ніною (3.2) */
-const most = (got, leg) => (leg === 'toCustomer' && got.some(g => ['2.13', '3.2', '4.14', '5.14'].includes(g.id)) ? 3 : 2);
+/** Дві репліки на перегін. Третя – дорогою до замовника: та, що перериває довгу тишу, або знайомство з Ніною (3.2); до цеху – коли дороги по метал не було й її репліка (4.1, 5.1) звучить тут */
+const most = (got, leg) => (leg === 'toCustomer' && got.some(g => ['2.13', '3.2', '4.14', '5.14'].includes(g.id)) || (leg === 'toForge' && got.some(g => ['4.1', '5.1'].includes(g.id))) ? 3 : 2);
 const perms = a => (a.length < 2 ? [a] : a.flatMap((x, i) => perms([...a.slice(0, i), ...a.slice(i + 1)]).map(r => [x, ...r])));
 const fresh = () => { const s = newSave(); s.courses = { die: 80, profile: 80 }; return s; };
 

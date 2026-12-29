@@ -6,16 +6,23 @@
 // Учасник: { path, d, v, len, a, top, side, soft, go } – d: м уздовж свого шляху до носа, a – розгін, top – найбільша швидкість, side – бік, з яким він проходить дуги, go – вже вирішив їхати й не зупиниться, held – скільки секунд стоїть біля лінії, stood – скільки стоїть загалом, разом із чергою, by – кого зараз пропускає, tail – перед ним до лінії ще хтось є, plan – перед ким (1) і після кого (−1) вирішив їхати, firm – не пропускає з ввічливості (гравець).
 const LANE = 1.875, NEAR = 2.9;                      // середина смуги від осі, м; ближче за це два шляхи заважають один одному (дві ширини навпіл і запас)
 const TAU = Math.PI * 2, HALF = Math.PI / 2;
-export const GAP = { cross: 1.2, merge: 2.4, after: 0.4, soft: 4, side: 1.6, slow: 1.4, keep: 20, long: 12, polite: 25, patient: 32, cycle: 20 }, GAP_SNOW = { polite: 30, patient: 40, cycle: 30 };   // у сніг терплять довше: рушають і стають повільніше
+export const GAP = { cross: 1.2, merge: 2.4, after: 0.4, soft: 4, side: 1.6, slow: 1.4, keep: 20, long: 12, polite: 25, patient: 20, cycle: 20 }, GAP_SNOW = { polite: 30, patient: 20, cycle: 30 };   // у сніг терплять довше: рушають і стають повільніше; patient однаковий, інакше машина збоку стояла б і все своє зелене, і чуже
+const OWN = 6;   // с: стільки гравець стоїть на своєму зеленому, перш ніж його пропустять усі, хто може спокійно стати
 const LET = 8;   // с: довше перед колом нікого не пропускають – раптом той, хто чекає, сам не може рушити
 // cross, merge – запас часу перед тим, кого пропускають, с; after – після нього; soft – v²/soft м до лінії: далі рішення «їхати» вже не міняється (в автопоїзда me.soft = 2.2);
 // side – бік на дузі, slow – гальмування перед нею, м/с²; keep – за скільки метрів до дуги чекають, доки на ній автопоїзд; long – довший за це, м, зрізає причепом; polite – стільки секунд машина стоїть (разом із чергою), перш ніж її пропустить той, хто має перевагу; patient – після стількох секунд перед нею вже стають, а не лише вповільнюються
 const norm = a => ((a % TAU) + TAU) % TAU, turn = a => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 /** Фази для бічних плечей: зелений лише тоді, коли в головної червоний, із секундою пустого перехрестя до й після. p – секунда циклу 43 с головної (24 зелений, 3 жовтий, 16 червоний) */
-export const sideLight = p => (p >= 28 && p < 39 ? 'green' : p >= 39 && p < 42 ? 'yellow' : 'red');
-export const mainLight = p => (p < 24 ? 'green' : p < 27 ? 'yellow' : 'red');
-const LEFT = { main: p => 24 - p, side: p => 39 - p };   // скільки ще зеленого
+/**
+ * Світлофор перехрестя: дві фази за напрямками. Плечі одне навпроти одного мають зелене разом, сусідні – по черзі, тож ніхто не їде своїм зеленим упоперек чужого.
+ * g – фаза плеча (0 або 1, див. axes), p – с від початку її зеленого: GREEN с зелене, YELLOW с жовте, далі червоне; CLEAR с між фазами червоне всім
+ */
+export const LIGHT = { green: 20, yellow: 3, clear: 2 }; const TURN_S = LIGHT.green + LIGHT.yellow + LIGHT.clear, FULL = 2 * TURN_S;
+export const armPhase = (t, off = 0, g = 0) => (((t + off - g * TURN_S) % FULL) + FULL) % FULL;
+export const armLight = (t, off, g) => { const p = armPhase(t, off, g); return p < LIGHT.green ? 'green' : p < LIGHT.green + LIGHT.yellow ? 'yellow' : 'red'; };
+/** id плеча → 0 або 1: 0 – плече, яким траса входить у вузол, і те, що навпроти нього */
+export const axes = j => { const a0 = (j.arms.find(a => a.ring === 'in') ?? j.arms.find(a => a.main) ?? j.arms[0]).a; return new Map(j.arms.map(a => [a.id, Math.abs(Math.sin(a.a - a0)) < 0.7 ? 0 : 1])); };
 
 export function createJunction(j, { lane = LANE } = {}) {
   const round = j.kind === 'round', arms = new Map(j.arms.map(a => [a.id, a])), R = j.r ?? (round ? 17 : 30), RE = j.entry ?? 24, mains = j.arms.filter(a => a.main);
@@ -36,7 +43,10 @@ export function createJunction(j, { lane = LANE } = {}) {
       // як тягач: праворуч дугою RE на коло, лівою дугою колом, праворуч дугою RE у плече
       const off = lane + RE, ya = Math.sqrt((RE + R) ** 2 - off * off), hub = (a, s) => { const [x, z] = fwd(a.a); return [j.x + x * ya + Math.cos(a.a) * s * off, j.z + z * ya - Math.sin(a.a) * s * off]; }, phi = ([x, z]) => course(x - j.x, z - j.z);
       const E = hub(A, -1), X = hub(B, 1), f0 = phi(E), f1 = phi(X), all = norm(f1 - f0), arc = ([x, z], r, a0, da) => { const n = Math.max(1, Math.round(Math.abs(da) * r)); for (let i = 0; i <= n; i++) { const a = a0 + da * i / n; const [u, v] = fwd(a); raw.push([x + u * r, z + v * r]); } }, ea = A.a - HALF, eb = f0 + Math.PI, xa = f1 + Math.PI, xb = B.a + HALF;
-      push(A, len(A), ya, true); if (all > TAU - 0.5 && from !== to) bezier(at(A, ya, true), at(B, ya, false), raw); else { arc(E, RE, ea, turn(eb - ea)); arc([j.x, j.z], R, f0, all); arc(X, RE, xa, turn(xb - xa)); } push(B, ya, len(B), false);
+      // плече може бути вигнуте, а дуга розрахована на пряме: різниця в стику сходить нанівець за EASE м плеча, інакше машина смикнулася б убік
+      const EASE = 25, ease = (a, inward, k0, k1, [qx, qz]) => { const [px, pz] = at(a, ya, inward), n = raw.length; push(a, k0, k1, inward); for (let i = n; i < raw.length; i++) { const d = Math.abs(k1 - k0) * (i - n) / (raw.length - 1 - n), u = clamp(1 - (inward ? len(a) - ya - d : d) / EASE, 0, 1), w = u * u * (3 - 2 * u); raw[i] = [raw[i][0] + (qx - px) * w, raw[i][1] + (qz - pz) * w, raw[i][2]]; } };
+      if (all > TAU - 0.5 && from !== to) { push(A, len(A), ya, true); bezier(at(A, ya, true), at(B, ya, false), raw); push(B, ya, len(B), false); }
+      else { const p0 = fwd(ea), p1 = fwd(xb); ease(A, true, len(A), ya, [E[0] + p0[0] * RE, E[1] + p0[1] * RE]); arc(E, RE, ea, turn(eb - ea)); arc([j.x, j.z], R, f0, all); arc(X, RE, xa, turn(xb - xa)); ease(B, false, ya, len(B), [X[0] + p1[0] * RE, X[1] + p1[1] * RE]); }
     } else if (along && !A.at && tang) {   // уздовж головної, що повертає: справжня дуга осі зі зсувом на смугу
       const side = Math.sign(turn(B.a - A.a - Math.PI)) || 1, h0 = A.a + Math.PI, [fx, fz] = fwd(A.a), cx = j.x + fx * tang - Math.cos(h0) * side * R, cz = j.z + fz * tang + Math.sin(h0) * side * R, rr = R + side * lane;
       push(A, len(A), tang, true); const n = Math.max(2, Math.round(bend * rr)); for (let i = 1; i < n; i++) { const h = h0 + side * bend * i / n; raw.push([cx + Math.cos(h) * side * rr, cz - Math.sin(h) * side * rr]); } push(B, tang, len(B), false);
@@ -52,7 +62,8 @@ export function createJunction(j, { lane = LANE } = {}) {
   }
   const paths = new Map(), path = (from, to) => { const k = from + '>' + to; let p = paths.get(k); if (!p) paths.set(k, p = build(from, to)); return p; };
   /** Точка шляху за d м від початку: { x, z, heading, curve } */
-  function place(p, d, o = {}) { const u = clamp(d, 0, p.len), i = Math.min(p.n - 2, Math.floor(u)), t = u - i; o.x = p.xs[i] + (p.xs[i + 1] - p.xs[i]) * t; o.z = p.zs[i] + (p.zs[i + 1] - p.zs[i]) * t; const a = Math.max(0, i - 1), b = Math.min(p.n - 1, i + 2); o.heading = course(p.xs[b] - p.xs[a], p.zs[b] - p.zs[a]); o.curve = p.ks[i]; return o; }
+  /** Кут плавно переходить від точки до точки: сталий на кожному метрі, він стрибав би на дузі, а з ним і передні колеса */
+  function place(p, d, o = {}) { const u = clamp(d, 0, p.len), i = Math.min(p.n - 2, Math.floor(u)), t = u - i; o.x = p.xs[i] + (p.xs[i + 1] - p.xs[i]) * t; o.z = p.zs[i] + (p.zs[i + 1] - p.zs[i]) * t; const a = Math.max(0, i - 1), e = Math.min(p.n - 1, i + 2), h0 = course(p.xs[i + 1] - p.xs[a], p.zs[i + 1] - p.zs[a]), h1 = course(p.xs[e] - p.xs[i], p.zs[e] - p.zs[i]); o.heading = h0 + turn(h1 - h0) * t; o.curve = p.ks[i]; return o; }
   /** Спільна ділянка двох шляхів: p їде нею від a0 до a1, q – від b0 до b1; merge – далі їдуть разом (на кільці завжди так). null – не заважають або виїхали з одного плеча */
   const shared = new Map();
   function clash(p, q) {
@@ -61,9 +72,9 @@ export function createJunction(j, { lane = LANE } = {}) {
     for (let i = i0; i <= i1; i++) { let hit = false; for (let k = j0; k <= j1; k++) if ((p.xs[i] - q.xs[k]) ** 2 + (p.zs[i] - q.zs[k]) ** 2 < NEAR * NEAR) { hit = true; b0 = Math.min(b0, k); b1 = Math.max(b1, k); } if (hit) { if (a0 < 0) a0 = i; a1 = i; } else if (a0 >= 0 && round) { first.push([a0, a1, b0, b1]); a0 = -1; b0 = 1e9; b1 = -1; } }
     const got = first[0] ?? (a0 < 0 ? null : [a0, a1, b0, b1]), r = got && { a0: got[0], a1: got[1], b0: got[2], b1: got[3], merge: round || (p.to === q.to && got[1] >= p.out) }; shared.set(key, r); return r;
   }
-  const phase = t => (((t + (j.off ?? 0)) % 43) + 43) % 43;
+  const axis2 = axes(j);
   /** Колір світлофора для плеча; null – світлофора немає */
-  const light = (arm, t) => (!j.light ? null : (arms.get(arm).main || !mains.length ? mainLight : sideLight)(phase(t)));
+  const light = (arm, t) => (!j.light ? null : j.signal ? j.signal.state(axis2.get(arm), t) : armLight(t, j.off ?? 0, axis2.get(arm))), greenLeft = (arm, t) => (j.signal ? j.signal.left(axis2.get(arm), t) : LIGHT.green - armPhase(t, j.off ?? 0, axis2.get(arm)));   // signal – світлофор, що дивиться на потік (signals.js); немає – рівні фази
   /** Чи має той, хто їде шляхом q, перевагу над тим, хто їде шляхом p (обидва ще перед перехрестям) */
   function first(q, p) {
     if (round || p.from === q.from) return false;                       // на кільце: хто вже на ньому, той і має перевагу – це вирішує go
@@ -89,33 +100,37 @@ export function createJunction(j, { lane = LANE } = {}) {
     let free = Infinity; for (const q of all) if (q !== me && q.path.to === p.to && q.v < 1.5 && q.d > q.path.out) free = Math.min(free, q.d - q.len - q.path.out);
     if (free === Infinity) return free; for (const q of all) if (q !== me && q.path.to === p.to && (q.go || q.d > q.path.stop) && q.d - q.len < q.path.out + free - 0.1 && !(q.v < 1.5 && q.d > q.path.out)) free -= q.len + 2.5; return free;
   }
-  /** Автопоїзд гравця виїжджає на своє зелене з бічного плеча, а друге плече під кутом до нього теж має зелене: гравцеві поступаються всі. Зустрічні плечі – за звичайним правилом */
-  const guest = (q, p) => !!j.light && !!q.firm && !q.path.A.main && !p.A.main && Math.abs(Math.abs(turn(q.path.A.a - p.A.a)) - Math.PI) > 0.6;
   /** Чи має учасник q перевагу над me */
-  const prior = (q, me) => guest(q, me.path) || (!guest(me, q.path) && first(q.path, me.path));
+  const prior = (q, me) => first(q.path, me.path);
   /** Чи пропустить a того, хто довго чекає (b), хоча має перевагу: без світлофора – той, хто їде головною; на спільному зеленому бічних – той, хто чекає менше; перед колом – той, хто під'їжджає. Лише коли може спокійно стати; гравець – ніколи */
   const icy = a => (a.side ?? 1.6) < 1, wait = (a, b) => { const G = icy(a) ? GAP_SNOW : GAP; return b.firm ? (j.light ? G.cycle : G.polite) : G.patient; };   // скільки b має простояти, щоб a став і пропустив
   // без світлофора пропускають і того, хто повертає ліворуч із головної: інакше він чекав на всю зустрічну колону
-  const yielded = (a, b) => !a.go && !a.firm && (round ? (a.held ?? 0) < LET : j.light ? !a.path.A.main === !b.path.A.main && (a.stood ?? 0) < b.stood : (!b.path.A.main || !b.path.along && a.path.along) && !!a.path.A.main) && b.wait && (b.stood ?? 0) > (b.firm ? wait(a, b) : (icy(a) ? GAP_SNOW : GAP).polite) && a.v * a.v / (icy(a) ? 2 : 3) < a.path.stop - a.d;
+  const yielded = (a, b) => !a.go && !a.firm && (round ? (a.held ?? 0) < LET : j.light ? axis2.get(a.path.from) === axis2.get(b.path.from) && ((b.own ?? 0) > OWN || (a.stood ?? 0) < b.stood && b.stood > wait(a, b)) : (!b.path.A.main || !b.path.along && a.path.along) && !!a.path.A.main) && b.wait && (j.light && !round && (b.own ?? 0) > OWN || (b.stood ?? 0) > (b.firm || j.light ? wait(a, b) : (icy(a) ? GAP_SNOW : GAP).polite)) && a.v * a.v / (icy(a) ? 2 : 3) < a.path.stop - a.d;
+  /** Гравцеві щойно загорілося зелене: він рушає, хоч мить тому стояв на червоному. Не рушає – сам пропускає когось іншого, немає місця на виїзді або стоїть без причини */
+  const ready = (q, me) => q.firm && !!j.light && !q.full && !(q.by && q.by !== me) && (q.open ?? 0) <= 4;
   /**
    * Чи їхати: null – їхати, не зупиняючись; інакше скільки метрів від носа до місця, де чекати. all – усі учасники біля перехрестя (і me), t – час світлофора.
    * Рішення «їхати» стале: щойно до лінії менше, ніж треба для спокійної зупинки, me.go = true, і далі поступаються вже йому.
    */
   function gate(me, all, t) {
     const p = me.path, dist = p.stop - me.d; if (dist < -0.3) { me.go = true; return null; } if (me.go) return null; if (dist > 90) return dist;
-    const st = light(p.from, t), hold = Math.max(0, dist); if (st === 'red' || (st === 'yellow' && me.v * me.v / 5 < dist)) return hold;
+    const st = light(p.from, t), hold = Math.max(0, dist); me.full = false; if (st === 'red' || (st === 'yellow' && me.v * me.v / 5 < dist)) { me.by = null; return hold; }
     const my = forecast(me, t), when = i => my[Math.min(p.n - 1, Math.max(0, Math.round(i)))], calm = Math.min(1, (me.held ?? 0) / 40);   // довго чекає – задовольняється меншим запасом
-    if (st === 'green' && dist > me.v * me.v / 4 && when(p.stop) + 0.4 > (p.A.main || !mains.length ? LEFT.main : LEFT.side)(phase(t))) return hold;   // на зелений не встигає – спокійно гальмує
-    if (room(p, me, all) < me.len + 2.5) return hold;                 // на виїзді немає місця: перехрестя й кільце не займати
+    if (st === 'green' && dist > me.v * me.v / 4) {   // на зелений не встигає або хвіст не звільнить вузол, доки червоне всім, – спокійно гальмує
+      const left = greenLeft(p.from, t); if (when(p.stop) + 0.4 > left || !me.firm && when(p.stop + 25 + me.len) > left + LIGHT.yellow + LIGHT.clear) return hold;   // гравця це не тримає: доки його причіп на вузлі, ніхто інший не рушить
+    }
+    if (room(p, me, all) < me.len + 2.5) { me.full = true; return hold; }                 // на виїзді немає місця: перехрестя й кільце не займати
     const plan = me.plan ??= new Map(); plan.clear(); const lead = me.tail = all.some(q => q !== me && q.path.from === p.from && q.d > me.d && q.d - q.len < p.stop); for (const q of all) {
       if (q === me || q.path.from === p.from) continue;
       if (q.firm && !round && q.path.to === p.from && !q.path.straight && (q.go || q.d > q.path.stop) && q.d - q.len < q.path.out) { me.by = q; return hold; }   // автопоїзд повертає на моє плече: причіп іде всередину дуги, далеко від шляху тягача, – рушати, коли мине хвіст
       const c = clash(p, q.path); if (!c || q.d - q.len > c.b1 + 1) continue; const past = q.d > q.path.stop + 0.3;
-      if (!q.go && !past) { if (yielded(q, me)) continue; if (!prior(q, me) && !yielded(me, q)) continue; } const qs = light(q.path.from, t); if (!q.go && !past && ((qs && qs !== 'green') || (q.wait && !yielded(me, q)) || (q.tail && q.v < 1))) continue;   // стоїть на червоний, сам чекає або стоїть за іншим – не заважає
+      if (me.firm && q.plan?.get(me.id) === -1 && q.d + q.v * q.v / (icy(q) ? 2 : 3) < c.b0 - 2) continue;   // рушив, але вирішив проїхати після гравця і ще може стати перед перетином: інакше обидва пропускали б одне одного
+      if (!q.go && !past) { if (yielded(q, me)) continue; if (!prior(q, me) && !yielded(me, q)) continue; } const qs = light(q.path.from, t); if (!q.go && !past && ((qs && qs !== 'green') || (q.wait && !ready(q, me) && !yielded(me, q)) || (q.tail && q.v < 1))) continue;   // стоїть на червоний, сам чекає або стоїть за іншим – не заважає
+      if (qs === 'green' && !q.go && !past && !q.firm && q.v > 0.5 && forecast(q, t, true)[q.path.stop] + 0.4 > greenLeft(q.path.from, t) && q.path.stop - q.d > q.v * q.v / 4) continue;   // на своє зелене не встигне й стане: чекати його нема чого
       if ((round || (q.stood ?? 0) > wait(me, q) && (me.held ?? 0) < LET) && yielded(me, q)) { me.by = q; return hold; }   // на колі проміжку між машинами замало, а на перехресті в щільній колоні його немає зовсім: стати й дати йому рушити
       const its = forecast(q, t, true), end = c.merge ? Math.min(c.b1, c.b0 + 3) : c.b1, gone = past && q.v < 0.8 && q.d < end + q.len ? 1e9 : its[Math.min(q.path.n - 1, Math.round(end + q.len))] * 1.1;
-      const ahead = when(c.merge ? c.a0 + me.len : c.a1 + me.len + 1) + (c.merge ? GAP.merge : GAP.cross) * (1 - 0.45 * calm) + (guest(q, p) ? 2.5 : 0) < its[c.b0] * 0.95, behind = when(c.a0) > gone + GAP.after;
-      if (!ahead && !behind) { me.by = q; return hold; } if (q.go || past) plan.set(q.id, ahead ? 1 : -1);
+      const ahead = when(c.merge ? c.a0 + me.len : c.a1 + me.len + 1) + (c.merge ? GAP.merge : GAP.cross) * (1 - 0.45 * calm) < its[c.b0] * 0.95, behind = when(c.a0) > gone + GAP.after;
+      if (!ahead && !behind) { me.by = q; return hold; } if (q.go || past || (q.firm && !ahead)) plan.set(q.id, ahead ? 1 : -1);   // гравець має знати, що його пропускають, ще до того, як рушить
     }
     me.by = null; if (!lead && dist < me.v * me.v / (me.soft ?? GAP.soft) + 2) me.go = true; return null;
   }
@@ -124,14 +139,16 @@ export function createJunction(j, { lane = LANE } = {}) {
   /** Чи їде a перед b, коли обоє вже рушили: так вирішив той, хто рушив другим. 1 – перед, −1 – після, 0 – не домовлялися */
   const order = (a, b) => a.plan?.get(b.id) ?? -(b.plan?.get(a.id) ?? 0);
   /** На дузі головної автопоїзд, його причіп зрізає: зустрічний чекає за GAP.keep м до дуги. null – не треба або вже запізно спокійно стати */
-  function aside(me, all) {
+  function aside(me, all, t) {
     const p = me.path; if (!p.along || !p.arc1) return null; const dist = p.arc0 - GAP.keep - me.d;
     // уже стоїть біля лінії: рушає після довгого, що їде назустріч; обидва довгі щойно рушають – першим гравець, далі за номером
     if (dist <= 0 && me.d < p.stop + 1 && me.v < 2 && !me.firm) for (const q of all) if (q !== me && q.path.along && q.path.from !== p.from && q.len > GAP.long && q.d > q.path.stop - 14 && q.d - q.len < q.path.arc1 + 2 && (q.v > 1 || !q.tail && !q.wait && me.len > GAP.long && (q.firm || q.id < me.id))) return 0;
     if (dist < -1 || me.v * me.v / 5 > dist + 1 || dist > 90) return null;
     // гравець – першим: зустрічний, що вже стоїть біля лінії або ще встигає спокійно стати за GAP.keep м до дуги, за цим самим правилом чекає на нього
+    // На своєму червоному гравець на це не розраховує: зустрічний довгий саме рушає на своє зелене, тож місце, де чекати, відоме здалеку й не стрибає ближче
+    const mine = !me.firm || t === undefined || me.d > p.stop + 0.3 || (light(p.from, t) ?? 'green') === 'green';
     // Рішення стале: щойно він побачив гравця й почав гальмувати, він іде рівно межею «ще встигає», і без цього гравець за крок до дуги теж ставав би різко
-    const waits = q => { if (!me.firm || q.firm) return false; const gap = q.path.arc0 - GAP.keep - q.d, w = q.v * q.v; if (q.v < 1 && q.d < q.path.stop + 1) return true; if (w / (icy(q) ? 2 : 3) < gap) { if (me.d > p.arc0 - 25 - me.v * 2) q.gives = p; return true; } if (w / 5 > gap + 1) return false; if (me.v * me.v / 3 > dist + 1) q.gives = p; return q.gives === p; };   // гравець уже не стане спокійно, а він ще може – чекає він
+    const waits = q => { if (!me.firm || q.firm || !mine) return false; const gap = q.path.arc0 - GAP.keep - q.d, w = q.v * q.v; if (q.v < 1 && q.d < q.path.stop + 1) return true; if (w / (icy(q) ? 2 : 3) < gap) { if (me.d > p.arc0 - 25 - me.v * 2) q.gives = p; return true; } if (w / 5 > gap + 1) return false; if (me.v * me.v / 3 > dist + 1) q.gives = p; return q.gives === p; };   // гравець уже не стане спокійно, а він ще може – чекає він
     for (const q of all) if (q !== me && !waits(q) && q.path.along && q.path.from !== p.from && q.len > GAP.long && q.d > q.path.arc0 - 25 - q.v * 2 && q.d - q.len < q.path.arc1 + 2) return Math.max(0, dist); return null;
   }
   return { id: j.id, j, round, arms, path, place, clash, first, light, caps, forecast, gate, aside, room, leads, order, tang };

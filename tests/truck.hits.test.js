@@ -17,7 +17,7 @@ test('легкий дотик: подряпина й звук, але їде д�
   let forced = 0; const slow = hit({ kmh: 6, drive: ({ s }) => { if (s.halt) forced++; return { throttle: s.v < 1.7 ? 0.5 : 0 }; } }); assert.ok(slow.hit && slow.events.length); assert.ok(slow.damage > 0 && slow.damage < 0.03, `пошкодження ${slow.damage}`); assert.equal(forced, 0, 'водій сам не гальмує');
 for (const [kmh, how, carKmh] of [[50, 'stand', 0], [80, 'stand', 0], [70, 'ahead', 40]]) for (const fps of [30, 60]) {
     let halted = 0; const r = hit({ kmh, how, carKmh, fps, edge: 0.1, sec: 14, drive: ({ s }) => { if (s.halt) halted++; return { throttle: s.v < kmh / 3.6 ? 0.6 : 0 }; } }), m = `${kmh} ${how}: ` + JSON.stringify({ ...r, sim: 0 });
-    assert.ok(r.hit && r.events.length, 'дзеркалом зачепив: ' + m); assert.equal(halted, 0, 'бік об бік – водій не гальмує: ' + m); assert.ok(r.damage > 0 && r.damage < 0.02, m); assert.ok(r.after > r.before - 3, m); assert.equal(r.car.dv, 0, 'авто не відкидає: ' + m);
+    assert.ok(r.hit && r.events.length, 'дзеркалом зачепив: ' + m); assert.equal(halted, 0, 'бік об бік – водій не гальмує: ' + m); assert.ok(r.damage > 0 && r.damage < 0.02, m); assert.ok(r.after > r.before - 3, m); assert.ok(r.car.dv < (how === 'ahead' ? 2 : 1e-9), 'авто не відкидає: ' + m);   // того, хто їде, щонайбільше легко підштовхує: він саме вивертає у свою смугу, а кузов повертає поступово
   }
 });
 test('стовп, відбійник, знак водія до зупинки не змушують', () => {

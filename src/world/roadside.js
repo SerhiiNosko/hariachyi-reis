@@ -2,6 +2,7 @@
 import { crossings } from '../fauna/herd.js';
 import { SIGN, holeGroups } from './holes.js';
 import { ASPHALT, DECK_HALF, LANE_C, SHOULDER } from './roads.js';
+import { buildMedian } from './median.js';
 import { hubBand } from './roadMesh.js';
 import { T } from './surfaces.js';
 import { hash2 } from './noise.js';
@@ -49,7 +50,8 @@ export function buildRoadside(ctx) {
   // місця для розвороту: 5.29 на початку, за 200 м – він же з табличкою 7.1.1; у самій кишені стовпів немає
   for (const q of roads.pockets) for (const dir of [1, -1]) { const e = q.half + q.taper; sign(q.s - dir * (e + 4), dir, [[F.turnBack()]]); const s = q.s - dir * (e + 204); if (!roads.bridgeAt(s) && !nearBranch(s, 30)) sign(s, dir, [[F.ahead(200), 0.8], [F.turnBack()]]); }
   // плечі, далі яких автопоїздові не можна: на початку – 3.18 чи 3.3 з відстанню, далі 5.29; на великих напрямках 3.3 стоїть і за майданчиком, на місцевих там габаритні ворота (turnarea.js)
-  for (const f of roads.sides) if (f.end) { const { kind, b, half, taper, stop } = f.end, ban = kind === 'gate' ? F.height(3.5) : F.noTrucks(), at = (v, faces) => { const p = f.world(7.5, v); stand(p.x, p.z, f.heading, faces); }, a = f.hub.tan + 5, r = q => Math.round(q / 10) * 10; at(a, [[F.ahead(r(stop - a)), 0.8], [ban]]); at(a + 14, [[F.ahead(r(b - half - taper / 2 - a - 14)), 0.8], [F.turnBack()]]); if (kind !== 'gate') at(stop, [[ban]]); }
+  for (const f of roads.sides) if (f.end) { const { kind, b, half, taper, stop } = f.end, ban = kind === 'gate' ? F.height(3.5) : F.noTrucks(), at = (v, faces) => { const p = f.world(7.5, v); stand(p.x, p.z, f.heading, faces); }, a = (f.hub ? f.hub.tan : roads.fc) + 5, r = q => Math.round(q / 10) * 10; if (kind !== 'yard') at(a, [[F.ahead(r(stop - a)), 0.8], [ban]]); at(a + 14, [[F.ahead(r(b - half - taper / 2 - a - 14)), 0.8], [F.turnBack()]]); if (kind === 'ban') at(stop, [[ban]]); }
+  for (const f of roads.sides) if (f.noTrucks) { const p = f.world(7.5, roads.fc + 5); stand(p.x, p.z, f.heading, [[F.noTrucks()]]); }      // вузька вулиця центру: розвернутися там нема де
   /** 1.1–1.2 – за 150–300 м до кривої, у місті за 50–100; повороти, ближчі ніж 300 м один до одного (у місті 100), – один знак 1.3 перед першим */
   const curves = roads.zones.filter(z => z.kind === 'bend' && !inner(z).length), warn = (z, dir, a) => {
     const near = z.town ? 100 : 300, gap = (from, to) => mod((to.s - from.s) * dir) - from.half + from.pad - to.half + to.pad, on = t => t !== z && !t.town === !z.town;
@@ -106,34 +108,35 @@ export function buildRoadside(ctx) {
 
   // ── мости ──
   for (const br of roads.bridges) {
+    const D = Math.max(roads.edgeAt(br.s - br.half), roads.edgeAt(br.s), roads.edgeAt(br.s + br.half));      // 2 + 2: на скільки ширший кожен бік
     const y = br.y, n = (br.i1 - br.i0) / 2, blue = '#2f6596', yel = '#e0ac1e', paint = { rough: 0.5, metal: 0.15 }, seg = 2 * br.half / n; let run = 0;
     for (let i = 0; i < n; i++) {
       const s = br.s - br.half + (i + 0.5) * seg; on(s, 0); const b = props.at(o.x, o.z); b.push(o.x, y, o.z, o.h);
       for (const e of [-1, 1]) {
-        b.box(e * 6.83, -0.3, 0, 1.16, 0.44, seg, '#a9a7a1', { ...conc, skip: 'ns' }); b.box(e * 7.52, -0.95, 0, 0.24, 1.2, seg, '#b7b4ad', { ...conc, skip: 'ns' }); b.box(e * 4.6, -2.3, 0, 1.3, 2, seg, '#98958e', { ...conc, skip: 'nst' }); b.box(e * 1.5, -2.3, 0, 1.3, 2, seg, '#98958e', { ...conc, skip: 'nst' });
+        const X = v => e * (v + D); b.box(X(6.83), -0.3, 0, 1.16, 0.44, seg, '#a9a7a1', { ...conc, skip: 'ns' }); b.box(X(7.52), -0.95, 0, 0.24, 1.2, seg, '#b7b4ad', { ...conc, skip: 'ns' }); b.box(X(4.6), -2.3, 0, 1.3, 2, seg, '#98958e', { ...conc, skip: 'nst' }); b.box(e * 1.5, -2.3, 0, 1.3, 2, seg, '#98958e', { ...conc, skip: 'nst' }); if (D) b.box(e * 5.2, -2.3, 0, 1.3, 2, seg, '#98958e', { ...conc, skip: 'nst' });
         // бар'єр між проїзною частиною й тротуаром
-        b.box(e * 6.0, 0, 0, 0.16, 0.42, seg, '#c9c6be', { ...conc, skip: 'nsb' }).box(e * 5.98, 0.56, 0, 0.09, 0.2, seg, '#b4b9bc', { ...zinc, skip: 'ns' }).box(e * 6.02, 0.42, 0, 0.09, 0.2, 0.12, '#9ca2a5', zinc);
+        b.box(X(6.0), 0, 0, 0.16, 0.42, seg, '#c9c6be', { ...conc, skip: 'nsb' }).box(X(5.98), 0.56, 0, 0.09, 0.2, seg, '#b4b9bc', { ...zinc, skip: 'ns' }).box(X(6.02), 0.42, 0, 0.09, 0.2, 0.12, '#9ca2a5', zinc);
         // перила: синє вгорі, жовте внизу
-        b.box(e * 7.45, 1.2, 0, 0.09, 0.07, seg, blue, { ...paint, skip: 'ns' }).box(e * 7.45, 0.36, 0, 0.05, 0.05, seg, yel, { ...paint, skip: 'ns' }).box(e * 7.45, 0.14, -seg / 2, 0.1, 1.12, 0.1, blue, paint); for (let j = 0; j < 9; j++) { const z = (j - 4) * seg / 9.4; b.box(e * 7.45, 0.4, z, 0.03, 0.41, 0.03, yel, { ...paint, skip: 'tb' }).box(e * 7.45, 0.81, z, 0.03, 0.41, 0.03, blue, { ...paint, skip: 'tb' }); }
+        b.box(X(7.45), 1.2, 0, 0.09, 0.07, seg, blue, { ...paint, skip: 'ns' }).box(X(7.45), 0.36, 0, 0.05, 0.05, seg, yel, { ...paint, skip: 'ns' }).box(X(7.45), 0.14, -seg / 2, 0.1, 1.12, 0.1, blue, paint); for (let j = 0; j < 9; j++) { const z = (j - 4) * seg / 9.4; b.box(X(7.45), 0.4, z, 0.03, 0.41, 0.03, yel, { ...paint, skip: 'tb' }).box(X(7.45), 0.81, z, 0.03, 0.41, 0.03, blue, { ...paint, skip: 'tb' }); }
       }
-      b.quad([-7.6, -0.3, -seg / 2], [7.6, -0.3, -seg / 2], [7.6, -0.3, seg / 2], [-7.6, -0.3, seg / 2], '#8d8a84', conc); b.pop();
+      b.quad([-7.6 - D, -0.3, -seg / 2], [7.6 + D, -0.3, -seg / 2], [7.6 + D, -0.3, seg / 2], [-7.6 - D, -0.3, seg / 2], '#8d8a84', conc); b.pop();
       if (i % 2 === 0) for (const e of [-1, 1]) { const p = roads.at(s + seg / 2, e * 5.95, q); colliders.add(p.x, p.z, 0.16, seg, p.h, 'barrier'); }
     }
     // опори
-    const wl = br.level ?? WATER; for (let d = br.big ? -br.half + 26 : 0; d < br.half - 10; d += 49.3) { on(br.s + d, 0); const b = props.at(o.x, o.z); b.push(o.x, y, o.z, o.h).box(0, -3.6, 0, 13.4, 1.35, 2.6, '#a5a29b', conc); for (const e of [-1, 1]) b.cyl(e * 4, wl - 6 - y, 0, br.big ? 1.15 : 0.55, y - wl + 2.6, 14, '#a19e97', conc); if (br.big) b.box(0, WATER - 5 - y, 0, 12.5, 6.2, 3.6, '#8f8c85', { ...conc, top: {} }); b.pop(); }
+    const wl = br.level ?? WATER; for (let d = br.big ? -br.half + 26 : 0; d < br.half - 10; d += 49.3) { on(br.s + d, 0); const b = props.at(o.x, o.z); b.push(o.x, y, o.z, o.h).box(0, -3.6, 0, 13.4 + 2 * D, 1.35, 2.6, '#a5a29b', conc); for (const e of [-1, 1]) b.cyl(e * (4 + D), wl - 6 - y, 0, br.big ? 1.15 : 0.55, y - wl + 2.6, 14, '#a19e97', conc); if (br.big) b.box(0, WATER - 5 - y, 0, 12.5 + 2 * D, 6.2, 3.6, '#8f8c85', { ...conc, top: {} }); b.pop(); }
     // арки середнього прогону
     if (br.big && roads.map.river.arch !== false) { const R = 58, N = 18, Hh = 15.5, ay = t => 0.4 + Hh * (1 - (2 * t - 1) ** 2); on(br.s, 0); const b = props.at(o.x, o.z); b.push(o.x, y, o.z, o.h);
     for (const e of [-1, 1]) { const X = e * 8.25; for (let i = 0; i < N; i++) { const t0 = i / N, t1 = (i + 1) / N; b.beam([X, ay(t0), (t0 * 2 - 1) * R], [X, ay(t1), (t1 * 2 - 1) * R], 0.75, 1.15, blue, paint); if (i) b.rod([X, 0, (t0 * 2 - 1) * R], [X, ay(t0), (t0 * 2 - 1) * R], 0.07, 5, '#d5dade', paint); } b.box(X, -0.9, 0, 0.6, 1, 2 * R, blue, paint); }
     for (let i = 5; i <= N - 5; i++) { const t = i / N, z = (t * 2 - 1) * R, z1 = ((i + 1) / N * 2 - 1) * R; b.beam([-8.25, ay(t), z], [8.25, ay(t), z], 0.4, 0.5, blue, paint); if (i < N - 5) { b.beam([-8.25, ay(t), z], [8.25, ay((i + 1) / N), z1], 0.22, 0.22, blue, paint); b.beam([8.25, ay(t), z], [-8.25, ay((i + 1) / N), z1], 0.22, 0.22, blue, paint); } } b.pop(); }
     // стояни
-    for (const e of [-1, 1]) { on(br.s + e * br.half, 0); const b = props.at(o.x, o.z); b.push(o.x, y, o.z, o.h).box(0, -11, -e * 1.4, 15.6, 10.7, 3, '#a19e97', conc); for (const k of [-1, 1]) b.box(k * 7.6, -9, -e * 6, 0.5, 9.1, 11, '#a19e97', conc); b.pop(); }
+    for (const e of [-1, 1]) { on(br.s + e * br.half, 0); const b = props.at(o.x, o.z); b.push(o.x, y, o.z, o.h).box(0, -11, -e * 1.4, 15.6 + 2 * D, 10.7, 3, '#a19e97', conc); for (const k of [-1, 1]) b.box(k * (7.6 + D), -9, -e * 6, 0.5, 9.1, 11, '#a19e97', conc); b.pop(); }
     if (br.big) for (let d = -br.half + 14, i = 0; d < br.half; d += 34, i++) lamp(br.s + d, i % 2 ? 1 : -1, 7.0, y + 0.14);
   }
 
   // ── мощення: міські тротуари й майданчики зупинок, бордюр уздовж дороги ──
   for (const t of roads.strips) if (t.pave && t.kind !== 'pocket') { const step = t.kind === 'walk' ? 4 : 2.5, side = t.side, city = t.kind === 'walk'; for (let d = -t.half; d + step <= t.half + 0.01; d += step) {
     let s = t.s + d, e = s + step; for (const h of roads.hubs) if (h.city) { const a = roads.wrapD(s, h.s), c = roads.wrapD(e, h.s); if (Math.abs(a) < h.half && c > h.half) s += h.half - a; if (Math.abs(c) < h.half && a < -h.half) e -= c + h.half; }   // біля міського вузла плитка доходить рівно до нього
-    if (roads.stripW(t, s) < 1 || roads.stripW(t, e) < 1) continue; const A = { ...on(s, 0) }, B = { ...on(e, 0) }, b = props.at(A.x, A.z), up = city ? 0.1 : 0.115, P = (e, l, y) => { const p = e ? B : A; return [p.x + Math.cos(p.h) * l * side, p.y + y, p.z - Math.sin(p.h) * l * side]; };
+    if (roads.stripW(t, s) < 1 || roads.stripW(t, e) < 1) continue; const A = { ...on(s, 0), w: roads.edgeAt(s) }, B = { ...on(e, 0), w: roads.edgeAt(e) }, b = props.at(A.x, A.z), up = city ? 0.1 : 0.115, P = (e, l, y) => { const p = e ? B : A, x = (l + p.w) * side; return [p.x + Math.cos(p.h) * x, p.y + y, p.z - Math.sin(p.h) * x]; };
     const strip = (l0, y0, l1, y1, col, o) => { const a = P(0, l0, y0), c = P(1, l0, y0), e = P(1, l1, y1), g = P(0, l1, y1); side > 0 ? b.quad(a, g, e, c, col, o) : b.quad(g, a, c, e, col, o); }, w = t.pave;
     strip(6.24, -0.1, 6.25, up, '#c9c6be', conc); strip(6.25, up, 6.55, up, '#d2cfc7', conc); strip(6.55, up, w - 0.15, up, city ? '#b3a99c' : '#b9b5ab', { tex: T.paving, rough: 0.92, scale: 2.2 }); strip(w - 0.15, up, w, up, '#c9c6be', conc); strip(w, up, w + 0.01, -0.05, '#a9a69e', conc);
   } }
@@ -172,6 +175,7 @@ export function buildRoadside(ctx) {
     for (const dir of [1, -1]) { const st = c.s - dir * c.half; zebra(ringP, c.s - dir * 22.2); band(ringP, st - 0.2, st + 0.2, Math.min(dir * 0.12, dir * 3.66), Math.max(dir * 0.12, dir * 3.66)); for (const [s, l] of [[st + dir * 1.2, 7], [c.s + dir * 21, -7]]) { on(s, dir * l); head(o.x, terrain.heightAt(o.x, o.z), o.z, dir > 0 ? o.h : o.h + Math.PI, c.id, false); } }
     for (const f of roads.branches.filter(b => b.id === c.id)) { const P = (b, u) => { const w = f.world(u, b); return [w.x, f.at(b), w.z]; }; zebra(P, 22.2); band(P, 25.8, 26.2, -3.66, -0.12); const w = f.world(-7, 25); head(w.x, terrain.heightAt(w.x, w.z), w.z, f.heading + Math.PI, c.id, true); }
   }
+  buildMedian(ctx, { sign, stand });
   furnishJunctions(ctx, { sign, spot, stand, head, lampAt, legCity });
   for (const f of roads.branches) if (!f.light && !f.hub) { const P = (b, u) => { const w = f.world(u, b); return [w.x, f.at(b), w.z]; }; for (let u = -3.6; u < -0.4; u += 0.75) band(P, 5.9, 6.3, u, u + 0.45); }     // 1.13 – поступитися дорогою
 

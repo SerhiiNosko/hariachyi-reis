@@ -43,3 +43,19 @@ test('вага лежить посередині причепа, а не над 
   }
   for (const l of [plateLoad(advance({ stage: 'toMetal' }, FRAMEBARS)), plateLoad(advance({ stage: 'forge' }, FRAMEBARS))]) { const z = l.packs.map(p => p.z); assert.ok(z.at(-1) - z[0] > 7, 'замовлення займає більшу частину кузова'); }
 });
+
+// Замовлення з іншими розмірами (cargo.spec): вантаж малюється за ними, а без spec – як завжди
+const BIG = { web: 100, flange: 50, s: 3, r: 4, length: 3000 }, RIBS = { h0: 40, b0: 236, L0: 930, h1: 10, b1: 250, L1: 800 };
+test('розміри із замовлення: штук рівно стільки, скільки в накладній, усе в межах кузова', () => {
+  const F = T.floorY, load = [[{ kind: 'profiles', massKg: 650 * 13.28, spec: BIG }, 650, c => profileLoad(c)], [{ kind: 'flats', massKg: 560 * 15.7, spec: RIBS }, 560, c => plateLoad(c)], [{ kind: 'slabs', massKg: 140 * 68.9, spec: RIBS }, 140, c => plateLoad(c)]];
+  for (const [cargo, count, f] of load) { assert.equal(f(cargo).n, count, cargo.kind); assert.ok(f(cargo).straps.length >= lashings(cargo.massKg)); for (const id of ['high', 'medium', 'low']) { const q = scene(cargo, id); assert.equal(q.inst.reduce((a, b) => a + b, 0), count, `${cargo.kind} ${id}`); assert.ok(q.box.min.z > -T.front + 0.08 && q.box.max.z < T.rear - 0.05 && q.box.max.x < T.halfWidth && q.box.min.y > F - 0.01, `${cargo.kind} ${id}`); } }
+  const c = coilLoad({ massKg: 650 * 13.28 * 1.04, spec: BIG }), sum = c.n * Math.PI * (c.r ** 2 - COIL.bore ** 2) * 0.188 * 7850; assert.equal(c.w, 0.188); assert.ok(Math.abs(sum / (650 * 13.28 * 1.04) - 1) < 1e-6);
+});
+test('великі швелери не протикають один одного', () => {
+  const L = profileLoad({ massKg: 650 * 13.28, spec: BIG }), { h, b, s } = L.item, hit = (p, q) => p[0] < q[2] - 1e-9 && q[0] < p[2] - 1e-9 && p[1] < q[3] - 1e-9 && q[1] < p[3] - 1e-9;
+  const U = (x, y, up) => [[x, y, x + s, y + b], [x + h - s, y, x + h, y + b], up ? [x, y + b - s, x + h, y + b] : [x, y, x + h, y + s]], at = L.packs[0].at; for (let i = 0; i < at.length; i++) for (let j = 0; j < i; j++) for (const p of U(...at[i])) for (const q of U(...at[j])) assert.ok(!hit(p, q), `${i} і ${j}`);
+});
+test('spec старого замовлення (60 × 30 × 2, 40 × 186 × 1070, 12 × 200 × 1000) нічого не міняє', () => {
+  const near = (a, b) => { const n = o => JSON.stringify(o).match(/-?[\d.]+(e-?\d+)?/g).map(Number), x = n(a), y = n(b); return x.length === y.length && x.every((v, i) => Math.abs(v - y[i]) < 1e-9); };
+  for (const m of masses) { for (const f of [coilLoad, profileLoad]) assert.ok(near(f({ massKg: m }), f({ massKg: m, spec: order.spec })), `${f.name} ${m}`); for (const kind of ['slabs', 'flats']) assert.ok(near(plateLoad({ massKg: m, kind }), plateLoad({ massKg: m, kind, spec: { h0: 40, b0: 186, L0: 1070, h1: 12, b1: 200, L1: 1000 } })), `${kind} ${m}`); }
+});

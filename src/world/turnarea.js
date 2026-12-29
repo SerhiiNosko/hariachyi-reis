@@ -1,5 +1,6 @@
 // Кінець бічного плеча перехрестя, далі якого автопоїздові не можна (junctions[].ends у regions/*.js, форма – TURN у hubs.js):
 // габаритні ворота за розворотним майданчиком ('gate') і посадка, за яку повертає дорога. Знаки ставить roadside.js. Легкові й автобуси проїжджають, балка воріт тверда для вантажівки.
+import { heap } from './verge.js';
 import { hash2 } from './noise.js';
 import { T } from './surfaces.js';
 
@@ -14,8 +15,21 @@ export function plantTurn(roads, f, low = false) {
   roads.armAt(f, to, 0, o); const c = Math.cos(o.heading), s = Math.sin(o.heading), X = o.x, Z = o.z; for (let i = -1; i <= 1; i++) { const u = i * 5, d = 6 + 2 * h(i + 5, 40); out.push([X + c * u - s * d, Z - s * u - c * d, i ? OAK : MAPLE, 0.75, 6.6]); }
   return out;
 }
+/** Зачинені двостулкові ворота господарства й по прольоту огорожі обабіч; у кар'єрі за ними – купи щебеню */
+function closeYard({ roads, terrain, props, colliders }, f, taken) {
+  const v = f.end.stop, p = f.world(0, v), y = f.at(v), b = props.at(p.x, p.z), paint = { rough: 0.55, metal: 0.3 }, conc = { tex: T.concrete, rough: 0.95, scale: 3 }, WING = 9, X = POST - 0.2; b.push(p.x, y, p.z, f.heading);
+  for (const e of [-1, 1]) {
+    b.box(e * POST, -0.5, 0, 0.42, 2.75, 0.42, '#c9c5b8', conc);
+    for (const h of [0.25, 1.05, 1.85]) b.box(e * X / 2, h, 0, X - 0.08, 0.07, 0.07, '#2f6b52', paint); for (let i = 0; i <= 8; i++) b.box(e * (0.06 + i * (X - 0.12) / 8), 0.25, 0, i % 8 ? 0.035 : 0.08, 1.67, i % 8 ? 0.035 : 0.08, '#2f6b52', paint);
+    // огорожа: плити на стовпчиках, низ – по землі
+    for (let i = 0; i < 3; i++) { const u = e * (POST + 0.2 + (i + 0.5) * WING / 3), w = f.world(u, v), g = terrain.heightAt(w.x, w.z) - y; b.box(u, g - 0.4, 0, WING / 3, 2.3, 0.12, '#bdb9ad', conc).box(u + e * WING / 6, g - 0.4, 0, 0.2, 2.5, 0.2, '#a9a59a', conc); }
+  }
+  b.pop(); colliders.add(p.x, p.z, POST + WING + 0.3, 0.25, f.heading, 'barrier'); for (const u of [-10, 0, 10]) { const w = f.world(u, v); taken.push({ x: w.x, z: w.z, r: 5 }); }
+  if (f.id === 'quarry') for (const [u, d, R, H, c] of [[-11, 17, 6.5, 3.6, 0.36], [12, 22, 7.5, 4.2, 0.4], [-13, 36, 5.5, 3, 0.33]]) { const w = f.world(u, v + d); heap(props.at(w.x, w.z), w.x, terrain.heightAt(w.x, w.z), w.z, R, H, [c, c * 0.97, c * 0.9], 200 + d, 8); taken.push({ x: w.x, z: w.z, r: R + 1 }); }
+}
 export function buildTurns({ roads, terrain, props, colliders, signs, atlas, low }, { taken, garden }) {
   for (const f of roads.sides) if (f.end) {
+    if (f.end.kind === 'yard') { closeYard({ roads, terrain, props, colliders }, f, taken); continue; }
     garden.push(...plantTurn(roads, f, low)); if (f.end.kind !== 'gate') continue;
     const v = f.end.stop, p = f.world(0, v), y = f.at(v), b = props.at(p.x, p.z), zinc = { rough: 0.42, metal: 0.75 }, W = 2 * POST, n = 14; b.push(p.x, y, p.z, f.heading);
     for (const e of [-1, 1]) { b.box(e * POST, -0.4, 0, 0.2, CLEAR + 0.78, 0.2, '#d9dcdc', zinc).box(e * POST, -0.4, 0, 0.6, 0.62, 0.6, '#b3b0a8', { tex: T.concrete, rough: 0.95, scale: 3 }); const w = f.world(e * POST, v); taken.push({ x: w.x, z: w.z, r: 1 }); }

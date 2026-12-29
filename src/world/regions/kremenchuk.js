@@ -21,7 +21,7 @@ export default {
     { id: 'svitlovodsk_boats', kind: 'customer', look: 'boats', lone: true, ...BOATS, town: [-420, 420], road: 'Р-10', city: N('Світловодськ', 'Svitlovodsk', 'Switlowodsk'), name: N('Човнова майстерня', 'Boat workshop', 'Bootswerkstatt'),
       via: TO_MECHA }
   ],
-  villages: [{ near: [-20, 1060], half: 200, name: N('Крюків', 'Kriukiv', 'Krjukiw') }, { near: [-790, 1220], half: 180, name: N('Білецьківка', 'Biletskivka', 'Bilezkiwka') }],
+  villages: [{ near: [-20, 1060], half: 200, fair: [11, 1], name: N('Крюків', 'Kriukiv', 'Krjukiw') }, { near: [-790, 1220], half: 180, fair: [7, 1], name: N('Білецьківка', 'Biletskivka', 'Bilezkiwka') }],
   sides: [{ id: 'poltava_gate', near: [2230, -1010], arms: [1], len: 420, to: N('Полтава', 'Poltava', 'Poltawa') }, { id: 'odesa_gate', near: [400, 2300], arms: [1], len: 170 }],
   // виїзди (src/core/exits.js): at – бічна дорога зі sides, near – двір, біля міста якого виїзд
   exits: [{ id: 'to_east', at: 'poltava_gate', to: 'east', near: 'kremenchuk_mecha', label: N('Виїзд на Полтаву', 'Road to Poltava', 'Straße nach Poltawa'), go: N('Їхати до Полтави', 'Drive to Poltava', 'Nach Poltawa fahren') }],

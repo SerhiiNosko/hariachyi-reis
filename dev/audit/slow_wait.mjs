@@ -5,11 +5,12 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 export function follow(seed, sec = 1800, snow = SNOW > 0) {
   const sim = createTrafficSim(net, { count: 28, seed, tractors: 1, parked: 2, slow: Object.keys(SLOW_ONES), patrol: true }), A = {}, p = { on: true, s: 900, lat: LANE_C, tail: LANE_C, dir: 1, v: 12, front: 3, rear: 13, hw: 1.27, cross: false, gateS: null }, runs = []; let cur = null; sim.snow = snow; const end = () => { if (cur) { runs.push({ seed, kind: cur.kind, slow: cur.slow, min: cur.min, go: cur.go, modes: [...cur.modes] }); cur = null; } };
   for (let t = 0; t < sec; t += 1 / 30) { net.at(p.s, A); let gap = 999, dv = 0; const v0 = Math.min(22, (A.limitKmh || 90) / 3.6) * (snow ? 0.8 : 1); for (const o of sim.cars) if (o.active && Math.abs(o.lat - p.lat) < 2.4) { const d = sim.wrap(o.s - p.s), g = d - o.k.hl - 3; if (d > 0 && g < gap) { gap = g; dv = p.v - o.v * o.dir; } }
-    for (const l of sim.lights) if (l.state !== 'green') { const d = sim.wrap(l.s - p.s) - l.half - 3; if (d > 0 && d < gap) { gap = d; dv = p.v; } } for (const w of sim.walks) if (w.busy) { const d = sim.wrap(w.s - p.s) - w.half - 3; if (d > 0 && d < gap) { gap = d; dv = p.v; } }
+    for (const l of sim.lights) if (l.stateFor(1) !== 'green') { const d = sim.wrap(l.s - p.s) - l.half - 3; if (d > 0 && d < gap) { gap = d; dv = p.v; } } for (const w of sim.walks) if (w.busy) { const d = sim.wrap(w.s - p.s) - w.half - 3; if (d > 0 && d < gap) { gap = d; dv = p.v; } }
     p.v = Math.max(0, p.v + idm(p.v, v0, gap, dv, KINDS.truck) / 30); p.s = (p.s + p.v / 30) % net.length; sim.update(1 / 30, p.s, p);
+    const waits = () => sim.lights.some(l => { const q = sim.wrap(l.s - p.s) - l.half; return q > 0 && q < 160 && l.stateFor(1) !== 'green'; });   // на червоне чекають усі, повільний тут ні до чого
     const c = sim.cars.find(c => c.active && c.role === 'tractor' && (d => d > 0 && d < 160)(sim.wrap(c.s - p.s))); if (!c) { end(); continue; }
     if (!cur || cur.c !== c) { end(); cur = { c, kind: c.kind, slow: 0, min: 999, go: c.v > 2 && (c.mode === 'lane' || c.mode === 'cross'), modes: new Set() }; }
-    const d = sim.wrap(c.s - p.s); cur.modes.add(c.mode); if (Math.abs(c.lat - p.lat) < 2.4) { cur.min = Math.min(cur.min, d); if (d < 120 && p.v < 0.8 * v0) cur.slow += 1 / 30; } }
+    const d = sim.wrap(c.s - p.s); cur.modes.add(c.mode); if (Math.abs(c.lat - p.lat) < 2.4) { cur.min = Math.min(cur.min, d); if (d < 120 && p.v < 0.8 * v0 && !waits()) cur.slow += 1 / 30; } }
   end(); return runs;
 }
 /** Те саме для сідів 1…seeds кількома потоками водночас */
