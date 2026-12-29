@@ -14,7 +14,7 @@ export const relief = (x, z) => {
   return -0.5 - 2.5 * south * (1 - west) + calm * (1 + 1.3 * west * south) + (13 + 30 * west) * up + 6 * west * south + VIEW * Math.exp(-((x + CX) ** 2 + (z - CZ) ** 2) / (2 * CR * CR)) - 12 * bay(x, z, 420);
 };
 export default {
-  id: 'kremenchuk', half: 3840, trial: true,
+  id: 'kremenchuk', half: 3840,
   sites: [
     { id: 'kremenchuk_mecha', kind: 'plant', op: 'line', ...MECHA, town: [-480, 1480], road: 'М-22', city: N('Кременчук', 'Kremenchuk', 'Krementschuk'), name: N('Цех мехатроніки', 'Mechatronics shop', 'Mechatronik-Werkstatt'),
       via: TO_BOATS },

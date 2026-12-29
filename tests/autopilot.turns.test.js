@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { road, noTraffic } from '../dev/turns/road.mjs';
 import { ride, COURSE } from '../dev/turns/ride.mjs';
 import { createTurnBack, crossClear } from '../src/core/turnback.js';
+import { plainArm, netOf, quiet, turnOn } from '../dev/turns/armback.mjs';
 import { giveWay, armStop, scanOff, scan, createAutopilot, exitArm, enterArm } from '../src/core/autopilot.js';
 
 const both = (c, o = {}) => [1, -1].map(dir => ride(c, { dir, from: dir > 0 ? 20 : c.net.L - 20, to: dir > 0 ? c.net.L - 20 : 20, ...o }));
@@ -44,6 +45,23 @@ test('кнопка: лише перед своєю кишенею або кол�
 test('перетин: заважає лише той, хто вже не встигне стати', () => {
   const sim = noTraffic(), at = (s, v, dir = 1) => { sim.cars = [{ active: true, s, v, dir, k: { hl: 2.2 } }]; return crossClear(sim, 500); };
   assert.ok(at(300, 19)); assert.ok(!at(420, 19)); assert.ok(!at(490, 10)); assert.ok(at(470, 0)); assert.ok(at(560, 15)); assert.ok(!at(545, 15, -1)); assert.ok(at(620, 15, -1));
+});
+test('розворот колом: потік знає, що їдемо довкола острівця, до самого виїзду; гравець узяв кермо – ознаку знято', () => {
+  const c = road([[700, 0]], { ring: 350 }); c.net.junctions[0].id = 'kolo'; const sim = noTraffic(), seen = [], r = ride(c, { back: true, sim, each: ({ b }) => { const o = c.net.at(350, {}), far = Math.hypot(b.x - o.x, b.z - o.z); if (sim.around) seen.push(far); else if (far < 30) seen.push(-1); } });
+  assert.ok(r.backT > 0); assert.ok(!seen.includes(-1), 'на колі ознака стоїть завжди'); assert.ok(seen[0] > 60, `за ${seen[0]} м до центра`); assert.equal(sim.around, null);
+  const t = createTurnBack(); assert.ok(t.start(c.net, sim, { on: true, cross: false, s: 150, dir: 1, v: 10 })); sim.around = 'kolo'; t.stop(sim); assert.equal(sim.around, null); assert.equal(sim.hold, null);
+});
+test('майданчик на бічному плечі: кнопка лише дорогою від перехрестя і завчасно, розворот до своєї смуги, потік просить зачекати', () => {
+  const arm = plainArm(130), net = netOf(arm), o = arm.at(0), R = [Math.cos(o.heading), -Math.sin(o.heading)], tour = createTurnBack(), at = (d, lat, turn = 0, speed = 6) => { const p = arm.at(d); return { on: false, parts: [{ x: p.x + R[0] * lat, z: p.z + R[1] * lat, heading: p.heading + turn, hl: 3, speed }] }; }, can = (...q) => tour.can(net, quiet(), at(...q));
+  assert.equal(can(40, 1.9).kind, 'arm'); assert.equal(can(40, 1.9, Math.PI), null, 'до центра'); assert.equal(can(85, 1.9), null, 'вже запізно'); assert.equal(can(150, 1.9), null, 'проїхали'); assert.equal(can(40, 7), null, 'не у своїй смузі'); assert.equal(tour.can(netOf({ ...arm, turn: undefined }), quiet(), at(40, 1.9)), null, 'плече без майданчика');
+  for (const b of [130, 160]) for (const snow of [0, 1]) { const one = plainArm(b), holds = [], r = turnOn(netOf(one), one, { snow, from: b - 100, each: ({ sim }) => { if (sim.hold && !holds.length) holds.push({ ...sim.hold }); } }); assert.ok(r.done, 'завершено'); assert.equal(r.end.dir, -1); assert.ok(Math.abs(r.end.lat + 1.9) < 0.3, `у своїй смузі: ${r.end.lat}`); assert.ok(r.ay < 1.5, `бік ${r.ay}`); assert.ok(r.edge > 0.6, `до краю ${r.edge}`); assert.ok(r.art < 1.15); assert.equal(r.stress, 0); assert.deepEqual(holds[0], { on: true, arm: 'x:test', b, half: 27, stop: 3 }); assert.equal(r.hold, null, 'потік відпущено'); }
+});
+test('майданчик на бічній дорозі (sideTurns): так само, але потік не притримує – там нікого', () => {
+  const road = plainArm(115), net = { junctions: [], sideTurns: [road] }, held = [], r = turnOn(net, road, { from: 20, each: ({ sim }) => { if (sim.hold) held.push(1); } }); assert.ok(r.done); assert.equal(r.end.dir, -1); assert.ok(Math.abs(r.end.lat + 1.9) < 0.3); assert.equal(held.length, 0); assert.ok(r.end.d > 50, `до траси ще ${r.end.d} м`);
+});
+test('перетин на плечі: хто не встигне стати – чекаємо, чужий бік і ті, що минули, не заважають', () => {
+  const arm = plainArm(130), h = arm.at(0).heading, see = (d, v, dir = -1, lat = -1.9) => { const p = arm.at(d); return crossClear({ cars: [{ active: true, x: p.x + Math.cos(h) * lat, z: p.z - Math.sin(h) * lat, heading: h + (dir > 0 ? 0 : Math.PI), v, dir: 1, s: 0, mode: 'cross', k: { hl: 2.2 } }] }, 130, false, arm); };
+  assert.ok(!see(170, 10)); assert.ok(see(230, 10)); assert.ok(see(60, 10), 'уже минув'); assert.ok(!see(90, 10, 1, 1.9)); assert.ok(see(162, 0), 'стоїть перед місцем'); assert.ok(see(150, 10, -1, 20), 'не на плечі');
 });
 test('виїзд із двору: дорогу видно ще від воріт, стати плавно за 9,2 м від осьової', () => {
   const { net } = road([[560, 0]]), sim = noTraffic(); net.controls = [{ id: 'gate:a', s: 280, kind: 'junction', half: 20 }]; const o = net.at(280, {}), at = lat => ({ x: o.x + Math.cos(o.heading) * lat, z: o.z - Math.sin(o.heading) * lat }), out = o.heading + Math.PI / 2, car = (s, v, dir = 1) => { sim.cars = [{ active: true, s, v, dir, mode: 'lane', k: { hl: 2.2 } }]; };

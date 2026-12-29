@@ -10,9 +10,9 @@ import '../render/edges.js';
 // Баланс світла просто неба: сонце сильніше, розсіяне світло слабше – тінь стає видною й холодною
 const OPEN = { sun: 1.3, env: 0.72, key: 0.2, power: 0.42, lo: 0.5, day: 1.12, night: 1.9 }, HALL = { key: 0.16, power: 0.25, lo: 0.8, day: 1.15, night: 1.15 }, step = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 
-/** light – вбудована карта: починаємо з меншої роздільності */
+/** light – вбудована карта: починаємо з меншої роздільності й без згладжування: воно коштує шосту частину кадру, а різниці майже не видно */
 export function createRender(canvas, quality, light = false) {
-  const high = quality.id === 'high', renderer = new THREE.WebGLRenderer({ canvas, antialias: quality.id === 'medium', powerPreference: 'high-performance' });
+  const high = quality.id === 'high', renderer = new THREE.WebGLRenderer({ canvas, antialias: quality.id === 'medium' && !light, powerPreference: 'high-performance' });
   renderer.toneMapping = THREE.CustomToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = quality.shadows; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false;                                       // карти тіней – рівно раз за кадр, а не в кожному проході

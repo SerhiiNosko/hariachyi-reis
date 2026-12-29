@@ -2,7 +2,7 @@
 * { box-sizing:border-box; margin:0; } [hidden] { display:none !important; }
 html,body { height:100%; background:var(--bg); overflow:hidden; font-size:16px; line-height:1.45; }
 #gl { position:fixed; inset:0; width:100%; height:100%; display:block; }
-#screen { position:fixed; inset:0; display:grid; place-items:center start; padding:24px clamp(24px,6vw,110px); overflow:auto; background:linear-gradient(90deg,#0d1113f2 0,#0d1113b0 55%,#0d111333); }
+#screen { position:fixed; inset:0; display:grid; place-items:center start; padding:24px clamp(24px,6vw,110px); overflow:auto; background:linear-gradient(90deg,#0d1113f2 0,#0d1113b0 55%,#0d111333); } #screen:has(.sheet.wide) { background:linear-gradient(90deg,#0d1113f2 0,#0d1113e6 62%,#0d111366); }
 #screen:empty { display:none; }
 .sheet { width:min(700px,100%); } .sheet.wide { width:min(1040px,100%); } button.big { font-size:22px; padding:16px 32px; } .sheet h1 { font-size:clamp(38px,6vw,68px); line-height:1; letter-spacing:-.02em; font-weight:800; }
 .sheet h2 { font-size:26px; margin:28px 0 12px; } .sheet .sub { color:var(--dim); font-size:19px; margin-top:10px; max-width:46ch; }
@@ -62,7 +62,7 @@ input[type=range] { width:220px; min-height:44px; accent-color:var(--sign); } de
 @media (max-height:980px) { .menu .objs { max-height:calc(100vh - 262px); overflow:auto; } }
 @media (max-height:820px) { #screen { padding-block:14px; } .sheet.menu h1 { font-size:32px; } .sheet.menu .sub { display:none; } .menu .row { margin-top:10px; } .menu .now { margin:8px 0 0; } .sheet.menu .tabs + * { margin-top:8px; } .menu .toll { margin-bottom:6px; } .menu .jobs { gap:6px; } .sheet.menu .job { padding:6px 14px; gap:0 20px; } .sheet.menu .job button { min-height:40px; padding:6px 16px; } .job b { font-size:17px; } .job p { font-size:15px; line-height:1.3; }
   .menu .map { padding:8px 12px; } .objs li button { padding:1px 4px; line-height:1.18; } .objs section + section { margin-top:5px; } .objs h3 { margin:0 0 1px; } }
-#night { position:fixed; inset:0; z-index:30; display:grid; place-items:center; padding:24px; text-align:center; background:#0b1214; color:#f3efe2; font-size:clamp(20px,2.4vw,32px); font-weight:600; animation:night 2.6s ease both; } #night[hidden] { display:none; } @keyframes night { 0% { opacity:0; } 14%, 74% { opacity:1; } 100% { opacity:0; } }
+#night { position:fixed; inset:0; z-index:30; display:grid; place-items:center; padding:24px; text-align:center; background:#0b1214; color:#f3efe2; font-size:clamp(20px,2.4vw,32px); font-weight:600; animation:night 2.6s ease both; } #night { align-content:center; gap:10px; } #night small { font-size:15px; font-weight:400; opacity:.7; } #night[hidden] { display:none; } @keyframes night { 0% { opacity:0; } 14%, 74% { opacity:1; } 100% { opacity:0; } }
 /* переїзд між регіонами: рухається лише transform, тож вантажівка їде й тоді, коли сторінка будує новий світ */
 .trek { position:relative; overflow:clip; } .trek .ua { display:block; width:100%; height:auto; } .trek i { position:absolute; inset:0; will-change:transform; animation:trek 5s cubic-bezier(.3,.5,.3,1) both; } .trek b { position:absolute; width:26px; height:26px; margin:-13px; border-radius:50%; background:#f2c230; border:4px solid #1c2420; box-sizing:border-box; }
 #map .objs { max-height:calc(100vh - 144px); overflow:auto; }

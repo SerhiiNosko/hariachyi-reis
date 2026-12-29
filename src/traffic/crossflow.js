@@ -17,10 +17,18 @@ export const TYPES = {   // довжина, ширина, розгін, галь
 export function createCrossflow(j, { seed = 1, rate = 5, most = 8, lane, make = null } = {}) {
   const J = createJunction(j, { lane }), rnd = rng(seed), cars = [], all = [], P = {}, Q = {}, feed = J.j.arms.filter(a => make ? !a.ring : J.round || !a.main).map(a => ({ a, t: rnd() * 60 / rate })); let next = 1;
   const pick = () => { let r = rnd() * (make && !J.round ? 1 - TYPES.bus.share : 1); for (const k in TYPES) if ((r -= TYPES[k].share) <= 0) return k; return 'car'; };   // автобусові дуга бічного плеча затісна: зрізає кутом
-  function add(from, to, kind = pick(), d = null, v = null) { const path = J.path(from, to), k = TYPES[kind]; if (make) { const c = make(kind, { path, d: d ?? k.len, v: v ?? 9, top: 50 / 3.6 * (0.9 + rnd() * 0.15) }); if (c) { cars.push(c); J.place(path, c.d - c.len / 2, c); } return c; } const c = { id: next++, kind, k, path, d: d ?? k.len, v: v ?? 9, len: k.len, w: k.w, a: k.a, top: (path.A.limitKmh ?? 50) / 3.6 * (0.9 + rnd() * 0.15), go: false, wait: false, acc: 0, held: 0, x: 0, z: 0, heading: 0, brake: false, blink: 0 }; cars.push(c); J.place(path, c.d - c.len / 2, c); return c; }
-  const width = q => q.wide || q.w, none = new Set(); let blocks = [], wrong = none;
+  function add(from, to, kind = pick(), d = null, v = null) { const path = J.path(from, to), k = TYPES[kind]; if (make) { const c = make(kind, { path, d: d ?? k.len, v: v ?? 9, top: 50 / 3.6 * (0.9 + rnd() * 0.15) }); if (c) { c.halts = 0; cars.push(c); J.place(path, c.d - c.len / 2, c); } return c; } const c = { id: next++, kind, k, path, d: d ?? k.len, v: v ?? 9, len: k.len, w: k.w, a: k.a, top: (path.A.limitKmh ?? 50) / 3.6 * (0.9 + rnd() * 0.15), go: false, wait: false, acc: 0, held: 0, x: 0, z: 0, heading: 0, brake: false, blink: 0 }; cars.push(c); J.place(path, c.d - c.len / 2, c); return c; }
+  const width = q => q.wide || q.w, none = new Set(); let blocks = [], wrong = none, hold = null;
   /** Туди, куди я їду, назустріч мчить обгінник: ще можу стати до лінії – чекаю */
   const shut = c => wrong.has(c.path.to) && !c.go && c.d < c.path.stop + 0.3 && c.v * c.v / 5 < c.path.stop - c.d + 0.5 ? Math.max(0, c.path.stop - c.d) : null;
+  /**
+   * Автопоїзд розвертається на бічному плечі: hold = { arm, b – м від центра вузла вздовж плеча, half, stop }. Хто встигає спокійно, стає за half + stop м до цього місця, з обох боків; хто ні – проїжджає.
+   * Вирішує один раз. Повертає, скільки метрів до місця, де стати, або null
+   */
+  function pause(c, snow) {
+    const p = c.path, inward = p.from === hold.arm; if (!inward && p.to !== hold.arm) return null; const line = hold.half + hold.stop, g = inward ? (p.A.len ?? 120) - c.d - hold.b - line : hold.b - line - (p.B.len ?? 120) + p.len - c.d;
+    if (g <= -hold.stop || g > 150) return null; if (!c.halts) c.halts = c.v < 1 || c.v * c.v / (snow ? 2.6 : 4.4) < g ? 1 : -1; return c.halts > 0 ? g : null;
+  }
   /** Хто попереду на моєму шляху: будь-який кузов, що його зачіпає. gap, v – за ким їхати; cross – скільки метрів до того, хто саме перетинає шлях; slow – прискорення, щоб прибути туди після нього; zip, zv – за ким стати на злитті */
   function leader(c, out) {
     out.gap = out.cross = out.zip = out.slow = 1e9; out.zv = 0; out.v = 0; out.who = null; const p = c.path, end = Math.min(p.n - 1, Math.ceil(c.d + 12 + c.v * 4));
@@ -69,6 +77,7 @@ export function createCrossflow(j, { seed = 1, rate = 5, most = 8, lane, make = 
     if (A.cross < 1e8) { const need = c.v * c.v / (2 * Math.max(0.3, A.cross - A.room)); acc = Math.min(acc, A.cross < A.near ? -Math.min(most, Math.max(1, need)) : need > 0.9 ? -Math.min(most, need) : c.v < 0.5 ? 0 : 0.3); }
     if (c.must > t) c.go = true; c.red = !c.go && c.d < p.stop + 0.3 && (J.light(p.from, t) ?? 'green') !== 'green'; c.why = A.gap < 14 ? A.who : A.cross < 6 ? A.xwho : null;
     const s = c.must > t ? null : shut(c) ?? J.gate(c, all, t); c.wait = s !== null && s < 3 && c.v < 0.5; if (s !== null && s < 90) acc = Math.min(acc, idm(c.v, 99, Math.max(0.4, s + 1.2), c.v, K, most));
+    const h = hold && pause(c, snow); if (h !== null) acc = Math.min(acc, Math.max(idm(c.v, 99, Math.max(0.4, h + 1.2), c.v, K, most), -0.2 - 0.6 * c.v * c.v / Math.max(0.4, h + 0.3)));
     if (acc > 0 && beside(c)) acc = -1;
     // запобіжник (unjam.js): двоє зійшлися ніс у ніс – перший здає назад, якщо позаду вільно
     if (c.retreat > t && c.d > c.len + 1) { const back = c.d - c.len; J.place(p, Math.max(0, back - 1.5), P); if (!all.concat(blocks).some(q => { if (q === c) return false; const hl = q.hl ?? q.len / 2, o = q.path ? J.place(q.path, q.d - hl, Q) : q, x = P.x - o.x, z = P.z - o.z, sn = Math.sin(o.heading), cs = Math.cos(o.heading); return Math.abs(x * sn + z * cs) < hl + 1 && Math.abs(x * cs - z * sn) < (width(q) ?? 2 * q.hw) / 2 + width(c) / 2; })) { c.d -= 0.9 * dt; c.v = c.acc = 0; c.brake = false; c.go = c.d > p.stop; return; } }
@@ -82,9 +91,9 @@ export function createCrossflow(j, { seed = 1, rate = 5, most = 8, lane, make = 
     ahead(me) { J.place(me.path, me.d, P); me.nx = P.x; me.nz = P.z; leader(me, A); if (A.cross < A.gap && A.cv < 1) { A.gap = A.cross; A.v = 0; } if (me.d > me.path.stop) { const g = clip(me); if (g < A.gap) { A.gap = Math.max(0.5, g - 0.5); A.v = 0; } } return A; },   // хто став упоперек шляху, той теж попереду
     /** Перехрестя щойно оживає: на бічних плечах уже хтось їде */
     fill(r) { for (const f of feed) { f.t = r() * 60 / rate; if (r() < 0.7) { const to = J.j.arms.filter(a => a !== f.a), p = J.path(f.a.id, to[Math.floor(r() * to.length)].id); add(f.a.id, p.to, undefined, 14 + r() * Math.max(0, p.stop - 50)); } } },
-    step(dt, t, outer = [], { snow = false, spawn = true, blocks: hard = [], wrong: bad = none } = {}) {
-      blocks = hard; wrong = bad;
-      if (spawn) for (const f of feed) if ((f.t -= dt) <= 0) { f.t = (0.5 + rnd()) * 60 / rate; if (cars.length >= most || cars.some(c => c.path.from === f.a.id && c.d - c.len < 22)) { f.t = 2; continue; } const to = J.j.arms.filter(a => a !== f.a); add(f.a.id, to[Math.floor(rnd() * to.length)].id); }
+    step(dt, t, outer = [], { snow = false, spawn = true, blocks: hard = [], wrong: bad = none, hold: place = null } = {}) {
+      blocks = hard; wrong = bad; hold = place; if (!hold) for (const c of cars) c.halts = 0;
+      if (spawn) for (const f of feed) if ((f.t -= dt) <= 0) { f.t = (0.5 + rnd()) * 60 / rate; if (cars.length >= most || hold?.arm === f.a.id && (f.a.len ?? 120) < hold.b + hold.half + hold.stop + 60 || cars.some(c => c.path.from === f.a.id && c.d - c.len < 22)) { f.t = 2; continue; } const to = J.j.arms.filter(a => a !== f.a); add(f.a.id, to[Math.floor(rnd() * to.length)].id); }
       all.length = 0; for (const c of cars) all.push(c); for (const q of outer) all.push(q); for (const c of cars) drive(c, dt, t, snow);
       for (let i = cars.length; i-- > 0;) { const c = cars[i]; if (c.d - c.len / 2 > c.path.len - 1) { cars.splice(i, 1); if (make) c.active = false; } else J.place(c.path, clamp(c.d - c.len / 2, 0, c.path.len), c); }
     },

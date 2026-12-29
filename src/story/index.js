@@ -40,12 +40,12 @@ export function createStory({ save, hud, root = document.body, audio = () => nul
     traces: trip => traces(save, trip),
     /**
      * Раз на dt секунд, лише в режимі їзди. c: { trip, order, left, s: truck.state, road: world.nearestRoad, note – є інший напис, card – з'явилася картка місця чи штраф }.
-     * Необов'язкові: region – id регіону, якщо рейс іде через кілька (left тоді – до виїзду); herd – { gate, phase } з src/fauna; turned – true один раз, коли розворот закінчено; hole – сила удару колеса в ямі, один раз на удар (зміна truck.state.holeHit)
+     * Необов'язкові: region – id регіону, якщо рейс іде через кілька (left тоді – до виїзду); herd – { gate, phase } з src/fauna; turned – true один раз, коли розворот закінчено; hole – сила удару колеса в ямі, один раз на удар (зміна truck.state.holeHit); situation – { id, d } дорожня ситуація цього перегону (src/core/situations.js) і скільки метрів до неї за ходом; немає – null
      */
     update(dt, c) {
       if (left > 0 && c.card) { if (left > full / 2) voice?.undo(); hush(); } if (left > 0 && (left -= dt) <= 0) hush(); if (!save.radio || !c.trip || (c.trip.stage === 'free' && !c.trip.tour && c.order?.to !== KHPI) || c.trip.stage === 'forge') return;   // без вантажу рація говорить лише у вільній їзді й дорогою на кафедру
       const lateral = c.road && c.road.dist < 9 ? c.road.lateral * (Math.cos(c.s.heading - c.road.heading) < 0 ? -1 : 1) : 9;
-      const quiet = busy({ ...c, lateral, hub: nearHub(sky()?.network, c.s) }), more = { ...around(sky(), c.s, c.road, c.herd?.gate), turned: c.turned, hole: c.hole }; let r;
+      const quiet = busy({ ...c, lateral, hub: nearHub(sky()?.network, c.s) }), more = { ...around(sky(), c.s, c.road, c.herd?.gate), turned: c.turned, hole: c.hole, situation: c.situation }; let r;
       if (c.trip.tour) { const w = sky(); r = (tour ??= createTour(save)).step({ seed: c.trip.seed, m: c.trip.m ?? 0, hours: w?.hours, snow: (w?.snow ?? 0) > 0.3, wet: (w?.wetness ?? 0) > 0.3, town: (c.road?.limitKmh ?? 90) <= 50, quiet, x: c.s.x, z: c.s.z, heading: c.s.heading, speed: c.s.speed, dt, ...more }); if (r) { voice = tour; speak(r.line); } return; }
       if (c.trip.stage === 'free') { r = (lesson ??= createClass(save)).step({ seed: c.trip.seed, left: c.left, quiet }); if (r) { voice = lesson; speak(r.line); } return; }
       const h = hill() ?? null; if (!radio || spot !== h) { spot = h; radio = createRadio(save, h ? { hill: h } : {}); }

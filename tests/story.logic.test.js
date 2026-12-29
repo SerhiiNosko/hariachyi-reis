@@ -52,7 +52,7 @@ test('будь-який порядок замовлень: розгадка на
       assert.equal(new Set(road).size, road.length); assert.ok(road.length >= (id === 'gear40x' ? 2 : 3), tag);
       for (const at of ['before', 'after']) { const l = stopLines(at, c, save); assert.ok(l.length >= 2 && l.length <= 3, `${tag} ${at}`); }
       const h = stopLines('handover', c, save), ids = h.map(l => l.id); assert.ok(h.length >= 3 && h.length <= 4, `${tag}: ${ids}`);
-      assert.equal(ids.some(q => q.startsWith('4.11')), n === 3, tag); assert.equal(ids.includes('5.13'), n === 4, tag); assert.equal(ids.some(q => q.startsWith('hook')), n < 3, tag);
+      assert.equal(ids.some(q => q.startsWith('4.11')), n === 3, tag); assert.equal(ids.at(-1) === 'hook:pierst3', n === 4, tag); assert.equal(ids.some(q => q.startsWith('hook')), n !== 3, tag);
       if (n < 3) for (const l of h) assert.doesNotMatch(l.text.uk, /вітряк|шатр/iu, l.id);
       assert.ok(h.every(l => l.who === (c.to === 'kharkiv' ? 'hnat' : 'taras') || l.radio), `${tag}: ${h.map(l => l.who)}`); save.done.push(id);
     });

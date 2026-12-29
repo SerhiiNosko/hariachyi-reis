@@ -32,26 +32,28 @@ export function createNodes(net, cars, api, { seed = 1, rate = 5, most = 7, leav
     if (m.lat[i] === OFF) { c.s = (N.j.s + L / 2) % L; c.lat = OFF; c.onRing = false; } else { const both = m.lat[a] !== OFF && m.lat[a + 1] !== OFF, s = both ? m.s[a] + (m.s[a + 1] - m.s[a]) * f : m.s[i]; c.s = (((N.j.s + s) % L) + L) % L; c.lat = both ? m.lat[a] + (m.lat[a + 1] - m.lat[a]) * f : m.lat[i]; c.onRing = true; }
     c.dir = i > p.out - 4 ? (p.to === N.in ? -1 : 1) : p.from === N.out ? -1 : 1;
   }
-  function take(N, c, p, d) { Object.assign(c, { mode: 'cross', node: N, path: p, d, len: 2 * c.k.hl, wide: 2 * c.k.hw, a: c.k.a, top: 14, go: false, wait: 0, held: 0, stood: 0, by: null, plan: null, tail: false, fc: null, over: null, stuck: 0, queue: 0 }); pose(c.ps, c.pl, c.dir, c.py); c.px = R.wx; c.pz = R.wz; c.ph = R.wh; pose(c.s, c.lat, c.dir, c.yaw); c.x = c.tx = R.wx; c.z = c.tz = R.wz; c.heading = c.th = R.wh; N.X.cars.push(c); locate(N, c); }
+  function take(N, c, p, d) { Object.assign(c, { mode: 'cross', node: N, path: p, d, len: 2 * c.k.hl, wide: 2 * c.k.hw, a: c.k.a, top: 14, go: false, wait: 0, held: 0, stood: 0, by: null, plan: null, tail: false, fc: null, over: null, stuck: 0, queue: 0, halts: 0 }); pose(c.ps, c.pl, c.dir, c.py); c.px = R.wx; c.pz = R.wz; c.ph = R.wh; pose(c.s, c.lat, c.dir, c.yaw); c.x = c.tx = R.wx; c.z = c.tz = R.wz; c.heading = c.th = R.wh; N.X.cars.push(c); locate(N, c); }
   /** Точка кільця (s, lat) у світі, як її малює sim.js */
   function pose(s, lat, dir, yaw = 0) { net.at(s, R); R.wx = R.x + Math.cos(R.heading) * lat; R.wz = R.z - Math.sin(R.heading) * lat; R.wh = R.heading + (dir < 0 ? Math.PI : 0) - dir * yaw; }
   function give(N, c) { locate(N, c); if (!c.onRing) { c.active = false; c.mode = 'lane'; return; } Object.assign(c, { mode: 'lane', node: null, path: null, plan: null, by: null, fc: null, wait: 0, held: 0, go: false, ps: (((c.s - c.dir * c.v / 30) % L) + L) % L, pl: c.lat, yaw: 0, py: 0, over: null, passT: 6, stuck: 0, queue: 0, stop: -1, blink: 0 }); if (c.f < 0.7 || !c.f) c.f = 0.9; }
   const others = [], blocks = [], fresh = [], wrong = new Set();   // wrong – плечі, смугою яких з вузла назустріч їде обгінник
   /** Наскільки тягач не там, де їхав би шляхом p: метри вбік і кут (6 м за радіан) */
   const swing = a => Math.atan2(Math.sin(a), Math.cos(a));
-  function fit(p, b, o = {}) { const q = dOf(p, b.x - Math.sin(b.heading) * b.hl, b.z - Math.cos(b.heading) * b.hl), i = Math.min(p.n - 2, q.d); o.p = p; o.d = q.d; o.off = q.off; o.yaw = Math.abs(swing(b.heading - Math.atan2(p.xs[i] - p.xs[i + 1], p.zs[i] - p.zs[i + 1]))); o.miss = q.off + 6 * o.yaw; return o; }
+  function fit(p, b, o = {}, d0 = 0, d1 = p.n - 1) { const q = dOf(p, b.x - Math.sin(b.heading) * b.hl, b.z - Math.cos(b.heading) * b.hl, Math.floor(d0), Math.ceil(d1)), i = Math.min(p.n - 2, q.d); o.p = p; o.d = q.d; o.off = q.off; o.yaw = Math.abs(swing(b.heading - Math.atan2(p.xs[i] - p.xs[i + 1], p.zs[i] - p.zs[i + 1]))); o.miss = q.off + 6 * o.yaw; return o; }
   /** Плече навпроти a (на трасі – інший її бік): туди їдуть, коли намір невідомий */
   const across = (N, a) => (a === N.in ? N.out : a === N.out ? N.in : N.j.arms.reduce((m, q) => { const A = N.J.arms.get(a).a, w = Math.abs(swing(q.a - A - Math.PI)); return q.id !== a && w < m[0] ? [w, q.id] : m; }, [9, null])[1]);
   /**
    * Автопоїзд гравця: учасник від під'їзду (трасою чи бічним плечем) і доти, доки не виїде з вузла; кузови – завжди перешкода.
    * Куди він їде: pl.to – id плеча, на яке веде маршрут, або pl.via – { from: плече, з якого він виїжджає, to }; немає – прямо. Їде явно не туди чи без маршруту – вірити тому, куди вже повернуто тягач.
    */
-  function truck(N, pl, dt) {
-    const me = N.me, b = pl?.parts?.[0], tb = pl?.parts?.[1], none = () => { me.path = null; me.go = false; me.held = me.idle = 0; me.from = null; }; me.gate = null;
+  function truck(N, pl, dt, around) {
+    const me = N.me, round = around === N.j.id, b = pl?.parts?.[0], tb = pl?.parts?.[1], none = () => { me.path = null; me.go = false; me.held = me.idle = 0; me.from = null; }; me.gate = null;
     if (!b || Math.hypot(b.x - N.j.x, b.z - N.j.z) > 220) return none(); const ring = pl.on && !pl.cross; if (ring) me.full = pl.front + pl.rear;
+    if (me.loop && !round && me.path && me.d > me.path.out) me.from = null; me.loop = round;   // розвернувся колом: далі він їде вже від вузла
     if (!me.from) { if (ring) me.from = pl.dir > 0 ? N.in : N.out; else { const f = N.j.arms.filter(a => !a.ring).map(a => fit(N.J.path(a.id, across(N, a.id)), b)).filter(f => f.off < 4 && f.yaw < 0.9 && f.d < f.p.stop + 3).sort((u, v) => u.miss - v.miss)[0]; if (!f) return none(); me.from = f.p.from; } }
     const from = me.from, want = pl.via?.from === from ? pl.via.to : pl.to, to = want !== from && N.j.arms.some(a => a.id === want) ? want : null, sure = fit(N.J.path(from, to ?? across(N, from)), b); let best = sure;
     for (const a of N.j.arms) if (a.id !== from && a.id !== sure.p.to) { const f = fit(N.J.path(from, a.id), b); if (f.miss < best.miss && f.miss < sure.miss - (to ? 4 : 2.5) && (!to || sure.miss > 8)) best = f; }
+    if (round) { const p = N.J.path(from, from), was = me.path === p; best = fit(p, b, {}, was ? me.d - 4 : 0, was ? me.d + 12 : p.stop + 6); }   // повне коло: початок і кінець шляху поруч, тож місце шукаємо лише біля попереднього
     if (best.off > 7 || best.yaw > 1.9) return none(); const p = best.p, v = Math.max(0, ring ? pl.v : b.speed ?? 0);
     me.idle = v < 0.3 && best.d < p.stop + 1.5 ? me.idle + dt : 0; if (me.path !== p && best.d < p.stop || best.d < p.stop - 40 || me.idle > 4) me.go = false;   // стоїть біля лінії й не рушає – решта їде
     Object.assign(me, { path: p, d: best.d, v, len: Math.max(me.full ?? 0, tb ? b.hl + Math.hypot(tb.x - b.x, tb.z - b.z) + tb.hl : 0) }); others.push(me);
@@ -62,7 +64,7 @@ export function createNodes(net, cars, api, { seed = 1, rate = 5, most = 7, leav
     ahead(s, dir, reach) { let best = null; for (const N of list) { const d = wrap(N.j.s - s) * dir; if (d > -N.stop && d < reach && (!best || d < best.d)) best = { N, d }; } return best; },
     /** Скільки гравцеві до лінії, де чекати: { stop, leader } або null – вузла поруч немає */
     get gate() { return gate; },
-    step(dt, t, focusS, pl, { snow = false, loose = [] } = {}) {
+    step(dt, t, focusS, pl, { snow = false, loose = [], hold = null, around = null } = {}) {
       gate = null;
       for (const N of list) {
         const { X, j } = N, near = Math.abs(wrap(j.s - focusS)) < FAR; for (let i = X.cars.length; i-- > 0;) { const c = X.cars[i]; if (!c.active || c.body || c.mode !== 'cross') { X.cars.splice(i, 1); c.node = null; } }
@@ -79,10 +81,10 @@ export function createNodes(net, cars, api, { seed = 1, rate = 5, most = 7, leav
             c.hung = c.mode === 'abort' && c.v < 0.5 || c.mode === 'back' && c.hung > 5 ? (c.hung ?? 0) + dt : 0; if (c.hung > 5 && Math.abs(rel) < 180) { pose(c.s, home, c.dir, 0); blocks.push({ x: R.wx, z: R.wz, heading: R.wh, hl: c.k.hl + 4, hw: c.k.hw, v: 0, lets: true, car: c }); } continue; }   // обганяє чи стоїть збоку: перешкода там, де він справді є
           const q = c.proxy ??= { id: c.id }; Object.assign(q, { path: p, d, v: c.v, len: 2 * c.k.hl, wide: 2 * c.k.hw, w: 2 * c.k.hw, a: c.k.a, top: Math.max(4, api.desired(c)), side: snow ? 0.8 : 1.6, go: d > p.stop, held: 0, wait: false, tail: false, plan: null }); others.push(q);
         }
-        truck(N, pl, dt); for (const q of pl?.parts ?? []) if (Math.hypot(q.x - j.x, q.z - j.z) < 190) blocks.push({ x: q.x, z: q.z, heading: q.heading, hl: q.hl, hw: q.hw, v: Math.max(0, pl.on || pl.v ? pl.v ?? 0 : 0), mine: true, id: 'player', rolls: Math.abs(pl.parts[0].speed ?? pl.v ?? 0) > 0.3 }); for (const c of loose) if (Math.hypot(c.x - j.x, c.z - j.z) < 190) blocks.push({ x: c.x, z: c.z, heading: c.heading, hl: (c.body ?? c.k).hl, hw: (c.body ?? c.k).hw, v: 0, car: c });
+        truck(N, pl, dt, around); for (const q of pl?.parts ?? []) if (Math.hypot(q.x - j.x, q.z - j.z) < 190) blocks.push({ x: q.x, z: q.z, heading: q.heading, hl: q.hl, hw: q.hw, v: Math.max(0, pl.on || pl.v ? pl.v ?? 0 : 0), mine: true, id: 'player', rolls: Math.abs(pl.parts[0].speed ?? pl.v ?? 0) > 0.3 }); for (const c of loose) if (Math.hypot(c.x - j.x, c.z - j.z) < 190) blocks.push({ x: c.x, z: c.z, heading: c.heading, hl: (c.body ?? c.k).hl, hw: (c.body ?? c.k).hw, v: 0, car: c });
         if (first) X.fill(rnd);
         for (const c of X.cars) { c.px = c.tx ?? c.x; c.pz = c.tz ?? c.z; c.ph = c.th ?? c.heading; if (c.onRing !== false && c.lat !== OFF) c.top = api.desired(c); }
-        X.step(dt, t, others, { snow, blocks, wrong });
+        X.step(dt, t, others, { snow, blocks, wrong, hold });
         if (N.me.path) { const me = N.me, p = me.path; if (me.d > p.stop - 200 && me.d - me.len < p.out + 5) { const s = X.gate(me, t), A = X.ahead(me); me.held = !me.go && s !== null && s < 4 && me.v < 0.5 ? me.held + dt : me.go ? 0 : me.held; me.open = s === null ? (me.open ?? 0) + dt : 0; me.stood = me.d > p.stop + 1 || me.v > 2.5 || me.open > 12 ? 0 : (me.stood ?? 0) + (s !== null && s < 4 && me.v < 0.5 ? dt : 0);   // мить, коли можна було їхати, чекання не обнуляє, і перший метр теж: доки не минув лінію, його й далі пропускають
           if (me.idle > 4) me.go = false; me.wait = (s !== null || me.idle > 4) && (s ?? 0) < 4 && me.v < 0.5 || me.d < p.stop + 1 && me.stood > (snow ? 30 : 20); gate = { who: A.gap < 15 ? A.who : A.cross < 8 ? A.xwho : null, by: me.wait ? me.by : null, red: !me.go && me.d < p.stop + 0.3 && (N.J.light(p.from, t) ?? 'green') !== 'green', id: j.id, stop: s, leader: A.gap < 1e8 ? { gap: A.gap, v: A.v } : null, inside: me.d > p.stop, round: N.J.round, from: p.from, to: p.to }; } }
         for (let i = X.cars.length; i-- > 0;) { const c = X.cars[i], p = c.path; if (c.len > 10 && (p.along || N.J.round) && p.arc1) { const part = (a, b) => Math.min(1, Math.max(0, (c.d - a + 12) / 12)) * Math.min(1, Math.max(0, (b + c.len + 12 - c.d) / 12)), w = 0.4 * (N.J.round ? Math.max(part(p.arc0, p.stop + 2), part(p.out - 4, p.arc1)) : part(p.arc0, p.arc1)); c.x += Math.cos(c.heading) * w; c.z -= Math.sin(c.heading) * w; }   // довга машина на дузі тримається далі від осьової

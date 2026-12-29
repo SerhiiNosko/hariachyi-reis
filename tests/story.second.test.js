@@ -3,8 +3,9 @@ import test from 'node:test'; import assert from 'node:assert/strict';
 import { createLayout } from '../src/world/layout.js';
 import { holeGroups } from '../src/world/holes.js';
 import { newSave } from '../src/core/save.js';
+import { SITUATIONS } from '../src/core/situations.js';
 import { STORY, SECOND, LIVE, ROAD } from '../src/story/script.js';
-import { createRadio, createTour, createAround, SPOTS, episodeOf, shoreOf, stageOf, stopLines, traces, planLeg, storyOf, GAP, AGAIN, SOON } from '../src/story/logic.js';
+import { createRadio, createTour, createAround, SPOTS, episodeOf, shoreOf, stageOf, stopLines, traces, planLeg, storyOf, GAP, AGAIN, SOON, SITS, RARE } from '../src/story/logic.js';
 const after = n => { const s = newSave(); s.done = [...STORY, ...SECOND.slice(0, n)]; return s; };
 /** Берег Кременчука: міста на прямій, як на чернетці карти. m – метрів від двору цеху; з Полтави – від'ємні */
 const TOWNS = { 'Кременчук': [80, 500], 'Білецьківка': [3970, 180], 'Світловодськ': [4804, 420] }, aheadAt = m => name => TOWNS[name] ? { d: TOWNS[name][0] - m, half: TOWNS[name][1] } : null;
@@ -33,7 +34,8 @@ test('перед Кременчуком: Тарас озивається до в
 });
 test('перегони по метал і до цеху: по дві репліки, картки – від двох до чотирьох', () => {
   SECOND.forEach((id, k) => {
-    const s = after(k), ep = 6 + k, c = { ep, order: id, to: k === 1 ? 'kremenchuk' : 'svitlovodsk', accepted: true }, ids = l => planLeg(l, { ...c, seen: [] }).map(p => p.line.id); assert.deepEqual(ids('toMetal'), [`b${ep}.1`]); assert.deepEqual(ids('toForge'), [`b${ep}.2`, `b${ep}.3`]); assert.equal(ids('toCustomer').length, 2);
+    const s = after(k), ep = 6 + k, c = { ep, order: id, to: k === 1 ? 'kremenchuk' : 'svitlovodsk', accepted: true }, ids = (l, seen = []) => planLeg(l, { ...c, seen }).map(p => p.line.id); assert.deepEqual(ids('toMetal'), [`b${ep}.1`]); assert.deepEqual(ids('toForge', [`b${ep}.1`]), [`b${ep}.2`, `b${ep}.3`]);
+    assert.deepEqual(ids('toForge'), k === 1 ? ['b7.2', 'b7.3'] : [`b${ep}.1`, `b${ep}.2`], 'перегону по метал не було: спершу про море й човен'); assert.equal(ids('toCustomer').length, 2);
     for (const at of ['before', 'after', 'handover']) { const l = stopLines(at, c, s); assert.ok(l.length >= 2 && l.length <= 4, `${id} ${at} ${l.length}`); assert.ok(l.every(q => q.ep === ep || q.id.startsWith('hook')), 'лише свій епізод'); }
     const no = stopLines('handover', { ...c, accepted: false }, s); assert.equal(no.length, 1); assert.equal(no[0].who, k === 1 ? 'taras' : 'olia'); assert.ok(k === 1 || no[0].radio);
   });
@@ -74,11 +76,25 @@ test('перехід біля Самара: репліка про містечк
 });
 test('вільна їзда: мить на дорозі не чекає трьох кілометрів, але й не йде слідом за іншою', () => {
   const s = after(0), t = createTour(s), c = m => ({ dt: 1, seed: 5, m, hours: 12, speed: 16, home: false }); const got = []; for (let m = 0; m < 9000; m += 16) { const at = m > 1200 && m < 1264 || m > 2600 && m < 2700, g = t.step({ ...c(m), ...(at ? herd() : {}) }); if (g) got.push([g.line.id, m]); }
-  assert.deepEqual(got.map(g => g[0]), ['d14', 'd16', 'd15']); assert.ok(got[1][1] - got[0][1] >= SOON); assert.equal(LIVE.length, 6);
+  assert.deepEqual(got.map(g => g[0]), ['d14', 'd16', 'd15']); assert.ok(got[1][1] - got[0][1] >= SOON); assert.equal(LIVE.filter(l => !SITS[l.when]).length, 6);
 });
 test('рейс через два регіони: у новому регіоні шлях лічимо спочатку, репліки не кажемо на самому виїзді', () => {
-  const go = regions => { const s = after(0), r = createRadio(s, { rnd: () => 0 }), out = []; let clock = 0; for (const [region, len] of [['east', 12000], ['kremenchuk', 6000]]) for (let left = len; left > 0; left -= 15) { const g = r.step(1, { leg: 'toForge', ep: 6, order: 'pier', to: 'svitlovodsk', seed: 3, left, region: regions ? region : undefined, speed: 15, x: 9e4, z: 9e4, heading: 0, home: region === 'east' }); clock++; if (g) out.push([g.line.id, region, len - left, left]); } return out; };
+  const heard = () => { const s = after(0); storyOf(s).seen.push('b6.1'); return s; };   // про замовлення вже сказано дорогою по метал
+  const go = regions => { const s = heard(), r = createRadio(s, { rnd: () => 0 }), out = []; let clock = 0; for (const [region, len] of [['east', 12000], ['kremenchuk', 6000]]) for (let left = len; left > 0; left -= 15) { const g = r.step(1, { leg: 'toForge', ep: 6, order: 'pier', to: 'svitlovodsk', seed: 3, left, region: regions ? region : undefined, speed: 15, x: 9e4, z: 9e4, heading: 0, home: region === 'east' }); clock++; if (g) out.push([g.line.id, region, len - left, left]); } return out; };
   const out = go(true); assert.deepEqual(out.filter(q => /^b6/.test(q[0])).map(q => q[0]), ['b6.2', 'b6.3']); for (const [id, region, m, left] of out) assert.ok(m >= 450 && left >= 450, `${id} ${region}: ${m} м від початку, ${left} м до кінця`);
-  const s = after(0), r = createRadio(s), at = (region, left) => r.step(100, { leg: 'toForge', ep: 6, order: 'pier', to: 'svitlovodsk', seed: 4, left, region, speed: 15, x: 9e4, z: 9e4, heading: 0, home: false }); at('east', 12000); assert.equal(at('east', 460 - 20), null);
+  const s = heard(), r = createRadio(s), at = (region, left) => r.step(100, { leg: 'toForge', ep: 6, order: 'pier', to: 'svitlovodsk', seed: 4, left, region, speed: 15, x: 9e4, z: 9e4, heading: 0, home: false }); at('east', 12000); assert.equal(at('east', 460 - 20), null);
   assert.equal(at('kremenchuk', 6000), null, 'щойно в\'їхали'); assert.equal(at('kremenchuk', 5400)?.line.id, 'b6.2', 'на початку другого регіону ще доречна рання репліка');
+});
+test('дорожня ситуація: Оля озивається щонайбільше на кожній третій, у свою мить і не в перших двох рейсах', () => {
+  assert.deepEqual(Object.keys(SITS).sort(), [...SITUATIONS].sort(), 'на кожну ситуацію є репліка'); for (const id of SITUATIONS) assert.equal(LIVE.filter(l => l.when === id && l.who === 'olia').length, 1, id);
+  const near = id => i => ({ situation: { id, d: id === 'fog' ? undefined : 600 - i * 16 } }), s = after(0), said = []; for (let n = 1; n <= 12; n++) { const id = SITUATIONS[n % 5], got = trip(s, n, near(id), { n: 36 }).out; assert.ok(got.length <= 1); if (got.length) said.push([n, id, got[0][0]]); }
+  assert.deepEqual(said.map(q => q[0]), [1, 4, 7, 10]); assert.ok(said.every(([, id, line]) => LIVE.find(l => l.id === line).when === id)); assert.equal(RARE, 3);
+  const a = after(0), far = trip(a, 1, () => ({ situation: { id: 'works', d: 900 } })).out; assert.deepEqual(far, [], 'ще далеко'); assert.deepEqual(trip(a, 1, () => ({ situation: { id: 'works', d: 60 } })).out, [], 'уже поруч – не відволікаємо');
+  const early = after(0); assert.deepEqual(trip(early, 1, near('bump'), { ep: 2, n: 36 }).out, []); assert.equal(early.story.sit.n, 1);
+  const u = after(0), { r } = trip(u, 1, near('bump'), { n: 36 }); r.undo(); assert.ok(u.story.sit.n - u.story.sit.said >= RARE, 'перебиту репліку вважаємо не сказаною');
+  const both = trip(after(0), 1, i => (i < 20 ? hit(i) : near('fair')(i - 14)), { n: 60 }).out.map(g => g[0]); assert.deepEqual(both, ['d21', 'd26'], 'ями не забирають у неї місця');
+});
+test('можна спинитися на сьогодні: по одній репліці на історію, після цеху, раз', () => {
+  const s = newSave(); s.done = ['washer45']; const one = stopLines('after', { ep: 2, order: 'winch40x', to: 'poltava' }, s).map(l => l.id), two = stopLines('after', { ep: 7, order: SECOND[1], to: 'kremenchuk' }, after(1)).map(l => l.id);
+  assert.equal(one.at(-1), '2.14'); assert.equal(two.at(-1), 'b7.14'); s.story.seen.push('2.14'); assert.ok(!stopLines('after', { ep: 2, order: 'winch40x', to: 'poltava' }, s).some(l => l.id === '2.14'));
 });

@@ -19,7 +19,7 @@ export const FLANGE = { id: 'flange40x', title: X('Фланці з маточи�
   spec: { finish: 'die', part: 'flange', section: 42, hrc: [27, 34] } };
 /**
  * Друга історія: Кременчук і Світловодськ (docs/review/story/kremenchuk.md). У списку з'являються разом із картою, коли в неї зникає trial.
- * after – після яких замовлень відкривається; ship – година виїзду з партією; mild – цей рейс не взимку. Плата – пропозиція, як у FLANGE.
+ * after – після яких замовлень відкривається; ship – година виїзду з партією; start – година виїзду по метал; dusk – увечері годинник чекає, як узимку, тож темряви в рейсі немає; mild – цей рейс не взимку. Плата – пропозиція, як у FLANGE.
  */
 const gears = Math.round(12000 / DIE_PARTS.gear.massKg / 100) * 100;
 export const HARBOUR = [
@@ -31,7 +31,7 @@ export const HARBOUR = [
   { id: 'armgear40x', title: X('Шестерні для маніпулятора', 'Gears for a robot arm', 'Zahnräder für einen Roboterarm'),
     why: X('Заготовки зі сталі 40Х штампують у кузні. Зуби наріжуть уже в Кременчуці, у цеху мехатроніки.', 'The 41Cr4 blanks are die-forged in the forge. The teeth are cut in Kremenchuk, at the mechatronics shop.', 'Die Rohlinge aus 41Cr4 werden in der Schmiede gepresst. Verzahnt wird in Krementschuk, in der Mechatronik-Werkstatt.'),
     material: 'st40x', part: 'gear', ops: ['heat', 'die', 'quench', 'temper', 'inspect'], count: gears, unitKg: DIE_PARTS.gear.massKg, pay: 108000,
-    from: 'dnipro_metal', via: 'kharkiv_forge', to: 'kremenchuk_mecha', after: ['pierst3'], ship: 7,
+    from: 'dnipro_metal', via: 'kharkiv_forge', to: 'kremenchuk_mecha', after: ['pierst3'], ship: 7, start: 6.4, dusk: true,
     spec: { finish: 'die', part: 'gear', section: 30, hrc: [27, 34] } },
   { id: 'boatgear40x', title: X('Шестерні для човнових лебідок', 'Gears for boat winches', 'Zahnräder für Bootswinden'),
     why: X('Автоматична лінія штампує сама. Твоя робота – датчики, умова ходу, регулятор і рух преса.', 'The automatic line forges by itself. Your job is the sensors, the stroke condition, the controller and the press motion.', 'Die automatische Linie schmiedet selbst. Deine Arbeit sind Sensoren, Hubbedingung, Regler und Pressenbewegung.'),

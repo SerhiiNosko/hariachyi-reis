@@ -202,7 +202,7 @@ export function createCrash(net, { cars, rest = [], ground = null, solids = null
     if (blocks(c)) { c.free = 'drive'; c.wide = 0; c.path = c.search = null; c.steps = 0; }
   }
   function sit(c, i, dt, parts, focusS, look) {
-    c.lost += dt; const gone = wrap(net, c.s - focusS), away = Math.abs(gone) > 90 || gone * look < -25, parkedCar = c.id >= 1000, wait = c.dv < 1.5 ? 2.5 : c.dv < 3 ? 6 : 20 + (c.id * 7 % 9);
+    c.lost += dt; const gone = wrap(net, c.s - focusS), away = Math.abs(gone) > 90 || gone * look < -25, parkedCar = c.id >= 1000, wait = c.dv < 1.5 ? 2.5 : c.dv < 3 ? 4 : 5 + (c.id * 7 % 3);   // водій приходить до тями; довше – і той, хто стоїть позаду, нудиться
     if (c.free === 'slide') { c.free = 'wait'; c.idle = 0; c.steps = 0; c.path = c.search = null; }
     if (parkedCar) { settleIn(c, i, dt, parts, gone, look); return; }
     // ніхто не дивиться: забрав евакуатор; дорогу машина не перекриває довше за дві хвилини
